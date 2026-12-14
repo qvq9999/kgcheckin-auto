@@ -1,6 +1,6 @@
 // 酷狗签到 · 网页加账号（Cloudflare Worker）
 // 路由：
-//   POST /api/auth          校验口令，返回 role（user / admin）；失败限流
+//   POST /api/auth          校验身份，返回 role（admin / guest）；游客免口令
 //   POST /api/qr/new        生成二维码（返回 key + SVG）
 //   GET  /api/qr/status     查询扫码状态；status=4 时写会话并返回 sessionId
 //   POST /api/commit        把会话凭证挂到待领取队列 + 触发 Actions（不写任何仓库配置）
@@ -40,15 +40,19 @@ function timingSafeEqual(a, b) {
   return diff === 0
 }
 
+/** 游客身份：免口令浏览，前端固定发这个值（不是机密，本来就允许任何人进入） */
+const GUEST_TOKEN = 'guest'
+
 /**
- * 判断请求带的是哪种口令。
- * @returns {'admin'|'user'|null}
+ * 判断请求带的是哪种身份。
+ * @returns {'admin'|'guest'|null}
  */
 function accessRole(request, env) {
   const header = request.headers.get('X-Auth') || ''
-  // 管理员口令优先：万一两个口令设成一样，按权限大的算
   if (env.ADMIN_TOKEN && timingSafeEqual(header, env.ADMIN_TOKEN)) return 'admin'
-  if (env.ACCESS_TOKEN && timingSafeEqual(header, env.ACCESS_TOKEN)) return 'user'
+  // 兼容：老的通用口令仍然能进，但只给游客权限（只读）
+  if (env.ACCESS_TOKEN && timingSafeEqual(header, env.ACCESS_TOKEN)) return 'guest'
+  if (header === GUEST_TOKEN) return 'guest'
   return null
 }
 
@@ -156,6 +160,10 @@ export default {
       if (path === '/api/auth') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
 
+        const role = accessRole(request, env)
+        // 游客：不校验、不限流，直接放行（本来就是公开看板）
+        if (role === 'guest') return json({ ok: true, role: 'guest' })
+
         const ip = clientIp(request)
         const locked = await lockedSeconds(env, ip)
         if (locked > 0) {
@@ -165,7 +173,6 @@ export default {
           )
         }
 
-        const role = accessRole(request, env)
         if (!role) {
           const f = await noteFailure(env, ip)
           if (f.locked) {
@@ -183,13 +190,15 @@ export default {
 
       if (path === '/api/qr/new') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        if (!accessRole(request, env)) return bad('口令不正确', 401)
+        const role = accessRole(request, env)
+        if (!role) return bad('口令不正确', 401)
+        if (role !== 'admin') return bad('游客只能查看，添加账号请用管理员口令', 403)
         const { key, url: qrUrl } = await createQrKey()
         return json({ ok: true, key, svg: qrSvg(qrUrl) })
       }
 
       if (path === '/api/qr/status') {
-        if (!accessRole(request, env)) return bad('口令不正确', 401)
+        if (accessRole(request, env) !== 'admin') return bad('游客只能查看', 403)
         const key = url.searchParams.get('key')
         if (!key) return bad('缺少 key')
         const st = await checkQrKey(key)
@@ -218,7 +227,9 @@ export default {
 
       if (path === '/api/commit') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        if (!accessRole(request, env)) return bad('口令不正确', 401)
+        const role = accessRole(request, env)
+        if (!role) return bad('口令不正确', 401)
+        if (role !== 'admin') return bad('游客只能查看，添加账号请用管理员口令', 403)
 
         const { sessionId } = await request.json().catch(() => ({}))
         if (!sessionId) return bad('缺少 sessionId')

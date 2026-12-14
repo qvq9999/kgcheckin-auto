@@ -9,7 +9,7 @@
 之所以保留两个：`*.workers.dev` 在部分运营商会被 DNS 污染（详见「常见问题」），
 Pages 走 `*.pages.dev` 更稳，可互为备份。
 
-手机上打开 → 输一次访问口令 → 扫码确认 → 账号自动进仓库的 `USERINFO` → 每晚 01:10 定时签到。
+手机上打开 → 点「游客进入」直接看板，或输管理员口令 → 扫码确认 → 账号自动进仓库的 `USERINFO` → 每晚 01:10 定时签到。
 另外可查看已添加账号的昵称、userid、今日签到状态、**VIP 到期时间**，并支持按昵称/userid 搜索。
 
 > 配置文件约定：`wrangler.toml` 是 **Pages** 配置（Pages 只认这个文件名，不能用 `-c` 指定别的）；
@@ -26,21 +26,23 @@ Pages 走 `*.pages.dev` 更稳，可互为备份。
 页面对仓库**没有任何修改配置的能力**：没有写 Secret、改 workflow、改仓库设置的接口。
 唯一对 GitHub 的写操作是「触发一次固定的 workflow」，凭证经 KV 一次性队列交给 Actions。
 
-- 所有 `/api/*` 需口令：`ACCESS_TOKEN`（通用）或 `ADMIN_TOKEN`（管理员）
-- `/internal/*` 仅接受 `SYNC_TOKEN`（Actions 专用）
+## 身份与权限
 
-| 口令 | 环境变量 | 能做什么 |
-|---|---|---|
-| 通用 | `ACCESS_TOKEN` | 查看账号、扫码添加 |
-| 管理员 | `ADMIN_TOKEN` | 以上全部 + 进入「账号管理」页删除账号 |
+页面提供两种进入方式：
 
-管理员登录后**默认也落在普通主页**，右上角多一个「管理」图标进入管理页；管理页左上角
-返回主页，两页底部都有「切换口令」（清掉本机口令回到输入页，不动任何账号数据）。
+- **游客进入**（默认突出显示，一键点进，无需口令）：只能看看板 —— 账号列表、今日状态、VIP 到期时间、搜索。看不到扫码页，也没有删除入口。
+- **管理员登录**：输入管理员口令（环境变量 `ADMIN_TOKEN`），额外获得扫码加号与管理页删号的能力。
 
-**登录限流**：同一 IP 连续输错 3 次锁 10 分钟（KV 计数，`expirationTtl` 自动过期）。
-锁定期内即使口令正确也拒绝。计数器存在 `authfail:<ip>` / `authlock:<ip>` 两个键上。
+| 身份 | 能做什么 |
+|---|---|
+| 游客 | 查看账号列表 / 状态 / VIP 到期；没有任何写操作 |
+| 管理员 | 以上全部 + 扫码添加或更新账号 + 账号管理页删除账号 |
 
-> 6 位纯数字口令本身强度很低，限流是必要的兜底，不要把管理员口令发给别人。
+游客请求的 `/api/qr/new`、`/api/qr/status`、`/api/commit`、`/api/remove` 一律返回 403，
+所以就算有人绕过前端直接调接口，也只能读、不能改。
+
+**登录限流**：管理员口令同一 IP 连续输错 3 次锁 10 分钟（KV 计数，`expirationTtl` 自动过期）。
+游客身份不参与限流，也不会产生失败计数。
 
 `GH_PAT` 目前复用了仓库的 classic 令牌（repo + workflow 权限）。如要收紧，换成
 **细粒度令牌、仅本仓库、只给 Actions 读写**后执行 `wrangler secret put GH_PAT` 即可，代码不用动。
@@ -59,6 +61,7 @@ npx wrangler kv namespace create STATE      # 仅首次，把 id 填进两份配
 ```bash
 npx wrangler pages project create kgcheckin-console --production-branch main   # 仅首次
 npx wrangler pages secret put ACCESS_TOKEN --project-name kgcheckin-console
+npx wrangler pages secret put ADMIN_TOKEN  --project-name kgcheckin-console
 npx wrangler pages secret put SYNC_TOKEN   --project-name kgcheckin-console
 npx wrangler pages secret put GH_PAT       --project-name kgcheckin-console
 npx wrangler pages deploy --project-name kgcheckin-console --branch main --commit-dirty=true
@@ -68,6 +71,7 @@ npx wrangler pages deploy --project-name kgcheckin-console --branch main --commi
 
 ```bash
 npx wrangler secret put ACCESS_TOKEN
+npx wrangler secret put ADMIN_TOKEN
 npx wrangler secret put SYNC_TOKEN
 npx wrangler secret put GH_PAT
 npx wrangler deploy -c wrangler.worker.toml

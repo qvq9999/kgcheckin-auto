@@ -59,6 +59,10 @@ button{font-family:inherit;touch-action:manipulation}
 }
 .btn:disabled{opacity:.6}
 .hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:10px;min-height:16px;line-height:1.5}
+.orsep{display:flex;align-items:center;gap:9px;margin:16px 0 12px;color:var(--faint);font-size:11.5px}
+.orsep::before,.orsep::after{content:"";flex:1;height:1px;background:rgba(26,157,232,.16)}
+.orsep span{flex:0 0 auto}
+.gcard .btn+.orsep+.lb{margin-top:0}
 .gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:11.5px;color:var(--faint);
   display:flex;align-items:center;justify-content:center;gap:6px}
 .gfoot i{width:5px;height:5px;border-radius:50%;background:#7FC466;display:block}
@@ -281,6 +285,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .tab.on{color:var(--blueDeep);font-weight:600}
 .tab svg{display:block;flex:0 0 auto}
+/* 游客：只看看板，没有扫码页与底部导航 */
+body.is-guest .tabbar{display:none}
+body.is-guest #p2{display:none}
 
 /* ================= 管理页 ================= */
 .overlay{
@@ -326,9 +333,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       <p class="gsub">每日 01:10 自动领取 VIP</p>
 
       <div class="card gcard">
-        <label class="lb" for="tokenInput">访问口令</label>
-        <input id="tokenInput" type="password" placeholder="请输入访问口令" autocomplete="current-password" inputmode="numeric">
-        <button class="btn" id="tokenBtn">进入签到看板</button>
+        <button class="btn" id="guestBtn">游客进入，查看签到看板</button>
+        <div class="orsep"><span>或使用管理员口令</span></div>
+        <label class="lb" for="tokenInput">管理员口令</label>
+        <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
+        <button class="btn" id="tokenBtn" style="background:linear-gradient(135deg,#4C5C6B,#6C8399);box-shadow:0 10px 20px rgba(60,80,100,.22)">管理员登录</button>
         <div class="hint" id="gateHint"></div>
       </div>
 
@@ -338,7 +347,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <div>VIP 到期<br>一眼看清</div>
       </div>
     </div>
-    <div class="gfoot"><i></i><span>口令只保存在本机浏览器</span></div>
+    <div class="gfoot"><i></i><span>游客可直接查看；口令只保存在本机浏览器</span></div>
   </section>
 
   <!-- ============ 主区 ============ -->
@@ -539,6 +548,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 <script>
 const LS_KEY = 'kgcheckin_token';
 const LS_ROLE = 'kgcheckin_role';
+// 与 Worker 侧约定的游客身份值：不是机密，本来就允许任何人进入
+const GUEST_TOKEN = 'guest';
 const QR_TTL = 120;
 const RING_LEN = 197.9; // 2πr, r = 31.5
 let token = localStorage.getItem(LS_KEY) || '';
@@ -625,7 +636,8 @@ async function api(path, opts = {}) {
   });
   let body = null;
   try { body = await res.json(); } catch { body = null; }
-  if (res.status === 401) { switchToken('口令已失效，请重新输入'); throw new Error('unauthorized'); }
+  if (res.status === 401) { switchToken('身份已失效，请重新进入'); throw new Error('unauthorized'); }
+  if (res.status === 403) throw new Error((body && body.error) || '没有权限');
   if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
   return body;
 }
@@ -654,7 +666,13 @@ function showGate(msg) {
 }
 
 function applyRoleUI() {
-  $('toAdmin').hidden = role !== 'admin';
+  const isAdmin = role === 'admin';
+  $('toAdmin').hidden = !isAdmin;
+  // 游客只看看板：隐藏扫码页与底部导航，退回到签到看板
+  document.body.classList.toggle('is-guest', !isAdmin);
+  $('lockBtn').title = isAdmin ? '退出管理员' : '切换身份';
+  $('lockBtn').setAttribute('aria-label', $('lockBtn').title);
+  if (!isAdmin && tabIndex !== 0) setTab(0);
 }
 
 function showMain() {
@@ -1161,15 +1179,26 @@ async function enter() {
 
   if (status === 200 && body && body.ok) {
     token = val;
-    role = body.role || 'user';
+    role = body.role || 'guest';
     localStorage.setItem(LS_KEY, token);
     localStorage.setItem(LS_ROLE, role);
     showMain();
     await loadAccounts({ silent: true });
-    await newQr();
+    if (role === 'admin') await newQr();
     return;
   }
   $('gateHint').textContent = (body && body.error) || '口令不正确';
+}
+
+// 游客进入：无需口令，只读看板
+async function enterGuest() {
+  $('gateHint').textContent = '';
+  token = GUEST_TOKEN;
+  role = 'guest';
+  localStorage.setItem(LS_KEY, token);
+  localStorage.setItem(LS_ROLE, role);
+  showMain();
+  await loadAccounts({ silent: true });
 }
 
 /* ================= 底部导航：三页切换 ================= */
@@ -1194,6 +1223,7 @@ function setTab(i) {
 tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
 
 $('tokenBtn').addEventListener('click', enter);
+$('guestBtn').addEventListener('click', enterGuest);
 $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
 $('refreshBtn').addEventListener('click', newQr);
 $('reloadBtn').addEventListener('click', manualRefresh);
@@ -1212,14 +1242,14 @@ $('list').addEventListener('scroll', syncScrollHint, { passive: true });
   if (!token) { showGate(''); return; }
   const { status, body } = await checkAuth(token);
   if (status === 200 && body && body.ok) {
-    role = body.role || 'user';
+    role = body.role || 'guest';
     localStorage.setItem(LS_ROLE, role);
     showMain();
     await loadAccounts({ silent: true });
-    await newQr();
+    if (role === 'admin') await newQr();
     return;
   }
-  if (status === 401) { switchToken('口令已失效，请重新输入'); return; }
+  if (status === 401) { switchToken('身份已失效，请重新进入'); return; }
   showGate((body && body.error) || '连接失败');
 })();
 </script>
