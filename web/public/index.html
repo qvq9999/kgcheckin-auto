@@ -306,6 +306,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .headsched{flex:0 0 auto;height:26px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:11px;
   font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blue)}
 .headsched:active{background:#F0F8FE}
+.headlog{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:999px;
+  cursor:pointer;font-size:11px;font-family:inherit;white-space:nowrap;
+  border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep)}
+.headlog svg{flex:0 0 auto;opacity:.75}
+.headlog:active{background:#F0F8FE}
+/* 窄屏先收起「刷新于 …」（底部还有一份），把位置留给运行日志 */
+@media (max-width:470px){.listhead .time{display:none}}
 .schedrow{display:flex;align-items:center;gap:10px;margin-top:12px}
 .schedrow input[type=time]{flex:1;height:44px;border-radius:11px;border:1px solid rgba(26,157,232,.25);
   background:#fff;color:var(--text);font-size:17px;font-family:inherit;padding:0 12px;letter-spacing:.5px}
@@ -498,6 +505,59 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   background:#F1F7FC;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer
 }
 .modalx:active{background:#E3EFF8}
+
+/* ================= 运行日志窗口 ================= */
+.logmodal{
+  position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;
+  max-height:min(84vh,680px);padding:0;overflow:hidden;border-radius:18px;background:#fff;
+}
+.logtop{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px 12px}
+.logtop h3{margin:0;font-size:15.5px;font-weight:600}
+.logtop .sub{font-size:11px;color:var(--faint);margin-top:3px}
+.logtop .modalx{position:static;flex:0 0 30px}
+.logov{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
+  padding:12px 18px;background:linear-gradient(180deg,#F5FAFE,#FBFDFF)}
+.logov .c{min-width:0}
+.logov .c b{display:block;font-size:17px;font-weight:600;letter-spacing:-.3px;line-height:1.2}
+.logov .c b i{font-style:normal;font-size:10.5px;font-weight:500;color:var(--faint);margin-left:2px}
+.logov .c span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logchips{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px;background:#FBFDFF;
+  border-bottom:1px solid rgba(26,157,232,.10)}
+.logchips .t{font-size:10.5px;color:var(--muted);background:#EAF4FC;border-radius:999px;padding:3px 9px}
+.logchips .t.warn{background:var(--wait-bg);color:var(--wait-fg)}
+.logchips .t.err{background:var(--err-bg);color:var(--err-fg)}
+.logfilters{display:flex;gap:6px;padding:10px 18px;background:#fff}
+.logfilters button{flex:0 0 auto;height:27px;padding:0 11px;border-radius:999px;cursor:pointer;
+  font-family:inherit;font-size:11.5px;border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--muted)}
+.logfilters button.on{background:var(--soft);border-color:rgba(26,157,232,.38);color:var(--blueDeep);font-weight:500}
+.loglist{flex:1 1 auto;min-height:130px;overflow-y:auto;overscroll-behavior:contain;
+  padding:2px 8px 8px 18px;background:#fff;border-top:1px solid rgba(26,157,232,.08)}
+.loglist::-webkit-scrollbar{width:4px}
+.loglist::-webkit-scrollbar-thumb{background:rgba(26,157,232,.28);border-radius:3px}
+.logrow{display:flex;gap:9px;padding:10px 10px 10px 0;border-bottom:1px dashed rgba(26,157,232,.13)}
+.logrow:last-child{border-bottom:none}
+.logrow .dot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;margin-top:6px;background:var(--blue)}
+.logrow.lv-warn .dot{background:var(--wait-fg)}
+.logrow.lv-err .dot{background:var(--err-fg)}
+.logrow .tm{flex:0 0 42px;font-size:10.5px;color:var(--faint);padding-top:2px;font-variant-numeric:tabular-nums}
+.logrow .bd{flex:1;min-width:0}
+.logrow .tx{font-size:12.5px;line-height:1.5;color:var(--text);word-break:break-word}
+.logrow .ms{font-size:11px;color:var(--faint);margin-top:3px;line-height:1.5;word-break:break-word}
+.logrow .kd{flex:0 0 auto;font-size:10px;color:var(--muted);background:#F2F8FD;border-radius:6px;
+  padding:2px 6px;height:17px;line-height:13px;margin-top:1px}
+.logempty{padding:40px 10px;text-align:center;font-size:12px;color:var(--faint);line-height:1.7}
+.logfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 18px 14px;border-top:1px solid rgba(26,157,232,.10);background:#FBFDFF}
+.logfoot .n{font-size:10.5px;color:var(--faint);line-height:1.5}
+.logfoot button{flex:0 0 auto;height:30px;padding:0 14px;border-radius:9px;cursor:pointer;
+  font-family:inherit;font-size:12px;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue)}
+.logfoot button:active{background:var(--soft)}
+.logfoot button:disabled{opacity:.5;cursor:default}
+@media (max-width:520px){
+  .logmodal{max-height:88vh}
+  .logov{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .toast{
   position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
   max-width:84vw;padding:9px 16px;border-radius:999px;font-size:12.5px;z-index:70;
@@ -680,6 +740,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .item{padding:10px 14px}
   .listhead{padding:10px 14px}
 }
+/* 运行日志窗口要盖过 PC 断点里的 .modalbox 尺寸（378px / padding 22） */
+#logModal .logmodal{max-width:560px;padding:0}
+@media (max-width:520px){#logModal .logmodal{max-width:100%}}
 </style>
 </head>
 <body>
@@ -886,6 +949,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <div class="listhead">
                 <span class="t">全部账号 <b id="adminTotal">0</b></span>
                 <span class="right">
+                  <button class="headlog" id="adminLogs" type="button" title="查看运行日志">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
+                    运行日志
+                  </button>
                   <button class="headsched" id="adminSched" type="button">统一时间</button>
                   <span class="time" id="adminTime">—</span>
                   <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
@@ -1054,6 +1121,38 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       <div class="schedfoot">
         <button id="schedNow" type="button">立即签到</button>
         <button id="schedClear" type="button">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 运行日志窗口 ============ -->
+  <div class="modal" id="logModal" hidden>
+    <div class="modalbox logmodal">
+      <div class="logtop">
+        <div>
+          <h3>运行日志</h3>
+          <div class="sub" id="logSub">签到、设置与系统事件都在这里</div>
+        </div>
+        <button class="modalx" id="logClose" type="button" title="关闭" aria-label="关闭运行日志">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+
+      <div class="logov" id="logOv"></div>
+      <div class="logchips" id="logChips"></div>
+
+      <div class="logfilters" id="logFilters">
+        <button type="button" data-f="all" class="on">全部</button>
+        <button type="button" data-f="sign">签到</button>
+        <button type="button" data-f="op">操作</button>
+        <button type="button" data-f="sys">系统</button>
+      </div>
+
+      <div class="loglist" id="logList"></div>
+
+      <div class="logfoot">
+        <span class="n" id="logFootNote">—</span>
+        <button id="logRefresh" type="button">刷新</button>
       </div>
     </div>
   </div>
@@ -1943,6 +2042,174 @@ async function saveSchedule(opts = {}) {
 
 let deletingTarget = null;
 
+/* ================= 运行日志窗口 =================
+ * 数据来自 GET /api/logs（仅管理员）：events 是最近的运行事件，
+ * runtime 是当前服务端状态（今日领取、Cron 最近一次、配额、版本）。
+ */
+let logState = { events: [], runtime: null, at: 0, filter: 'all', busy: false };
+let logTimer = null;
+
+const LOG_KIND = { sign: '签到', acct: '账号', cfg: '设置', sys: '系统' };
+
+function logInFilter(e, f) {
+  if (f === 'all') return true;
+  if (f === 'sign') return e.kind === 'sign';
+  if (f === 'op') return e.kind === 'cfg' || e.kind === 'acct';
+  return e.kind === 'sys';
+}
+
+/** 日志时间戳 → 今天的显示 HH:MM，昨天加前缀，更早显示 MM-DD */
+function logClock(ts) {
+  const t = new Date(ts);
+  if (Number.isNaN(t.getTime())) return '—';
+  const bj = new Date(t.getTime() + 8 * 3600 * 1000);
+  const hh = String(bj.getUTCHours()).padStart(2, '0') + ':' + String(bj.getUTCMinutes()).padStart(2, '0');
+  const day = bj.toISOString().slice(0, 10);
+  const today = todayStr();
+  if (day === today) return hh;
+  const yest = new Date(Date.now() + 8 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+  if (day === yest) return '昨天 ' + hh;
+  return day.slice(5).replace('-', '/') + ' ' + hh;
+}
+
+/** 签到类日志的第二行：逐个账号的结果 */
+function logUsersLine(e) {
+  const users = e && e.meta && Array.isArray(e.meta.users) ? e.meta.users : [];
+  if (!users.length) return '';
+  const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n) + '…' : String(s));
+  return users
+    .map((u) => {
+      const name = u.nickname || String(u.userid).slice(-4);
+      if (!u.ok && u.error) {
+        return /失效|过期|不存在/i.test(String(u.error)) ? `${name} 凭证失效` : `${name} ${cut(u.error, 14)}`;
+      }
+      if (u.claims === null || u.claims === undefined) return `${name} 已推进`;
+      return `${name} 今日 ${u.claims}/8`;
+    })
+    .join(' · ');
+}
+
+/** 系统事件的第二行：只露网段，够定位来源又不留完整 IP */
+function logSysLine(e) {
+  const ip = e && e.meta && e.meta.ip ? String(e.meta.ip) : '';
+  if (!ip || ip === 'unknown') return '';
+  return '来源 IP ' + ip.replace(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/, '$1.$2.*.*');
+}
+
+function renderLogs() {
+  const rt = logState.runtime || {};
+  const stats = rt.stats || {};
+
+  // 顶部四个数：今日领取总量 / 账号数 / 已领满 / 凭证失效
+  const ov = $('logOv');
+  ov.textContent = '';
+  const cells = [
+    { n: stats.done == null ? '—' : stats.done, u: '个', k: '今日已签' },
+    { n: stats.total == null ? '—' : stats.total, u: '个', k: '账号总数' },
+    { n: rt.full == null ? '—' : rt.full, u: '个', k: '今日领满' },
+    { n: rt.relogin == null ? '—' : rt.relogin, u: '个', k: '凭证失效' },
+  ];
+  for (const c of cells) {
+    const box = el('div', 'c');
+    const b = el('b', '', String(c.n));
+    b.appendChild(el('i', '', c.u));
+    box.append(b, el('span', '', c.k));
+    ov.appendChild(box);
+  }
+
+  // 状态小标签：版本 / Cron / 游客配额 / 定时账号数
+  const chips = $('logChips');
+  chips.textContent = '';
+  const addChip = (text, cls = '') => chips.appendChild(el('span', 't' + (cls ? ' ' + cls : ''), text));
+  const c = rt.cron || {};
+  if (c.ok === false && c.lastWorkAt) {
+    addChip('定时任务出错 · ' + logClock(c.lastWorkAt), 'err');
+  } else if (c.beatAt) {
+    const stale = Date.now() - Date.parse(c.beatAt) > 90 * 60000;
+    addChip(stale ? '定时任务 ' + logClock(c.beatAt) + ' 后没动静' : '定时任务 ' + logClock(c.beatAt) + ' 正常', stale ? 'warn' : '');
+  } else if (c.lastWorkAt) {
+    addChip('定时任务 ' + logClock(c.lastWorkAt) + ' 跑过');
+  } else {
+    addChip('定时任务还没跑过', 'warn');
+  }
+  addChip('版本 ' + (logState.version || '—'));
+  if (rt.todayClaims != null) addChip('今日领取 ' + rt.todayClaims + ' 次');
+  if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP`);
+  addChip(rt.customSchedule ? `${rt.customSchedule} 个账号定了时间` : '全部默认 00:00');
+  addChip(rt.acctKeySet ? '凭证加密：独立密钥' : '凭证加密：口令派生');
+
+  // 列表
+  const box = $('logList');
+  box.textContent = '';
+  const list = (logState.events || []).filter((e) => logInFilter(e, logState.filter));
+  if (!list.length) {
+    const all = (logState.events || []).length;
+    box.appendChild(
+      el(
+        'div',
+        'logempty',
+        all
+          ? '这个分类下还没有记录，切到「全部」看其他事件'
+          : '还没有日志。等下一次自动领取，或者改一次设置之后就有了。'
+      )
+    );
+  } else {
+    for (const e of list) {
+      const row = el('div', 'logrow lv-' + (e.level || 'ok'));
+      row.appendChild(el('span', 'dot'));
+      row.appendChild(el('span', 'tm', logClock(e.at)));
+      const bd = el('div', 'bd');
+      bd.appendChild(el('div', 'tx', String(e.text || '')));
+      const sub = e.kind === 'sign' ? logUsersLine(e) : e.kind === 'sys' ? logSysLine(e) : '';
+      if (sub) bd.appendChild(el('div', 'ms', sub));
+      row.appendChild(bd);
+      row.appendChild(el('span', 'kd', LOG_KIND[e.kind] || '事件'));
+      box.appendChild(row);
+    }
+  }
+
+  $('logFootNote').textContent = `仅保留最近 ${rt.logMax || 120} 条 · 更新于 ${logState.at ? fmtAgo(logState.at) : '—'}`;
+  $('logSub').textContent = rt.today
+    ? `北京时间 ${rt.today} · 签到、设置与系统事件都在这`
+    : '签到、设置与系统事件都在这里';
+}
+
+async function loadLogs() {
+  if (logState.busy) return;
+  logState.busy = true;
+  $('logRefresh').disabled = true;
+  try {
+    const r = await api('/api/logs');
+    logState.events = r.events || [];
+    logState.runtime = r.runtime || null;
+    logState.version = r.version || '';
+    logState.at = Date.now();
+    renderLogs();
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('日志读取失败：' + (e.message || '网络错误'), true);
+  } finally {
+    logState.busy = false;
+    $('logRefresh').disabled = false;
+  }
+}
+
+function openLogs() {
+  $('logModal').hidden = false;
+  renderLogs();
+  loadLogs();
+  // 开着窗口就每 30 秒自己刷一次，看自动领取的进度不用手点
+  clearInterval(logTimer);
+  logTimer = setInterval(() => {
+    if (!$('logModal').hidden && !document.hidden) loadLogs();
+  }, 30000);
+}
+
+function closeLogs() {
+  $('logModal').hidden = true;
+  clearInterval(logTimer);
+  logTimer = null;
+}
+
 function askDelete(acc) {
   deletingTarget = acc;
   $('modalWho').textContent = '账号：' + (acc.nickname || '（未获取昵称）');
@@ -2545,6 +2812,17 @@ $('adminReload').addEventListener('click', manualRefresh);
 $('modalCancel').addEventListener('click', closeModal);
 $('modalOk').addEventListener('click', confirmDelete);
 $('adminSched').addEventListener('click', () => openSchedule(null));
+$('adminLogs').addEventListener('click', openLogs);
+$('logClose').addEventListener('click', closeLogs);
+$('logRefresh').addEventListener('click', () => loadLogs());
+$('logFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  logState.filter = b.dataset.f;
+  for (const x of $('logFilters').querySelectorAll('button')) x.classList.toggle('on', x === b);
+  renderLogs();
+});
+$('logModal').addEventListener('click', (e) => { if (e.target === $('logModal')) closeLogs(); });
 $('schedCancel').addEventListener('click', closeSchedule);
 $('schedSave').addEventListener('click', () => saveSchedule({}));
 $('schedNow').addEventListener('click', () => saveSchedule({ runNow: true }));
@@ -2567,6 +2845,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   // 扫码窗口不响应 Esc（只允许点 × 关闭）
   if (!$('confirm').hidden) closeConfirm(false);
+  else if (!$('logModal').hidden) closeLogs();
   else if (!$('modal').hidden) closeModal();
   else if (!$('schedModal').hidden) closeSchedule();
 });

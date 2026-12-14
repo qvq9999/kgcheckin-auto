@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-16-b'
+const APP_VERSION = '2026-12-16-c'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -787,9 +787,9 @@ async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
 /**
  * 跑一轮签到：默认处理"今天还没领完、而且已经到点"的账号，每个账号最多领 maxClaims 次。
  * 处理顺序按 lastAt 从旧到新排，账号多了也是轮着来，不会总卡在前几个上。
- * @param {{only?: string, maxClaims?: number, limit?: number}} opts
+ * @param {{only?: string, maxClaims?: number, limit?: number, src?: string}} opts
  */
-async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {}) {
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron' } = {}) {
   const state = await readState(env)
   const today = cnDate()
   const nowMin = bjMinutes()
@@ -805,6 +805,7 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {})
   }
 
   const results = []
+  const details = []
   let calls = 0
   for (const acc of list.slice(0, limit)) {
     try {
@@ -812,6 +813,13 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {})
       calls += r.calls
       if (r.checkin || Object.keys(r.patch).length) {
         results.push({ userid: acc.userid, patch: r.patch, checkin: r.checkin })
+        details.push({
+          userid: acc.userid,
+          nickname: acc.nickname || '',
+          claims: r.checkin?.claims ?? null,
+          ok: r.patch.ok !== false,
+          error: r.patch.error || '',
+        })
       }
     } catch (e) {
       // 单账号异常隔离
@@ -820,10 +828,67 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {})
         patch: { ok: false, error: (e && e.message) || '签到异常' },
         checkin: null,
       })
+      details.push({
+        userid: acc.userid,
+        nickname: acc.nickname || '',
+        claims: null,
+        ok: false,
+        error: (e && e.message) || '签到异常',
+      })
     }
   }
   if (results.length) await applyAccountPatches(env, results)
+  if (details.length) await logSignin(env, details, src)
   return { ticked: results.length, calls }
+}
+
+/* ============================================================
+   运行日志：KV 里一个环形数组（只留最近 LOG_MAX 条），管理员窗口读它。
+   best-effort —— 读写失败一律吞掉，绝不影响签到和加号。
+   ============================================================ */
+const LOG_KEY = 'oplog'
+const LOG_MAX = 120
+
+async function readLog(env) {
+  try {
+    const raw = await env.STATE.get(LOG_KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 追加一条日志。KV 没有原子追加，并发时可能丢最新几条 —— 日志是观测用的，
+ * 所以不为它加锁，保证主流程的写入次数不会被日志拖垮。
+ */
+async function appendLog(env, entry) {
+  try {
+    const cur = await readLog(env)
+    const next = [{ at: new Date().toISOString(), level: 'info', ...entry }, ...cur].slice(0, LOG_MAX)
+    await env.STATE.put(LOG_KEY, JSON.stringify(next))
+  } catch {
+    // 日志写失败不影响主流程
+  }
+}
+
+/** 一轮签到的汇总：一条记录里带上每个账号的结果，窗口里展开就能看到是谁失败了 */
+async function logSignin(env, details, src) {
+  const claimed = details.reduce((n, d) => n + (Number(d.claims) || 0), 0)
+  const relogin = details.filter((d) => RELOGIN_RE.test(String(d.error || '')))
+  const failed = details.filter((d) => !d.ok && !RELOGIN_RE.test(String(d.error || '')))
+  const where = src === 'commit' ? '加号后' : src === 'manual' ? '手动' : '定时'
+  let text = `${where}领取：${details.length} 个账号推进，本轮领到 ${claimed} 次`
+  if (relogin.length) text += `，${relogin.length} 个凭证失效`
+  if (failed.length) text += `，${failed.length} 个失败`
+  await appendLog(env, {
+    kind: 'sign',
+    level: relogin.length || failed.length ? 'warn' : 'ok',
+    text,
+    meta: { src, users: details },
+  })
 }
 
 export default {
@@ -836,6 +901,17 @@ export default {
     ctx.waitUntil(
       (async () => {
         const at = new Date().toISOString()
+        // 心跳：证明 Cron 还在跳，给运行日志窗口看"多久没动静"用。
+        // 每小时最多写一次，避免 5 分钟一跳把 KV 写额度吃满。
+        try {
+          const beatRaw = await env.STATE.get('cron:beat')
+          const beat = Number(beatRaw) || 0
+          if (!beat || Date.now() - beat > 3600 * 1000) {
+            await env.STATE.put('cron:beat', String(Date.now()))
+          }
+        } catch {
+          // 心跳写失败不影响签到
+        }
         try {
           const r = await runSigninTick(env, { maxClaims: Number(env.SIGNIN_CLAIMS || 1) })
           // 没有账号需要推进时就不写 KV，省写入次数
@@ -850,6 +926,11 @@ export default {
             'cron:last',
             JSON.stringify({ at, cron: event.cron, ok: false, error: e.message })
           )
+          await appendLog(env, {
+            kind: 'sys',
+            level: 'err',
+            text: `定时任务出错：${(e && e.message) || e}`,
+          })
         }
       })()
     )
@@ -895,6 +976,12 @@ export default {
 
         const f = await noteFailure(env, ip)
         if (f.locked) {
+          await appendLog(env, {
+            kind: 'sys',
+            level: 'err',
+            text: `管理口令连续错误 ${AUTH_MAX_FAILS} 次，已锁定 ${AUTH_LOCK_SECONDS / 60} 分钟`,
+            meta: { ip },
+          })
           return json(
             { ok: false, error: `口令连续错误 ${AUTH_MAX_FAILS} 次，已锁定 ${AUTH_LOCK_SECONDS / 60} 分钟` },
             429
@@ -1064,10 +1151,17 @@ export default {
         // 立刻把这个账号推进两步（听歌 + 领 1 次），页面几秒内就能看到"今日已签"，
         // 剩下 7 次由 Cron 每 5 分钟接着领满。
         try {
-          await runSigninTick(env, { only: String(cred.userid), maxClaims: 2 })
+          await runSigninTick(env, { only: String(cred.userid), maxClaims: 2, src: 'commit' })
         } catch {
           // 签到失败不影响"已加入"这个结果，失败原因会落在账号状态里
         }
+
+        await appendLog(env, {
+          kind: 'acct',
+          level: 'ok',
+          text: `${admin ? '管理员' : '扫码用户'}${existedBefore ? '更新了账号' : '加入账号'} ${cred.nickname || cred.userid}`,
+          meta: { userid: String(cred.userid), existed: existedBefore, by: admin ? 'admin' : 'user', ip },
+        })
 
         // 新增才扣额度；更新凭证不扣
         if (!admin && !isRepeat) {
@@ -1115,6 +1209,12 @@ export default {
 
         const config = { dailyLimit, acctLimit, updatedAt: new Date().toISOString() }
         await env.STATE.put(GUEST_CFG_KEY, JSON.stringify(config))
+        await appendLog(env, {
+          kind: 'cfg',
+          level: 'ok',
+          text: `游客权限改为：每天 ${dailyLimit} 次加号 / 单 IP 累计 ${acctLimit} 个账号`,
+          meta: { dailyLimit, acctLimit },
+        })
         return json({ ok: true, config, min: LIMIT_MIN, max: LIMIT_MAX, claimLimit: CLAIM_DAILY_LIMIT })
       }
 
@@ -1140,6 +1240,13 @@ export default {
             source: 'remove',
           })
         )
+
+        await appendLog(env, {
+          kind: 'acct',
+          level: 'warn',
+          text: `删除账号 ${target.nickname || userid}`,
+          meta: { userid },
+        })
 
         return json({ ok: true, userid, nickname: target.nickname || '' })
       }
@@ -1208,10 +1315,27 @@ export default {
         let tick = null
         if (body.runNow && !all && userid) {
           try {
-            tick = await runSigninTick(env, { only: userid, maxClaims: 2 })
+            tick = await runSigninTick(env, { only: userid, maxClaims: 2, src: 'manual' })
           } catch {
             // 签到失败不影响时间设置的结果
           }
+        }
+
+        // 记一条配置变更：谁的时间、改成了几点
+        {
+          const nick = (state.accounts.find((a) => String(a.userid) === userid) || {}).nickname || userid
+          await appendLog(env, {
+            kind: 'cfg',
+            level: 'ok',
+            text: all
+              ? at
+                ? `全部账号改为每天 ${at} 起自动领取`
+                : '全部账号恢复默认（每天 00:00 起）'
+              : at
+                ? `${nick} 的每日领取时间设为 ${at}`
+                : `${nick} 恢复默认（每天 00:00 起）`,
+            meta: { all, userid: all ? '' : userid, at: at || null, runNow: Boolean(body.runNow) },
+          })
         }
 
         return json({
@@ -1228,6 +1352,73 @@ export default {
               checkinAt: s.checkinAt || null,
             }
           }),
+        })
+      }
+
+      /* ---------- 运行日志（仅管理员） ---------- */
+      if (path === '/api/logs') {
+        if (!isAdmin(request, env)) return bad('只有管理员可以查看运行日志', 403)
+
+        const state = await readState(env)
+        const today = cnDate()
+        let todayClaims = 0
+        let full = 0
+        let relogin = 0
+        for (const a of state.accounts) {
+          if (RELOGIN_RE.test(String(a.error || ''))) relogin += 1
+          if (a.checkin && a.checkin.date === today) {
+            todayClaims += Number(a.checkin.claims) || 0
+            if ((Number(a.checkin.claims) || 0) >= 8 || a.checkin.quota) full += 1
+          }
+        }
+        const cfg = await readGuestConfig(env)
+        // Cron 状态分两件事：心跳（还在跳）和最近一次真正干了活。
+        // 只保留 48 小时内的记录，避免旧架构留下的过期状态一直显示"出错"。
+        let cronBeatAt = null
+        let cronWork = null
+        try {
+          const beat = Number(await env.STATE.get('cron:beat')) || 0
+          if (beat && Date.now() - beat < 48 * 3600 * 1000) cronBeatAt = new Date(beat).toISOString()
+        } catch {
+          cronBeatAt = null
+        }
+        try {
+          const raw = await env.STATE.get('cron:last')
+          const parsed = raw ? JSON.parse(raw) : null
+          const t = parsed && parsed.at ? Date.parse(parsed.at) : 0
+          if (t && Date.now() - t < 48 * 3600 * 1000) cronWork = parsed
+        } catch {
+          cronWork = null
+        }
+        const events = await readLog(env)
+        return json({
+          ok: true,
+          version: APP_VERSION,
+          now: Date.now(),
+          events,
+          runtime: {
+            today,
+            accounts: state.accounts.length,
+            todayClaims,
+            full,
+            relogin,
+            stats: publicStats(state),
+            customSchedule: state.accounts.filter((a) => parseHM(a.checkinAt) !== null).length,
+            guest: { dailyLimit: cfg.dailyLimit, acctLimit: cfg.acctLimit, updatedAt: cfg.updatedAt },
+            cron: {
+              beatAt: cronBeatAt,
+              lastWorkAt: cronWork && cronWork.at ? cronWork.at : null,
+              ok: cronWork ? cronWork.ok !== false : null,
+              ticked: cronWork ? (cronWork.ticked ?? null) : null,
+              calls: cronWork ? (cronWork.calls ?? null) : null,
+              error: cronWork && cronWork.error ? String(cronWork.error) : '',
+            },
+            cronExpr: '*/5 * * * *',
+            logCount: events.length,
+            logMax: LOG_MAX,
+            acctKeySet: Boolean(env.ACCT_KEY),
+            adminTokenSet: Boolean(env.ADMIN_TOKEN),
+          },
         })
       }
 
@@ -1341,7 +1532,7 @@ export default {
         }
 
         const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(body?.max) || 1))
-        const r = await runSigninTick(env, { only: userid, maxClaims, limit: 20 })
+        const r = await runSigninTick(env, { only: userid, maxClaims, limit: 20, src: 'manual' })
         const after = await readState(env)
         return json({
           ok: true,

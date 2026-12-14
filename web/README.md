@@ -99,6 +99,8 @@ KV 键：
 | `guestcfg` | 管理员配置的配额 | 长期 |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `cron:last` | 最近一次有实际推进的 Cron 摘要 | 长期 |
+| `cron:beat` | 定时任务心跳（每小时最多写一次） | 长期 |
+| `oplog` | 运行日志环形数组，只留最近 120 条 | 长期 |
 
 **登录限流**：管理员口令同 IP 连错 3 次锁 10 分钟。
 
@@ -160,12 +162,37 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/schedule` | 设置账号每日开始时间（仅 admin）。`{userid \| all:true, at:'HH:MM' \| '' , runNow?}` |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额（仅 admin） |
+| GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
 | POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或管理员 |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
 
 `POST /api/schedule` 的约定：`at` 必须是 `HH:MM`（否则 400）；传空串表示清除、回到默认 00:00；
 `all:true` 应用到全部账号；`runNow:true` 表示顺手对这个账号立刻跑一轮（批量时不支持）。
 返回里带 `checkinAt` 与最新的账号时间表，前端据此重绘。
+
+## 运行日志
+
+`GET /api/logs`（仅 admin）返回两样东西：
+
+```json
+{ "events": [{ "at": "…", "kind": "sign|acct|cfg|sys", "level": "ok|warn|err",
+               "text": "定时领取：2 个账号推进，本轮领到 2 次",
+               "meta": { "users": [{ "nickname": "明", "claims": 5, "ok": true }] } }],
+  "runtime": { "todayClaims": 9, "full": 2, "relogin": 1, "customSchedule": 3,
+               "cron": { "beatAt": "…", "lastWorkAt": "…", "ok": true },
+               "guest": { "dailyLimit": 3, "acctLimit": 2 } } }
+```
+
+写入点：定时领取（有账号真的被推进时才写）、`/api/commit` 加号、`/api/remove` 删号、
+`/api/schedule` 改时间、`/api/guest-config` 改配额、口令连续错误被锁、Cron 抛异常。
+
+存储：`oplog` 一个键存数组，**新记录在前，最多 120 条**，每次追加是「读一次 + 写一次」。
+KV 没有原子追加，并发时可能丢最新几条——日志只用于观测，不为它加锁；
+`appendLog` 全部 try/catch，写失败绝不影响签到。
+
+`runtime.cron` 区分两件事：`beatAt` 是心跳（`cron:beat`，每小时最多写一次，说明 Cron 还在跳），
+`lastWorkAt` 是「最近一次真的推进了账号」。两者都只取 48 小时内的记录，
+过期记录直接忽略，避免旧架构留下的状态一直贴着「出错」。
 
 ## 加号与删号
 
