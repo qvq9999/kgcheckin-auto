@@ -43,7 +43,7 @@ const COOKIE_NAME = 'kg_sess'
  * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-14-b'
+const APP_VERSION = '2026-12-15-f'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -393,7 +393,6 @@ function claimedList(session, state) {
 const AVATAR_KEYS = ['pic', 'photo', 'headimg', 'head_img', 'avatar', 'avatar_url', 'logo', 'user_pic']
 const NICK_KEYS = ['nickname', 'nick', 'username', 'user_name']
 const SIGN_KEYS = ['signature', 'sign', 'memo']
-const SENSITIVE_KEY_RE = /token|cookie|secret|password|phone|mobile|email|auth/i
 
 function pickStr(obj, keys) {
   for (const k of keys) {
@@ -422,23 +421,30 @@ function normalizeAvatar(raw) {
   return 'https://c1.kgimg.com/v2/kugouicon/' + v
 }
 
-/** 只留标量字段，方便排查接口到底返回了什么（不含任何敏感键） */
-function sanitizeRaw(data) {
-  const out = {}
-  if (!data || typeof data !== 'object') return out
-  for (const [k, v] of Object.entries(data)) {
-    if (SENSITIVE_KEY_RE.test(k)) continue
-    if (v === null || v === undefined) continue
-    if (typeof v === 'string') out[k] = v.length > 400 ? v.slice(0, 400) : v
-    else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
-    else if (Array.isArray(v) && v.length <= 3 && v.every((x) => typeof x !== 'object')) out[k] = v.slice(0, 3)
+/**
+ * 读接口返回：只有 status=1 且 data 是对象才算成功。
+ * 酷狗出错时 data 可能是字符串（例如「请求参数错误」）甚至 null，不能当成资料用。
+ */
+function readData(res, name) {
+  if (res.status !== 'fulfilled') {
+    return { data: null, error: String((res.reason && res.reason.message) || res.reason).slice(0, 120) }
   }
-  return out
+  const v = res.value
+  if (!v || typeof v !== 'object') return { data: null, error: `${name} 返回的不是 JSON 对象` }
+  if (v.status !== undefined && Number(v.status) !== 1) {
+    return { data: null, error: `${name} status=${v.status} error_code=${v.error_code ?? '-'}` }
+  }
+  if (v.error_code !== undefined && Number(v.error_code) !== 0) {
+    return { data: null, error: `${name} error_code=${v.error_code}` }
+  }
+  const d = v.data
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return { data: null, error: `${name} 没有返回 data` }
+  return { data: d, error: '' }
 }
 
 /**
  * 扫码成功后顺手抓一次账号资料。两个接口互相独立，任何一个失败都不影响登录。
- * 资料只存在会话里（自己的 Cookie 对应的 KV 记录），不含 token。
+ * 只留页面要用的几个字段，存在自己的会话里（不含 token，也不留生日 / 职业之类的原始返回）。
  */
 async function fetchProfile({ token, userid, nickname, qrRaw }) {
   const profile = { nickname: nickname || '', fetchedAt: Date.now() }
@@ -446,47 +452,42 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
     getMyUserInfo({ token, userid }),
     getGradeInfo({ token, userid }),
   ])
+  const info = readData(infoRes, 'userinfo')
+  const grade = readData(gradeRes, 'grade')
 
-  const info = infoRes.status === 'fulfilled' && infoRes.value && infoRes.value.data ? infoRes.value.data : null
-  const grade = gradeRes.status === 'fulfilled' && gradeRes.value && gradeRes.value.data ? gradeRes.value.data : null
-
-  if (info) {
-    profile.nickname = pickStr(info, NICK_KEYS) || profile.nickname
-    profile.avatar = normalizeAvatar(pickStr(info, AVATAR_KEYS))
-    profile.signature = pickStr(info, SIGN_KEYS)
-    const province = pickStr(info, ['province', 'province_name'])
-    const city = pickStr(info, ['city', 'city_name'])
+  if (info.data) {
+    const d = info.data
+    profile.nickname = pickStr(d, NICK_KEYS) || profile.nickname
+    profile.avatar = normalizeAvatar(pickStr(d, AVATAR_KEYS))
+    profile.signature = pickStr(d, SIGN_KEYS)
+    const province = pickStr(d, ['province', 'province_name'])
+    const city = pickStr(d, ['city', 'city_name'])
     profile.region = [province, city].filter(Boolean).join(' ')
-    profile.follows = pickNum(info, ['follows', 'follow', 'follow_count'])
-    profile.fans = pickNum(info, ['fans', 'fans_count', 'followed'])
-    profile.level = pickNum(info, ['level', 'user_level', 'grade', 'p_grade'])
-    profile.raw = sanitizeRaw(info)
   } else if (qrRaw) {
     // 资料接口没拿到就退而求其次：扫码接口的返回里也可能带头像
     profile.avatar = normalizeAvatar(pickStr(qrRaw, AVATAR_KEYS))
   }
 
-  if (grade) {
-    const g = {
-      level: pickNum(grade, ['p_grade', 'grade', 'level']),
-      listenSec: pickNum(grade, ['d_sec', 'total_sec', 'listen_sec']),
-      duration: pickNum(grade, ['duration']),
-      point: pickNum(grade, ['p_current_point', 'point']),
-      nextLevel: pickNum(grade, ['p_next_grade']),
-      nextPoint: pickNum(grade, ['p_next_grade_point']),
-      serverTime: pickStr(grade, ['servertime']),
-    }
-    if (g.level !== null) profile.level = g.level
-    if (g.listenSec !== null) profile.listenSec = g.listenSec
-    if (g.point !== null) profile.point = g.point
-    if (g.nextLevel !== null) profile.nextLevel = g.nextLevel
-    if (g.nextPoint !== null) profile.nextPoint = g.nextPoint
-    profile.gradeRaw = sanitizeRaw(grade)
+  if (grade.data) {
+    const g = grade.data
+    const num = (keys) => pickNum(g, keys)
+    const level = num(['p_grade', 'grade', 'level'])
+    const listenSec = num(['d_sec', 'total_sec', 'listen_sec'])
+    const point = num(['p_current_point', 'point'])
+    const gradePoint = num(['p_grade_point'])
+    const nextLevel = num(['p_next_grade'])
+    const nextPoint = num(['p_next_grade_point'])
+    if (level !== null) profile.level = level
+    if (listenSec !== null) profile.listenSec = listenSec
+    if (point !== null) profile.point = point
+    if (gradePoint !== null) profile.gradePoint = gradePoint
+    if (nextLevel !== null) profile.nextLevel = nextLevel
+    if (nextPoint !== null) profile.nextPoint = nextPoint
   }
 
-  profile.ok = Boolean(info || grade)
-  if (infoRes.status === 'rejected') profile.infoError = String(infoRes.reason && infoRes.reason.message || infoRes.reason).slice(0, 120)
-  if (gradeRes.status === 'rejected') profile.gradeError = String(gradeRes.reason && gradeRes.reason.message || gradeRes.reason).slice(0, 120)
+  profile.ok = Boolean(info.data || grade.data)
+  if (info.error) profile.infoError = info.error
+  if (grade.error) profile.gradeError = grade.error
   return profile
 }
 
@@ -843,7 +844,11 @@ export default {
             { expirationTtl: REVOKED_TTL }
           )
         }
-        return json({ ok: true }, 200, { 'Set-Cookie': clearIdSessionCookie(request) })
+        return json({ ok: true }, 200, {
+          'Set-Cookie': clearIdSessionCookie(request),
+          // 兜底：万一 Set-Cookie 没被浏览器接受，让浏览器把本源 Cookie 全清一遍（本域只有会话 Cookie）
+          'Clear-Site-Data': '"cookies"',
+        })
       }
 
       /* ---------- Actions 领取待添加凭证 ---------- */

@@ -245,7 +245,8 @@ export async function getMyUserInfo({ token, userid }) {
   const body = JSON.stringify({
     p,
     appid: APPID,
-    mid: '',
+    // mid 不能为空：实测留空时服务端直接回 error_code 20010「请求参数错误」
+    mid: MID,
     clientver: CLIENTVER,
     source: 0,
     clienttime: clienttimeMs,
@@ -292,7 +293,8 @@ export async function getGradeInfo({ token, userid }) {
   const key = md5(`${LITE_APPID}${LITE_APPKEY}${LITE_CLIENTVER}${clienttime}`)
   const p = rsaEncryptNoPadding(JSON.stringify({ clienttime, userid: Number(userid) }), RSA_LITE_KEY)
   const body = JSON.stringify({
-    mid: '',
+    // mid 同样不能为空（留空回 20010「请求参数错误」）
+    mid: MID,
     type: 1,
     uuid: '-',
     userid: Number(userid),

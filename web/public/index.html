@@ -154,6 +154,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .rbtn:active{background:rgba(255,255,255,.34)}
 .rbtn svg{display:block}
+/* 扫码用户：右上角是「退出」按钮，带文字更好认 */
+.rbtn.txt{width:auto;flex:0 0 auto;padding:0 11px 0 9px;gap:5px;border-radius:16px;font-size:12px}
+.rbtn.txt span{line-height:1;letter-spacing:.2px}
 
 /* ================= 内容层 ================= */
 .sheet{
@@ -277,6 +280,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   background:#fff;color:var(--blue);font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit
 }
 .addbtn:active{background:#F0F8FE}
+
+/* ================= 第 2 页：我的 / 管理 双面板 ================= */
+.pane{display:flex;flex-direction:column;flex:0 0 auto;min-height:0}
+#p2 .sheet{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+/* 管理页账号列表：跟随整页滚动，不做内部滚动 */
+.adm{flex:0 0 auto;max-height:none;overflow:visible;margin-top:10px}
+.adm::after{display:none}
+.adm .list{flex:0 0 auto;overflow:visible;max-height:none}
+.admfoot{font-size:10.5px;color:var(--faint);text-align:center;margin:8px 0 0;line-height:1.5}
+.adel{flex:0 0 auto;height:30px;padding:0 11px;border-radius:9px;cursor:pointer;font-size:12px;font-family:inherit;
+  border:1px solid rgba(208,50,58,.22);background:var(--err-bg);color:var(--err-fg)}
+.adel:active{background:#FBE3E4}
+.adel:disabled{opacity:.5;cursor:default}
 .myrow .right{display:flex;align-items:center;gap:6px}
 .myrow .act{
   flex:0 0 auto;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue);
@@ -527,11 +544,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               </div>
             </div>
             <div class="heroActs">
-              <button class="rbtn" id="toAdmin" hidden title="账号管理" aria-label="账号管理">
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.4"/><path d="M5.6 6h4.8M5.6 8.5h4.8M5.6 11h3" stroke-linecap="round"/></svg>
-              </button>
-              <button class="rbtn" id="switchBtn" title="切换身份" aria-label="切换身份">
+              <button class="rbtn" id="switchBtn" title="退出登录" aria-label="退出登录">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.2H5.6a2.1 2.1 0 0 0-2.1 2.1v5.4a2.1 2.1 0 0 0 2.1 2.1h3.7"/><path d="M10.2 8h3.6"/><path d="m11.6 5.9 2.2 2.1-2.2 2.1"/></svg>
+                <span id="switchText" hidden>退出</span>
               </button>
             </div>
           </div>
@@ -598,11 +613,16 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                 <div class="heroSub" id="meSub">当前登录的酷狗账号</div>
               </div>
             </div>
-            <span class="chip ghost" style="margin-top:4px" id="heroMine">已验证 0 个</span>
+            <!-- 退出：固定在用户信息右上角，扫码用户是「退出」，管理员是「退出管理」 -->
+            <button class="rbtn txt" id="meExit" type="button" title="退出登录" aria-label="退出登录">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.2H5.6a2.1 2.1 0 0 0-2.1 2.1v5.4a2.1 2.1 0 0 0 2.1 2.1h3.7"/><path d="M10.2 8h3.6"/><path d="m11.6 5.9 2.2 2.1-2.2 2.1"/></svg>
+              <span id="meExitText">退出</span>
+            </button>
           </div>
         </header>
 
         <div class="sheet">
+          <div class="pane" id="mePane">
           <!-- 当前登录的酷狗账号 -->
           <div class="card mecard" id="meCard" hidden>
             <div class="mehead">
@@ -655,6 +675,74 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             </div>
             <div class="list" id="myList"></div>
           </div>
+
+          </div><!-- /mePane -->
+
+          <!-- ============ 管理员：同一页改成管理面板 ============ -->
+          <div class="pane" id="adminPane" hidden>
+            <div class="card listcard adm">
+              <div class="listhead">
+                <span class="t">全部账号 <b id="adminTotal">0</b></span>
+                <span class="right">
+                  <span class="time" id="adminTime">—</span>
+                  <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+                  </button>
+                </span>
+              </div>
+              <div class="list" id="adminList"></div>
+            </div>
+            <p class="admfoot" id="adminFoot"></p>
+
+            <!-- 扫码用户权限：管理员可视化调每日加号次数与单 IP 账号数 -->
+            <div class="card cfgcard">
+              <div class="cfghead">
+                <span class="t">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
+                  扫码用户权限
+                </span>
+                <span class="s" id="cfgState">读取中…</span>
+              </div>
+              <p class="cfgdesc">限制的是<b>加入签到</b>：扫码确认身份不占额度，重复扫已有账号只刷新凭证；你自己（管理员）不受限制。</p>
+
+              <div class="cfgrow">
+                <div class="k">
+                  <b>每天可加入次数</b>
+                  <span>按北京时间零点重置</span>
+                </div>
+                <div class="stepper">
+                  <button type="button" id="dailyMinus" aria-label="减少每日次数">−</button>
+                  <input id="dailyInput" type="number" min="0" max="50" step="1" value="3" inputmode="numeric" aria-label="每天可加入次数">
+                  <button type="button" id="dailyPlus" aria-label="增加每日次数">+</button>
+                </div>
+              </div>
+
+              <div class="cfgrow">
+                <div class="k">
+                  <b>单个 IP 累计账号数</b>
+                  <span>换浏览器、清缓存都不重置</span>
+                </div>
+                <div class="stepper">
+                  <button type="button" id="acctMinus" aria-label="减少单 IP 账号数">−</button>
+                  <input id="acctInput" type="number" min="0" max="50" step="1" value="2" inputmode="numeric" aria-label="单个 IP 累计账号数">
+                  <button type="button" id="acctPlus" aria-label="增加单 IP 账号数">+</button>
+                </div>
+              </div>
+
+              <div class="cfgpresets" id="cfgPresets">
+                <button type="button" data-d="0" data-a="0">完全关闭</button>
+                <button type="button" data-d="1" data-a="1">最严 1/1</button>
+                <button type="button" data-d="3" data-a="2">默认 3/2</button>
+                <button type="button" data-d="10" data-a="5">宽松 10/5</button>
+              </div>
+
+              <div class="cfgfoot">
+                <button class="cfgreset" id="cfgReset" type="button">还原</button>
+                <button class="cfgsave" id="cfgSave" type="button">保存设置</button>
+              </div>
+              <p class="cfgnote" id="cfgNote"></p>
+            </div>
+          </div><!-- /adminPane -->
         </div>
       </section>
 
@@ -675,96 +763,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
           <circle cx="12" cy="8.2" r="3.9"/>
           <path d="M4.6 20.2c1.2-3.6 4.1-5.5 7.4-5.5s6.2 1.9 7.4 5.5"/>
         </svg>
-        <span>我的</span>
+        <span id="tabMine">我的</span>
       </button>
     </nav>
   </div>
-
-  <!-- ============ 管理页 ============ -->
-  <section class="overlay" id="admin" hidden>
-    <header class="hero">
-      <div class="heroTop">
-        <div class="brandrow">
-          <button class="rbtn" id="backHome" title="返回" aria-label="返回主页">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
-          </button>
-          <div style="min-width:0">
-            <h1>账号管理</h1>
-            <div class="heroSub">删除后需重新扫码才能恢复</div>
-          </div>
-        </div>
-        <span class="chip ghost" style="margin-top:6px" id="adminCount">0 个</span>
-      </div>
-    </header>
-
-    <div class="sheet">
-      <!-- 扫码用户权限：管理员可视化调每日加号次数与单 IP 账号数 -->
-      <div class="card cfgcard">
-        <div class="cfghead">
-          <span class="t">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
-            扫码用户权限
-          </span>
-          <span class="s" id="cfgState">读取中…</span>
-        </div>
-        <p class="cfgdesc">扫码登录的用户可以把自己的账号加入自动签到。这里限制的是<b>加入</b>：扫码确认身份不占额度，重复扫已有账号只刷新凭证，也不占额度；你自己（管理员）不受限制。</p>
-
-        <div class="cfgrow">
-          <div class="k">
-            <b>每天可加入次数</b>
-            <span>按北京时间零点重置</span>
-          </div>
-          <div class="stepper">
-            <button type="button" id="dailyMinus" aria-label="减少每日次数">−</button>
-            <input id="dailyInput" type="number" min="0" max="50" step="1" value="3" inputmode="numeric" aria-label="每天可加入次数">
-            <button type="button" id="dailyPlus" aria-label="增加每日次数">+</button>
-          </div>
-        </div>
-
-        <div class="cfgrow">
-          <div class="k">
-            <b>单个 IP 累计账号数</b>
-            <span>换浏览器、清缓存都不重置</span>
-          </div>
-          <div class="stepper">
-            <button type="button" id="acctMinus" aria-label="减少单 IP 账号数">−</button>
-            <input id="acctInput" type="number" min="0" max="50" step="1" value="2" inputmode="numeric" aria-label="单个 IP 累计账号数">
-            <button type="button" id="acctPlus" aria-label="增加单 IP 账号数">+</button>
-          </div>
-        </div>
-
-        <div class="cfgpresets" id="cfgPresets">
-          <button type="button" data-d="0" data-a="0">完全关闭</button>
-          <button type="button" data-d="1" data-a="1">最严 1/1</button>
-          <button type="button" data-d="3" data-a="2">默认 3/2</button>
-          <button type="button" data-d="10" data-a="5">宽松 10/5</button>
-        </div>
-
-        <div class="cfgfoot">
-          <button class="cfgreset" id="cfgReset" type="button">还原</button>
-          <button class="cfgsave" id="cfgSave" type="button">保存设置</button>
-        </div>
-        <p class="cfgnote" id="cfgNote"></p>
-      </div>
-
-      <div class="card listcard" style="margin-top:10px">
-        <div class="listhead">
-          <span class="t">全部账号 <b id="adminTotal">0</b></span>
-          <span class="right">
-            <span class="time" id="adminTime">—</span>
-            <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
-            </button>
-          </span>
-        </div>
-        <div class="list" id="adminList"></div>
-      </div>
-      <p class="foot" style="display:flex;align-items:center;justify-content:center;gap:6px">
-        <span id="adminFoot"></span><span>·</span>
-        <button id="switchAdmin" style="border:none;background:none;color:var(--blueDeep);font-size:11px;padding:0;cursor:pointer">切换身份</button>
-      </p>
-    </div>
-  </section>
 
   <!-- ============ 弹窗 / 提示 ============ -->
   <div class="modal" id="modal" hidden>
@@ -974,8 +976,6 @@ function stopAll() {
 function showGate(msg, openAdmin) {
   stopAll();
   $('app').hidden = true;
-  $('admin').classList.remove('open');
-  $('admin').hidden = true;
   $('gate').hidden = false;
   $('gateHint').textContent = msg || '';
   // 回到登录页时管理员入口默认收起，保持扫码登录为唯一焦点
@@ -997,39 +997,47 @@ function backToGate(msg) {
 
 function showMain() {
   $('gate').hidden = true;
-  $('admin').classList.remove('open');
-  setTimeout(() => { if (!$('admin').classList.contains('open')) $('admin').hidden = true; }, 380);
   $('app').hidden = false;
   applyRoleUI();
   render();
 }
 
-function showAdmin() {
-  if (role !== 'admin') { toast('需要管理员口令', true); return; }
-  $('gate').hidden = true;
-  $('app').hidden = false;
-  $('admin').hidden = false;
-  requestAnimationFrame(() => $('admin').classList.add('open'));
-  renderAdmin();
-  loadGuestConfig();
-  loadAccounts({ silent: true });
-}
-
 function applyRoleUI() {
   const isAdmin = role === 'admin';
   const logged = role === 'admin' || role === 'user';
-  $('toAdmin').hidden = !isAdmin;
   // 未登录不会进主区（扫码窗口直接盖在登录页上），这两行只是防御
   $('tabbar').hidden = !logged;
   $('p1').hidden = !logged;
   $('p1Title').textContent = isAdmin ? '全部账号' : '我的账号';
   $('headLabel').textContent = isAdmin ? '全部账号' : '我的账号';
-  $('switchBtn').title = isAdmin ? '退出管理员' : '切换身份 / 管理员登录';
-  $('switchBtn').setAttribute('aria-label', $('switchBtn').title);
+  // 右上角退出：管理员和扫码用户完全一致（同样的胶囊样式、同样的确认、同样的注销）
+  $('switchBtn').title = '退出登录';
+  $('switchBtn').setAttribute('aria-label', '退出登录');
+  $('switchBtn').classList.add('txt');
+  $('switchText').hidden = false;
+
+  // 第 2 页：扫码用户是「我的」，管理员是「管理」
+  $('meTitle').textContent = isAdmin ? '管理' : '我的';
+  $('meSub').textContent = isAdmin ? '全部账号 · 删号需重新扫码' : '当前登录的酷狗账号';
+  $('meExit').title = '退出登录';
+  $('meExit').setAttribute('aria-label', '退出登录');
+  $('meExitText').textContent = '退出';
+  $('mePane').hidden = isAdmin;
+  $('adminPane').hidden = !isAdmin;
+  $('tabMine').textContent = isAdmin ? '管理' : '我的';
+  tabs[1].setAttribute('aria-label', isAdmin ? '管理' : '我的');
+  const tsvg = tabs[1].querySelector('svg');
+  if (tsvg) {
+    tsvg.innerHTML = isAdmin
+      ? '<path d="M4 7h9.2M16.8 7H20M4 17h3.2M10.8 17H20"/><circle cx="15" cy="7" r="2.1"/><circle cx="9" cy="17" r="2.1"/>'
+      : '<circle cx="12" cy="8.2" r="3.9"/><path d="M4.6 20.2c1.2-3.6 4.1-5.5 7.4-5.5s6.2 1.9 7.4 5.5"/>';
+  }
+
   document.body.classList.toggle('is-guest', !isAdmin);
   renderQuota();
   renderPending();
   renderMe();
+  if (isAdmin) renderAdmin();
 }
 
 // 登录页的公共统计：只有数字，不含任何账号细节
@@ -1090,6 +1098,8 @@ function fmtListen(sec) {
   if (!Number.isFinite(n) || n < 0) return '—';
   const h = Math.floor(n / 3600);
   const m = Math.floor((n % 3600) / 60);
+  // 累计听歌时长可能上千小时：超过 100 小时就不再带分钟，免得把格子撑破
+  if (h >= 100) return `${h} 小时`;
   if (h > 0) return `${h} 小时 ${m} 分`;
   if (m > 0) return `${m} 分钟`;
   return `${Math.floor(n)} 秒`;
@@ -1157,7 +1167,9 @@ function renderMe() {
   const me = logged ? currentClaim() : null;
   const today = todayStr();
 
-  $('meSub').textContent = logged ? '当前登录的酷狗账号' : '扫码登录后显示你的账号资料';
+  $('meSub').textContent = role === 'admin'
+    ? '全部账号 · 删号需重新扫码'
+    : (logged ? '当前登录的酷狗账号' : '扫码登录后显示你的账号资料');
 
   // ---- 当前账号卡 ----
   $('meCard').hidden = !me;
@@ -1196,7 +1208,10 @@ function renderMe() {
     const prog = $('meProgress');
     if (p.point != null && p.nextPoint) {
       prog.hidden = false;
-      const pct = Math.max(0, Math.min(100, Math.round((p.point / p.nextPoint) * 100)));
+      // 进度按「当前等级起点 → 下一等级」算（酷狗返回 p_grade_point = 当前等级的门槛值）
+      const floor = p.gradePoint != null && p.gradePoint < p.nextPoint ? p.gradePoint : 0;
+      const span = p.nextPoint - floor;
+      const pct = span > 0 ? Math.max(0, Math.min(100, Math.round(((p.point - floor) / span) * 100))) : 0;
       $('meBar').style.width = pct + '%';
       const tail = p.nextLevel != null ? ` · 距 Lv.${p.nextLevel} 还差 ${Math.max(0, p.nextPoint - p.point)}` : '';
       $('mePts').textContent = `听歌值 ${p.point} / ${p.nextPoint}${tail}`;
@@ -1260,6 +1275,8 @@ function renderMe() {
 
   // ---- 「继续添加账号」：已登录且验证过账号才显示；二维码在弹窗里 ----
   $('addMoreBtn').hidden = !(logged && claimed.length > 0);
+  // ---- 退出登录：只看自己的账号的扫码用户才需要（管理员走右上角「退出管理员」）----
+  // ---- 退出入口固定在页头右上角，由 applyRoleUI 统一控制 ----
 }
 
 /* ================= 扫码用户权限面板（仅管理员） ================= */
@@ -1491,7 +1508,6 @@ function render() {
 
   const upd = state.updatedAt;
   $('headCount').textContent = all.length;
-  $('heroMine').textContent = '已验证 ' + claimed.length + ' 个';
   $('refreshTime').textContent = fetchedAt ? '刷新于 ' + fmtAgo(fetchedAt) : '—';
   $('subline').textContent = all.length ? all.length + ' 个账号 · 每日自动领取' : '每日自动领取';
   $('foot').textContent = upd
@@ -1500,7 +1516,7 @@ function render() {
 
   renderPending();
   renderMe();
-  if (!$('admin').hidden) renderAdmin();
+  if (role === 'admin') renderAdmin();
   requestAnimationFrame(syncScrollHint);
 }
 
@@ -1528,13 +1544,14 @@ function renderAdmin() {
   const today = todayStr();
 
   $('adminTotal').textContent = all.length;
-  $('adminCount').textContent = all.length + ' 个';
   $('adminTime').textContent = fetchedAt ? '刷新于 ' + fmtAgo(fetchedAt) : '—';
-  $('adminFoot').textContent = all.length ? `共 ${all.length} 个账号` : '列表为空';
+  $('adminFoot').textContent = all.length
+    ? `共 ${all.length} 个账号 · 删除后需重新扫码才能恢复`
+    : '还没有账号，回到「签到看板」扫码添加';
 
   list.textContent = '';
   if (!all.length) {
-    list.appendChild(el('div', 'empty', '还没有账号，回主页扫码添加'));
+    list.appendChild(el('div', 'empty', '还没有账号，回「签到看板」扫码添加'));
     return;
   }
 
@@ -1542,22 +1559,25 @@ function renderAdmin() {
     const item = el('div', 'item');
     const av = el('div', 'avatar', (a.nickname || '?').slice(0, 1));
     av.style.background = avatarOf(a.nickname, i);
+
     const body = el('div', 'body');
-    body.appendChild(el('div', 'name', a.nickname || '（未获取昵称）'));
-    const meta = el('div', 'meta');
-    meta.textContent = `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)} · ${signStateText(a, today)}`;
-    body.appendChild(meta);
+    const nameRow = el('div', 'name');
+    nameRow.append(document.createTextNode(a.nickname || '（未获取昵称）'));
+    const st = accountStatus(a, today);
+    const chip = el('span', 'chip ' + st.level, st.label);
+    chip.style.marginLeft = '6px';
+    nameRow.appendChild(chip);
+    body.appendChild(nameRow);
+    body.appendChild(el('div', 'meta', `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)}`));
     body.appendChild(el('div', 'detail muted', srcText(a)));
 
     const right = el('div', 'right');
     const userid = String(a.userid);
-    const btn = el('button');
+    const btn = el('button', 'adel');
     btn.type = 'button';
-    btn.style.cssText = 'border:none;border-radius:9px;padding:6px 10px;font-size:12px;cursor:pointer;background:var(--err-bg);color:var(--err-fg)';
     if (deleting.has(userid)) {
       btn.textContent = '删除中…';
       btn.disabled = true;
-      btn.style.opacity = '.55';
     } else {
       btn.textContent = '删除';
       btn.addEventListener('click', () => askDelete(a));
@@ -2012,7 +2032,12 @@ function enterScan() {
 async function serverLogout() {
   for (let i = 0; i < 2; i++) {
     try {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true });
+      await fetch('/api/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        keepalive: true,
+      });
     } catch (_) { /* 网络异常：靠下面的校验兜底 */ }
     try {
       const res = await fetch('/api/session', {
@@ -2030,25 +2055,64 @@ async function serverLogout() {
   return false;
 }
 
+const LOGOUT_ASK = {
+  title: '退出登录？',
+  desc: '退出后这台设备上就看不到你的账号了。重新用酷狗扫码即可恢复，账号数据和签到都不受影响。',
+  okText: '退出登录',
+};
+
+// 管理员退出时把管理员权限一起说明白，避免"以为只是退出管理员"
+function logoutAskOpts(isAdmin) {
+  return isAdmin
+    ? {
+        title: '退出登录？',
+        desc: '这会同时退出管理员权限，并在这台设备上注销当前账号。账号数据和签到都不受影响。',
+        okText: '退出登录',
+      }
+    : LOGOUT_ASK;
+}
+
+/**
+ * 弹二次确认。自定义弹窗万一没显示出来（样式没加载、被别的层挡住等），
+ * 就退回浏览器原生确认框，绝不出现"点了没反应、看起来像没弹窗"的情况。
+ * @returns {Promise<boolean>}
+ */
+async function askLogout() {
+  const isAdmin = role === 'admin';
+  const p = confirmDialog(logoutAskOpts(isAdmin));
+  const shown = await new Promise((resolve) => {
+    setTimeout(() => {
+      let visible = false;
+      try {
+        const box = $('confirm');
+        visible = !box.hidden && box.getBoundingClientRect().height > 0;
+      } catch (_) { visible = false; }
+      resolve(visible);
+    }, 200);
+  });
+  if (shown) return p;
+  closeConfirm(false);
+  try {
+    return window.confirm(isAdmin
+      ? '退出登录？\n\n这会同时退出管理员权限，并在这台设备上注销当前账号。'
+      : '退出登录？\n\n退出后这台设备上就看不到你的账号了，重新用酷狗扫码即可恢复。');
+  } catch (_) {
+    return false;
+  }
+}
+
 // 退出扫码登录（服务端注销会话 + 清掉本机管理员口令），带二次确认
 async function logout() {
-  const ok = await confirmDialog({
-    title: '退出登录？',
-    desc: '退出后这台设备上就看不到你的账号了。重新用酷狗扫码即可恢复，账号数据和签到都不受影响。',
-    okText: '退出登录',
-  });
+  const ok = await askLogout();
   if (!ok) return;
 
   adminToken = '';
   localStorage.removeItem(LS_ADMIN);
   const done = await serverLogout();
   if (!done) {
-    // 保留 claimed：登录页上的「退出当前扫码账号」要留着，用户才能再点一次
-    role = null;
-    state = { accounts: [], updatedAt: null };
-    quota = null;
-    showGate('退出没有生效：服务器仍认为你处于登录状态，请再点一次「退出当前扫码账号」');
-    toast('退出未生效，请重试', true);
+    // 服务端仍认为在线：带 ?logout=1 跳一次，登录页会把注销请求再发一遍并强制停在登录页，
+    // 这样刷新不会又回到账号页（而不是只提示一句"退出没有生效"）
+    location.replace('/?logout=1&v=' + Date.now());
     return;
   }
   role = null;
@@ -2058,33 +2122,9 @@ async function logout() {
   showGate('已退出登录');
 }
 
-// 右上角按钮：管理员 → 退出管理员；扫码用户 → 回登录页改用管理员口令
-async function switchIdentity() {
-  if (role === 'admin') {
-    const ok = await confirmDialog({
-      title: '退出管理员？',
-      desc: '退出后回到扫码身份（或登录页），账号数据和签到都不受影响。',
-      okText: '退出管理员',
-      danger: false,
-    });
-    if (!ok) return;
-    adminToken = '';
-    localStorage.removeItem(LS_ADMIN);
-    try {
-      const sess = await api('/api/session');
-      role = sess.role;
-      claimed = sess.claimed || [];
-    } catch (_) {
-      role = null;
-    }
-    if (!role) { showGate('已退出管理员'); return; }
-    applyRoleUI();
-    render();
-    await loadAccounts({ silent: true });
-    toast('已退出管理员');
-    return;
-  }
-  showGate('', true);
+// 右上角按钮：管理员和扫码用户走同一套退出（注销会话 + 清管理员口令 + 二次确认）
+async function exitAccount() {
+  await logout();
 }
 
 /* ================= 底部导航：两页切换 ================= */
@@ -2104,6 +2144,17 @@ function setTab(i, force) {
   });
   $('ind').style.transform = 'translateX(' + tabIndex * 100 + '%)';
   tabs.forEach((t, k) => t.classList.toggle('on', k === tabIndex));
+  // 管理员的第 2 页是管理面板：进来就刷新列表与权限设置
+  if (tabIndex === 1 && role === 'admin') {
+    renderAdmin();
+    loadGuestConfig();
+    loadAccounts({ silent: true });
+  }
+  // 第 2 页是可滚动的长页面，每次切回都从头看
+  try {
+    const sheet = $('p2').querySelector('.sheet');
+    if (sheet) sheet.scrollTop = 0;
+  } catch (_) {}
 }
 
 tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
@@ -2111,6 +2162,7 @@ tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
 $('tokenBtn').addEventListener('click', enter);
 $('scanBtn').addEventListener('click', enterScan);
 $('gateLogout').addEventListener('click', logout);
+$('meExit').addEventListener('click', exitAccount);
 $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
 // 管理员入口默认收起：点一下才展开输入框，扫码登录始终是焦点
 $('adminToggle').addEventListener('click', () => {
@@ -2146,10 +2198,7 @@ $('qrClose').addEventListener('click', closeQr);
 // 扫码窗口只能点 × 关闭：点空白处、按 Esc 都不关，避免扫码途中误触
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
-$('toAdmin').addEventListener('click', showAdmin);
-$('backHome').addEventListener('click', showMain);
-$('switchBtn').addEventListener('click', switchIdentity);
-$('switchAdmin').addEventListener('click', switchIdentity);
+$('switchBtn').addEventListener('click', exitAccount);
 $('modalCancel').addEventListener('click', closeModal);
 $('modalOk').addEventListener('click', confirmDelete);
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
@@ -2185,10 +2234,35 @@ function checkVersion(serverVer) {
   return false;
 }
 
+/**
+ * 带 ?logout=1 进来：退出没生效时页面会跳到这里再注销一次。
+ * 这一趟无论如何都停在登录页，所以刷新不会又回到账号页。
+ * @returns {Promise<boolean>} 是否本次是"强制退出"进来的
+ */
+async function handleLogoutParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('logout')) return false;
+  try {
+    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+  } catch (_) { /* 网络异常也照样把界面停在登录页 */ }
+  url.searchParams.delete('logout');
+  try { history.replaceState(null, '', url.pathname + (url.search || '')); } catch (_) {}
+  return true;
+}
+
 (async function boot() {
   try {
+    const forcedOut = await handleLogoutParam();
     const sess = await api('/api/session');
     if (checkVersion(sess.version)) return; // 正在跳到新版页面
+    if (forcedOut) {
+      role = null;
+      claimed = [];
+      state = { accounts: [], updatedAt: null };
+      quota = null;
+      showGate('已退出登录');
+      return;
+    }
     role = sess.role;
     claimed = sess.claimed || [];
     pub = sess.public || null;
