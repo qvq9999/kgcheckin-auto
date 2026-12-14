@@ -66,7 +66,7 @@ button{font-family:inherit;touch-action:manipulation}
 /* 公共统计：只有数字，没有任何账号细节 */
 .pubbar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:13px;
   font-size:11.5px;color:var(--muted)}
-.pubbar b{color:var(--text);font-weight:600;margin-right:3px}
+.pubbar b{color:var(--text);font-weight:600;margin-right:5px}
 /* 管理员入口：默认收起成一行小字，点开才出现输入框 */
 .adminentry{margin-top:12px;text-align:center}
 .adminlink{
@@ -77,6 +77,7 @@ button{font-family:inherit;touch-action:manipulation}
 .adminbox{margin-top:10px;text-align:left}
 .adminbox[hidden]{display:none}
 .adminbox .lb{font-size:11.5px;margin-bottom:6px}
+.adminnote{font-size:11px;color:var(--faint);text-align:center;margin-top:9px;line-height:1.4}
 .adminbox input{
   width:100%;height:38px;padding:0 11px;border-radius:11px;font:inherit;font-size:14px;
   border:1px solid rgba(26,157,232,.20);background:#F5FAFE;color:var(--text);outline:none;letter-spacing:2px;
@@ -723,7 +724,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .gate .gsub{position:relative;z-index:2;text-align:left;color:rgba(255,255,255,.88);
     font-size:13px;margin-top:8px}
   .gfeat{grid-column:1;grid-row:2;position:relative;z-index:2;
-    margin:18px 42px 42px;gap:8px}
+    margin:18px 42px 42px;gap:8px;align-items:flex-start}
   .gfeat div{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);
     color:#fff;padding:12px 6px;font-size:11px}
   .gcard{grid-column:2;grid-row:1 / span 2;border-radius:0;box-shadow:none;margin:0;padding:46px 42px;
@@ -764,8 +765,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     <div class="gwrap">
       <div class="gbrand">
         <img class="glogo" src="/icon.png" width="76" height="76" alt="酷狗概念版">
-        <h2>酷狗概念版签到</h2>
-        <p class="gsub">扫码登录 · 只看自己的账号</p>
+        <h2>酷狗概念版 · 自动签到</h2>
+        <p class="gsub">扫码一次，之后每天自动领</p>
       </div>
 
       <div class="card gcard">
@@ -774,8 +775,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.7V6.5a3 3 0 0 1 3-3h2.1M20.5 8.7V6.5a3 3 0 0 0-3-3h-2.1M3.5 15.3v2.2a3 3 0 0 0 3 3h2.1M20.5 15.3v2.2a3 3 0 0 1-3 3h-2.1"/><path d="M3.7 12h16.6"/></svg>
           </span>
           <span class="gt">
-            <b>酷狗扫码登录</b>
-            <span>用酷狗 APP 扫码，只看自己账号的签到状态</span>
+            <b>用酷狗 APP 扫码</b>
+            <span>只登录你自己的号，随时可以退出</span>
           </span>
           <span class="ga">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
@@ -793,6 +794,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             <label class="lb" for="tokenInput">管理员口令</label>
             <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
             <button class="btn" id="tokenBtn" type="button">管理员登录</button>
+            <p class="adminnote">口令只保存在本机浏览器</p>
           </div>
         </div>
         <div class="hint" id="gateHint"></div>
@@ -800,12 +802,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       </div>
 
       <div class="gfeat">
-        <div>扫码登录<br>看自己的号</div>
-        <div>每日自动<br>签到</div>
-        <div>VIP 到期<br>一眼看清</div>
+        <div>扫码即用</div>
+        <div>每天自动领</div>
+        <div>到期日看清</div>
       </div>
     </div>
-    <div class="gfoot"><i></i><span>扫码只用于确认身份；管理员口令只保存在本机浏览器</span></div>
+    <div class="gfoot"><i></i><span>扫码仅用于确认身份，不会读取账号密码</span></div>
     <a class="ghlink" href="https://github.com/qvq9999/kgcheckin-auto" target="_blank" rel="noopener noreferrer" title="打开 GitHub 开源仓库">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A10.99 10.99 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/></svg>
       <span>github.com/qvq9999/kgcheckin-auto</span>
