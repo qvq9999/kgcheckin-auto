@@ -1,4 +1,4 @@
-// 酷狗签到 · 网页控制台（Cloudflare Worker 与 Pages Functions 共用同一份路由）
+// 酷狗签到 · 网页控制台（Cloudflare Worker 路由与签到引擎）
 //
 // 身份模型：
 //   admin  口令登录（请求头 X-Auth = ADMIN_TOKEN）。看全部账号、可删除、可调扫码用户配额。

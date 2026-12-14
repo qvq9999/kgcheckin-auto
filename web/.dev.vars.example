@@ -1,5 +1,3 @@
 # 本地调试用（wrangler dev 会读 .dev.vars，不要提交到仓库）
 ADMIN_TOKEN=dev-admin-password
 SYNC_TOKEN=dev-sync-token
-# 不填 GH_PAT：本地不会触发任何真实 workflow，/api/commit 会直接失败
-# GH_PAT=github_pat_replace_me

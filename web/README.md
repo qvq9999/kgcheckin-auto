@@ -1,12 +1,11 @@
-# 网页控制台 + 签到引擎（Cloudflare Worker / Pages 双入口）
+# 网页控制台 + 签到引擎（Cloudflare Worker 单入口）
 
 > 部署仓库：`qvq9999/kgcheckin-auto`（独立仓库，非 fork）。
 
-**主入口**：`https://your-worker.example.com`（Pages，自定义域）
-备用：`https://kgcheckin-console.pages.dev`、`https://kgcheckin-web.your-subdomain.workers.dev`
+**主入口**：`https://your-worker.example.com`（Worker 自定义域）
+备用：`https://kgcheckin-web.your-subdomain.workers.dev`
 
-两个入口跑同一份 `src/index.js`、共用同一个 KV，数据完全一致。
-区别只有一处：**Cron 只在 Worker 上跑**（`wrangler.worker.toml` 的 `[triggers]`），Pages 侧只负责网页与接口。
+页面、接口与 Cron 签到只跑在同一个 Worker 上（`wrangler.worker.toml` 的 `[triggers]`）。
 
 手机打开 → 游客登录 → 「我的」页扫码 → 加入签到，只看到自己账号的状态；
 管理员口令登录后「我的」页变成「管理」页，看全部账号、删号、调游客配额。
@@ -14,12 +13,12 @@
 电脑和手机是同一份页面，靠媒体查询切换版式：≤999px 底部胶囊导航的单列版式；
 ≥1000px 整高左侧栏 + 顶部蓝色状态条 + 宽内容区，1000–1199px 双栏自动落成单栏。
 
-> `wrangler.toml` 是 **Pages** 配置（Pages 只认这个文件名）；Worker 配置在 `wrangler.worker.toml`，部署时用 `-c` 指定。
+> 项目只保留 Worker 配置 `wrangler.worker.toml`，部署与本地调试都用 `-c` 指定它。
 
 ## 架构
 
 ```
-浏览器 ──HTTPS──> Worker/Pages fetch()  ──> 酷狗接口（扫码、资料、签到）
+浏览器 ──HTTPS──> Worker fetch()  ──> 酷狗接口（扫码、资料、签到）
                         │
                         ├──> KV accounts（含 AES-GCM 加密的 token）
                         └──> KV 会话 / 配额 / 状态
@@ -113,10 +112,10 @@ KV 键：
 cd web
 npm install
 npx wrangler login
-npx wrangler kv namespace create STATE      # 仅首次，id 填进两份配置
+npx wrangler kv namespace create STATE      # 仅首次，id 填进 wrangler.worker.toml
 ```
 
-**Worker（签到引擎 + 备用入口）**
+**Worker（网页入口 + 签到引擎）**
 
 ```bash
 npx wrangler secret put ADMIN_TOKEN
@@ -125,17 +124,7 @@ npx wrangler secret put ACCT_KEY
 npx wrangler deploy -c wrangler.worker.toml
 ```
 
-**Pages（主入口）**
-
-```bash
-npx wrangler pages project create kgcheckin-console --production-branch main   # 仅首次
-npx wrangler pages secret put ADMIN_TOKEN --project-name kgcheckin-console
-npx wrangler pages secret put SYNC_TOKEN  --project-name kgcheckin-console
-npx wrangler pages secret put ACCT_KEY    --project-name kgcheckin-console
-npx wrangler pages deploy --branch main --commit-dirty=true
-```
-
-> Pages 改密钥要重新 deploy 才生效；Worker 改密钥即时生效。
+> Worker 改密钥即时生效。
 > 每次发版改一下 `src/index.js` 的 `APP_VERSION`：**用改代码当天的真实日期 + 当天序号**（如 `2026-12-14-a`，同一天第二次改动写 `-b`），不要用计划日期。`/api/session` 会下发它，页面据此带 `?v=` 重载绕开缓存。
 
 本地调试：

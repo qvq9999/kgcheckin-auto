@@ -2,9 +2,9 @@
 
 酷狗概念版 VIP 的每日自动签到（听歌 + 看广告领取），**整条链路只跑在 Cloudflare 上**：Worker 自己定时、自己持有加密后的登录凭证、自己签到，外加一个手机和电脑都能用的网页控制台。
 
-- 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-console.pages.dev`、`https://kgcheckin-web.your-subdomain.workers.dev`）
+- 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-web.your-subdomain.workers.dev`）
 - 当前版本：`2026-12-14-f`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
-- 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、两份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
+- 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、一份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
 
 ## 界面预览
 
@@ -49,7 +49,7 @@ Cloudflare Cron（*/5 分钟）
                   网页控制台展示
 ```
 
-网页是 Worker 的静态资源（`[assets]` 绑定 `web/public`），`/api/*` 由 Worker 处理；另有一份 Pages 部署作为备用入口，两者共用同一个 KV 与同一把 `ACCT_KEY`。
+网页是 Worker 的静态资源（`[assets]` 绑定 `web/public`），`/api/*` 由 Worker 处理；页面、接口与 Cron 签到都只跑在同一个 Worker 上。
 
 **为什么不用 GitHub Actions**：Actions 的 schedule 常延迟数小时，加号要等 workflow 改 Secret，凭证明文躺在仓库配置里；Worker 的 Cron 误差以分钟计，加号/删号一次 KV 写入就生效，凭证从不下发明文。迁移后仓库里不需要任何 workflow 文件。
 
@@ -116,16 +116,13 @@ Cloudflare Cron（*/5 分钟）
 cd web
 npm install
 npx wrangler login
-npx wrangler kv namespace create STATE        # 把返回的 id 填进两份 wrangler 配置
+npx wrangler kv namespace create STATE        # 把返回的 id 填进 wrangler.worker.toml
 
-# 密钥：Pages 与 Worker 必须用同一把 ACCT_KEY，否则解不开同一份凭证
 npx wrangler secret put ADMIN_TOKEN           # 管理员口令
 npx wrangler secret put SYNC_TOKEN            # 内部接口令牌
 npx wrangler secret put ACCT_KEY              # 32 字节 base64，加密账号 token
-npx wrangler pages secret put ACCT_KEY --project-name <你的 pages 项目名>
 
 npx wrangler deploy -c wrangler.worker.toml                          # Worker + 5 分钟 Cron
-npx wrangler pages deploy --branch main --commit-dirty=true          # 网页入口
 ```
 
 > `ACCT_KEY` 不配也能跑（用 `ADMIN_TOKEN` 派生），但换 `ADMIN_TOKEN` 就等于换密钥，已有凭证会全部解不开，需要重新扫码。装了就别乱改。
@@ -144,8 +141,6 @@ web/
   public/_headers       静态资源缓存头
   public/icon.png       图标
   wrangler.worker.toml  Worker 配置（Cron、KV 绑定、assets）
-  wrangler.toml         Pages 配置
-  functions/[[path]].js Pages 的 API 转发到 Worker
   README.md             架构、KV 键、完整接口表（开发向）
 docs/                   本文档用的界面截图
 ```
