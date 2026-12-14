@@ -307,6 +307,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   border:1px solid rgba(208,50,58,.22);background:var(--err-bg);color:var(--err-fg)}
 .adel:active{background:#FBE3E4}
 .adel:disabled{opacity:.5;cursor:default}
+/* 我的页：图标版移除按钮，省横向空间 */
+.adel.icon{width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 /* 管理页：每日签到时间按钮 + 时间设置弹窗 */
 .item .right{display:flex;align-items:center;gap:6px}
 .asched{flex:0 0 auto;height:30px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:11.5px;
@@ -1070,10 +1072,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   <!-- ============ 弹窗 / 提示 ============ -->
   <div class="modal" id="modal" hidden>
     <div class="modalbox">
-      <h3>删除这个账号？</h3>
+      <h3 id="modalTitle">删除这个账号？</h3>
       <p class="who" id="modalWho"></p>
       <p class="id" id="modalId"></p>
-      <p class="warn">删除后该账号的登录凭证会从 USERINFO 移除，需要重新扫码才能恢复；它在网页列表里的签到记录也会一并清除。</p>
+      <p class="warn" id="modalWarn">删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。</p>
       <div class="modalactions">
         <button id="modalCancel" type="button">取消</button>
         <button class="ok" id="modalOk" type="button">确认删除</button>
@@ -1627,6 +1629,16 @@ function renderMe() {
         right.appendChild(el('span', 'chip wait', '未加入'));
       }
       row.append(body, right);
+      // 扫码用户：可以把自己验证过的账号从系统里移除（凭证与签到记录一起删）
+      if (role === 'user') {
+        const rm = el('button', 'adel icon');
+        rm.type = 'button';
+        rm.title = '移除这个账号';
+        rm.setAttribute('aria-label', '移除这个账号');
+        rm.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.7 3.3V2.7a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1v.6"/><path d="M3.4 4.4h9.2"/><path d="M4.6 4.4l.5 8.1a1.4 1.4 0 0 0 1.4 1.3h4a1.4 1.4 0 0 0 1.4-1.3l.5-8.1"/><path d="M6.7 7v4M9.3 7v4"/></svg>';
+        rm.addEventListener('click', () => askDelete(acc || { userid: c.userid, nickname: c.nickname }));
+        row.appendChild(rm);
+      }
       list.appendChild(row);
     });
   }
@@ -2065,6 +2077,8 @@ async function saveSchedule(opts = {}) {
 }
 
 let deletingTarget = null;
+/** 当前删除动作是不是扫码用户移除自己的账号（决定文案与后续刷新路径） */
+let deletingSelf = false;
 
 /* ================= 运行日志窗口 =================
  * 数据来自 GET /api/logs（仅管理员）：events 是最近的运行事件，
@@ -2236,14 +2250,21 @@ function closeLogs() {
 
 function askDelete(acc) {
   deletingTarget = acc;
+  deletingSelf = role !== 'admin';
+  $('modalTitle').textContent = deletingSelf ? '移除这个账号？' : '删除这个账号？';
   $('modalWho').textContent = '账号：' + (acc.nickname || '（未获取昵称）');
   $('modalId').textContent = 'userid：' + maskId(acc.userid);
+  $('modalWarn').textContent = deletingSelf
+    ? '移除后这个账号的登录凭证和签到记录会从服务器删除，不再自动签到，网页里也不再显示。要恢复重新扫码即可。'
+    : '删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。';
+  $('modalOk').textContent = deletingSelf ? '确认移除' : '确认删除';
   $('modal').hidden = false;
 }
 
 function closeModal() {
   $('modal').hidden = true;
   deletingTarget = null;
+  deletingSelf = false;
 }
 
 /* ================= 通用二次确认 ================= */
@@ -2276,20 +2297,28 @@ function closeConfirm(result) {
 async function confirmDelete() {
   const acc = deletingTarget;
   if (!acc) return;
+  const self = deletingSelf;
   const userid = String(acc.userid);
   $('modalOk').disabled = true;
   closeModal();
 
   deleting.add(userid);
-  renderAdmin();
+  if (!self) renderAdmin();
   try {
     await api('/api/remove', { method: 'POST', body: JSON.stringify({ userid }) });
     // 删除是直接删 KV，立刻生效，不再需要等外部任务
     deleting.delete(userid);
     state.accounts = (state.accounts || []).filter((a) => String(a.userid) !== userid);
-    renderAdmin();
-    render();
-    toast('已删除');
+    if (self) {
+      // 扫码用户只删自己的号：会话里的"已验证列表"同步摘掉，页面立刻回到空态
+      claimed = (claimed || []).filter((c) => String(c.userid) !== userid);
+      renderMe();
+      render();
+    } else {
+      renderAdmin();
+      render();
+    }
+    toast(self ? '已移除' : '已删除');
     // KV 全球生效有几十秒延迟，静默再核一次，避免刷新后这一行又冒出来
     setTimeout(async () => {
       try {
@@ -2297,14 +2326,19 @@ async function confirmDelete() {
         const still = (state.accounts || []).some((a) => String(a.userid) === userid);
         if (still) {
           state.accounts = state.accounts.filter((a) => String(a.userid) !== userid);
-          renderAdmin();
+          if (self) {
+            claimed = (claimed || []).filter((c) => String(c.userid) !== userid);
+            renderMe();
+          } else {
+            renderAdmin();
+          }
           render();
         }
       } catch (_) { /* 忽略 */ }
     }, 20000);
   } catch (e) {
     deleting.delete(userid);
-    renderAdmin();
+    if (!self) renderAdmin();
     if (String(e.message) !== 'unauthorized') toast('删除失败：' + (e.message || '网络错误'), true);
   } finally {
     $('modalOk').disabled = false;

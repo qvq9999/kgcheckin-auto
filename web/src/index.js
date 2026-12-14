@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-14-d'
+const APP_VERSION = '2026-12-14-e'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1221,11 +1221,17 @@ export default {
       /* ---------- 删除账号（仅管理员） ---------- */
       if (path === '/api/remove') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        if (!isAdmin(request, env)) return bad('只有管理员可以删除账号', 403)
 
         const body = await request.json().catch(() => null)
         const userid = String(body?.userid || '').trim()
         if (!userid) return bad('缺少 userid')
+
+        // 管理员能删任何账号；扫码用户只能删自己验证过的账号（删除即不可恢复）
+        const admin = isAdmin(request, env)
+        const session = admin ? null : await loadIdSession(request, env)
+        if (!admin && !(session && session.userids.includes(userid))) {
+          return bad('只能移除你自己扫码登录的账号', 403)
+        }
 
         const state = await readState(env)
         const target = state.accounts.find((a) => String(a.userid) === userid)
@@ -1241,11 +1247,32 @@ export default {
           })
         )
 
+        // 扫码用户删完自己的账号，会话里也要摘掉，否则刷新后还会挂在"已验证列表"里
+        if (!admin && session) {
+          const rest = session.userids.filter((u) => u !== userid)
+          const nicks = { ...session.nicks }
+          const profiles = { ...session.profiles }
+          delete nicks[userid]
+          delete profiles[userid]
+          await env.STATE.put(
+            idSessionKey(session.id),
+            JSON.stringify({
+              userids: rest,
+              nicks,
+              profiles,
+              last: session.last === userid ? rest[0] || '' : session.last,
+              createdAt: session.createdAt,
+              exp: session.exp,
+            }),
+            { expirationTtl: ID_SESSION_TTL }
+          )
+        }
+
         await appendLog(env, {
           kind: 'acct',
           level: 'warn',
-          text: `删除账号 ${target.nickname || userid}`,
-          meta: { userid },
+          text: `${admin ? '管理员' : '扫码用户'}删除账号 ${target.nickname || userid}`,
+          meta: { userid, by: admin ? 'admin' : 'guest' },
         })
 
         return json({ ok: true, userid, nickname: target.nickname || '' })
@@ -1593,6 +1620,7 @@ async function patchAccountMeta(env, userid, patch) {
   )
   return true
 }
+
 
 
 
