@@ -1427,6 +1427,10 @@ function renderMe() {
       if (p.level != null) bits.push('Lv.' + p.level);
       if (p.listenSec != null) bits.push(fmtListen(p.listenSec));
       body.appendChild(el('div', 'meta', bits.join(' · ')));
+      if (acc) {
+        const p2 = claimText(acc, today);
+        if (p2) body.appendChild(el('div', 'detail muted', p2));
+      }
 
       const right = el('div', 'right');
       if (acc) {
@@ -1584,6 +1588,18 @@ function signStateText(a, today) {
   return st.detail ? st.label + ' · ' + st.detail : st.label;
 }
 
+/** 今日领取进度：后台每 5 分钟领一次，8 次领满 */
+function claimText(a, today) {
+  const ck = a && a.checkin;
+  if (!ck || ck.date !== today || ck.authInvalid) return '';
+  const n = Number(ck.claims) || 0;
+  if (ck.quota || n >= 8) {
+    return n > 0 ? `今日已领 ${n} 次（已领满）` : '今日已领满（此前已领过）';
+  }
+  if (n > 0) return ck.done ? `今日已领 ${n}/8` : `今日已领 ${n}/8 · 后台继续领取`;
+  return '';
+}
+
 function accountStatus(a, today) {
   const err = String(a.error || '');
   if (/token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i.test(err)) {
@@ -1674,6 +1690,8 @@ function render() {
       else if (vip.level === 'warn') meta.style.color = 'var(--wait-fg)';
       body.appendChild(meta);
       if (s.detail) body.appendChild(el('div', 'detail' + (s.level === 'wait' ? ' muted' : ''), s.detail));
+      const prog = claimText(a, today);
+      if (prog) body.appendChild(el('div', 'detail muted', prog));
 
       const right = el('div', 'right');
       right.appendChild(el('span', 'chip ' + s.level, s.label));
@@ -1747,6 +1765,8 @@ function renderAdmin() {
     body.appendChild(nameRow);
     body.appendChild(el('div', 'meta', `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)}`));
     body.appendChild(el('div', 'detail muted', srcText(a)));
+    const prog = claimText(a, today);
+    if (prog) body.appendChild(el('div', 'detail muted', prog));
 
     const right = el('div', 'right');
     const userid = String(a.userid);

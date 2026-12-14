@@ -33,7 +33,6 @@
 //      只有点「加入自动签到」才消耗配额并把凭证入库。
 import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo } from './kugou.js'
-import { dispatchWorkflow } from './github.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
@@ -577,8 +576,14 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
 
   const token = await openToken(env, acc.tokenEnc)
   if (!token) {
-    // 还没导入过凭证的账号什么都不做，避免一上来就被标成"需重新扫码"
-    return { patch: {}, checkin: null, calls: 0 }
+    // 没有可用凭证（还没导入 / 密钥换了 / 解密失败）：直接判为需要重新扫码，
+    // 但只在当天第一次写一次，后面 tick 不再重复写 KV
+    if (prev && prev.done && acc.error === RELOGIN_MSG) return { patch: {}, checkin: null, calls: 0 }
+    return {
+      patch: { ok: false, error: RELOGIN_MSG },
+      checkin: { ...ck, done: true, lastAt: Date.now() },
+      calls: 0,
+    }
   }
 
   const cred = { token, userid: acc.userid }
@@ -793,35 +798,10 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {})
 export default {
   /**
    * Cron Trigger 入口：每 5 分钟推进一次签到。
-   * 一个账号一天要领 8 次，每次之间靠 Cron 的间隔天然错开，
-   * 不需要在一个请求里 sleep 30 秒 × 8（那样会撞上 Worker 的时长上限）。
-   *
-   * 想临时退回旧的 GitHub Actions 通道，把环境变量 SIGNIN_MODE 设成 dispatch 即可。
+   * 一个账号一天要领 8 次（听歌 1 次 + 看广告最多 8 次），每跳领 1 次，
+   * 靠 Cron 的间隔天然错开，不需要在一个请求里 sleep 30 秒 × 8。
    */
   async scheduled(event, env, ctx) {
-    if (String(env.SIGNIN_MODE || 'worker') === 'dispatch') {
-      ctx.waitUntil(
-        (async () => {
-          const at = new Date().toISOString()
-          try {
-            await dispatchWorkflow({
-              token: env.GH_PAT,
-              repo: env.GH_REPO,
-              workflow: env.CHECKIN_WORKFLOW || '签到.yml',
-              ref: env.GH_REF || 'main',
-            })
-            await env.STATE.put('cron:last', JSON.stringify({ at, cron: event.cron, ok: true, mode: 'dispatch' }))
-          } catch (e) {
-            await env.STATE.put(
-              'cron:last',
-              JSON.stringify({ at, cron: event.cron, ok: false, mode: 'dispatch', error: e.message })
-            )
-          }
-        })()
-      )
-      return
-    }
-
     ctx.waitUntil(
       (async () => {
         const at = new Date().toISOString()
@@ -831,13 +811,13 @@ export default {
           if (r.ticked > 0) {
             await env.STATE.put(
               'cron:last',
-              JSON.stringify({ at, cron: event.cron, ok: true, mode: 'worker', ...r })
+              JSON.stringify({ at, cron: event.cron, ok: true, ...r })
             )
           }
         } catch (e) {
           await env.STATE.put(
             'cron:last',
-            JSON.stringify({ at, cron: event.cron, ok: false, mode: 'worker', error: e.message })
+            JSON.stringify({ at, cron: event.cron, ok: false, error: e.message })
           )
         }
       })()
