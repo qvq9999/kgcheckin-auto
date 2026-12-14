@@ -543,12 +543,6 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                 <div class="heroSub" id="subline">每日自动领取</div>
               </div>
             </div>
-            <div class="heroActs">
-              <button class="rbtn" id="switchBtn" title="退出登录" aria-label="退出登录">
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.2H5.6a2.1 2.1 0 0 0-2.1 2.1v5.4a2.1 2.1 0 0 0 2.1 2.1h3.7"/><path d="M10.2 8h3.6"/><path d="m11.6 5.9 2.2 2.1-2.2 2.1"/></svg>
-                <span id="switchText" hidden>退出</span>
-              </button>
-            </div>
           </div>
         </header>
 
@@ -1010,13 +1004,7 @@ function applyRoleUI() {
   $('p1').hidden = !logged;
   $('p1Title').textContent = isAdmin ? '全部账号' : '我的账号';
   $('headLabel').textContent = isAdmin ? '全部账号' : '我的账号';
-  // 右上角退出：管理员和扫码用户完全一致（同样的胶囊样式、同样的确认、同样的注销）
-  $('switchBtn').title = '退出登录';
-  $('switchBtn').setAttribute('aria-label', '退出登录');
-  $('switchBtn').classList.add('txt');
-  $('switchText').hidden = false;
-
-  // 第 2 页：扫码用户是「我的」，管理员是「管理」
+  // 退出入口只在「我的 / 管理」页头右上角，签到看板不放退出
   $('meTitle').textContent = isAdmin ? '管理' : '我的';
   $('meSub').textContent = isAdmin ? '全部账号 · 删号需重新扫码' : '当前登录的酷狗账号';
   $('meExit').title = '退出登录';
@@ -2198,7 +2186,6 @@ $('qrClose').addEventListener('click', closeQr);
 // 扫码窗口只能点 × 关闭：点空白处、按 Esc 都不关，避免扫码途中误触
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
-$('switchBtn').addEventListener('click', exitAccount);
 $('modalCancel').addEventListener('click', closeModal);
 $('modalOk').addEventListener('click', confirmDelete);
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
