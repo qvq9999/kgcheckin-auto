@@ -1,0 +1,102 @@
+name: 快捷添加账号
+
+# 由网页（Cloudflare Worker）触发：Worker 把扫码凭证放进一次性队列，
+# 本工作流主动领取后合并进 USERINFO。
+# 注意：Worker 侧不写任何仓库配置，只调用 workflow_dispatch。
+on:
+  workflow_dispatch:
+    inputs:
+      pending_id:
+        description: "待领取凭证 ID（网页生成，非敏感）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# 与「删除账号」共用同一个组：两者都写 USERINFO，必须串行，避免互相覆盖
+concurrency:
+  group: userinfo-write
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    # 领取 VIP 的循环里每次成功间隔 30s，最多 8 次，单账号签到最长约 4 分钟，
+    # 加上依赖安装与合并步骤，给 15 分钟余量。
+    timeout-minutes: 15
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 创建 Node 环境
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: ./api/package-lock.json
+
+      # 立即签到那一步要跑 main.js，它需要 api/ 的依赖起本地服务
+      - name: 缓存依赖
+        id: cache-npm
+        uses: actions/cache@v4
+        with:
+          path: ./api/node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('./api/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: 安装依赖
+        run: npm run install
+        if: ${{ steps.cache-npm.outputs.cache-hit != 'true' }}
+
+      - name: 领取扫码凭证（一次性）
+        env:
+          SYNC_URL: ${{ secrets.SYNC_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          PENDING_ID: ${{ inputs.pending_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "${SYNC_URL:-}" ] || [ -z "${SYNC_TOKEN:-}" ]; then
+            echo "::error::缺少 SYNC_URL / SYNC_TOKEN，无法领取扫码凭证"
+            exit 1
+          fi
+          URL="${SYNC_URL%/}/internal/pending?id=${PENDING_ID}"
+          CODE=$(curl -sS -o pending.json -w '%{http_code}' -H "Authorization: Bearer ${SYNC_TOKEN}" "$URL")
+          if [ "$CODE" != "200" ]; then
+            echo "::error::领取凭证失败 HTTP $CODE"
+            head -c 400 pending.json || true
+            exit 1
+          fi
+          echo "已领取凭证（内容不打印，避免泄露 token）"
+
+      - name: 合并写入 USERINFO
+        id: add
+        env:
+          USERINFO: ${{ secrets.USERINFO }}
+          PAT: ${{ secrets.PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SYNC_URL: ${{ secrets.SYNC_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          PENDING_FILE: ./pending.json
+        run: node quickAdd.js
+
+      # 立即给刚加入的账号签到：只处理这一个 userid，其他账号完全不参与，
+      # 它们已有的签到记录不会被改写（KV 按 userid 合并）。
+      # 注意：这里必须用 USERINFO_FILE 而不是 secrets.USERINFO —— 同一个 job 内
+      # secrets 在任务开始时就固定了，上一步刚写入的新账号不会出现在 secret 里。
+      - name: 立即签到这个新账号
+        if: ${{ steps.add.outputs.userid != '' }}
+        env:
+          USERINFO_FILE: ./userinfo.json
+          PAT: ${{ secrets.PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SYNC_URL: ${{ secrets.SYNC_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          ONLY_USERID: ${{ steps.add.outputs.userid }}
+        run: node main.js
+
+      - name: 清理临时文件
+        if: ${{ always() }}
+        run: rm -f pending.json userinfo.json

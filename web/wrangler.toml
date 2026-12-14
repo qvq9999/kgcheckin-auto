@@ -1,0 +1,15 @@
+# Pages 配置（Pages 只认 wrangler.toml，因此把它设为主配置）
+name = "kgcheckin-console"
+pages_build_output_dir = "./public"
+compatibility_date = "2025-10-01"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+GH_REPO = "qvq9999/kgcheckin-auto"
+ADD_WORKFLOW = "快捷添加账号.yml"
+REMOVE_WORKFLOW = "删除账号.yml"
+CHECKIN_WORKFLOW = "签到.yml"
+GH_REF = "main"

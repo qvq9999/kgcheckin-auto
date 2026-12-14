@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A9DE8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>酷狗概念版签到</title>
+<style>
+:root{
+  --blue:#1A9DE8; --blue2:#63A8F3; --blueDeep:#0B7FC0; --soft:#E9F5FD;
+  --bg:#F1F7FC; --card:#fff;
+  --text:#0E2233; --muted:#5B7689; --faint:#95AABB;
+  --ok-bg:#E4F3FD; --ok-fg:#0E7CBE;
+  --wait-bg:#FDF3E2; --wait-fg:#B9791A;
+  --err-bg:#FDECEC; --err-fg:#D0323A;
+  --info-bg:#E4F3FD; --info-fg:#0E7CBE;
+  --line:rgba(26,157,232,.12);
+  --r:18px;
+  --sh:0 10px 28px rgba(22,110,166,.10);
+  --ease:cubic-bezier(.32,.72,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
+body{
+  position:fixed;inset:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;touch-action:manipulation}
+.shell{position:relative;height:100%;max-width:440px;margin:0 auto;overflow:hidden;background:var(--bg)}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh)}
+
+/* ================= 口令页 ================= */
+.gate{
+  position:absolute;inset:0;z-index:40;overflow:auto;
+  padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(22px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(170deg,#EAF6FE 0%,#F7FBFE 42%,#FFFFFF 100%);
+  display:flex;flex-direction:column;
+}
+.glogo{width:76px;height:76px;border-radius:22px;display:block;margin:0 auto;
+  box-shadow:0 14px 30px rgba(26,157,232,.26)}
+.gate h2{font-size:19px;font-weight:600;text-align:center;margin-top:20px;letter-spacing:.3px}
+.gate .gsub{font-size:12.5px;color:var(--muted);text-align:center;margin-top:6px}
+.gcard{padding:16px;margin-top:26px;border-radius:20px;box-shadow:0 14px 34px rgba(22,110,166,.12)}
+.gcard .lb{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
+.gcard input{
+  width:100%;height:46px;padding:0 12px;border-radius:12px;font:inherit;font-size:15px;
+  border:1px solid rgba(26,157,232,.20);background:#F5FAFE;color:var(--text);outline:none;letter-spacing:2px;
+}
+.gcard input:focus{border-color:var(--blue);background:#fff}
+.btn{
+  width:100%;height:46px;border-radius:13px;border:none;margin-top:14px;cursor:pointer;
+  color:#fff;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;
+  background:linear-gradient(135deg,#1A9DE8,#3EAEF0);box-shadow:0 10px 20px rgba(26,157,232,.30);
+}
+.btn:disabled{opacity:.6}
+.hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:10px;min-height:16px;line-height:1.5}
+.gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:11.5px;color:var(--faint);
+  display:flex;align-items:center;justify-content:center;gap:6px}
+.gfoot i{width:5px;height:5px;border-radius:50%;background:#7FC466;display:block}
+.gfeat{display:flex;gap:8px;margin-top:18px}
+.gfeat div{flex:1;text-align:center;padding:11px 4px;border-radius:14px;background:rgba(255,255,255,.72);
+  border:1px solid rgba(26,157,232,.12);font-size:11px;color:var(--muted);line-height:1.35}
+
+/* ================= 分页容器 ================= */
+.app{position:absolute;inset:0}
+.pager{position:absolute;inset:0;overflow:hidden}
+.page{
+  position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;
+  background:linear-gradient(180deg,#EFF7FD 0%,#F1F7FC 40%);
+  will-change:transform;
+  transition:transform .42s var(--ease);
+}
+.page::after{
+  content:"";position:absolute;inset:0;z-index:9;pointer-events:none;opacity:0;
+  background:rgba(9,58,92,.16);
+  transition:opacity .42s var(--ease);
+}
+.page.is-cur{transform:translate3d(0,0,0)}
+.page.is-left{transform:translate3d(-26%,0,0)}
+.page.is-left::after{opacity:1}
+.page.is-right{transform:translate3d(100%,0,0)}
+#p2{z-index:4;box-shadow:-16px 0 30px rgba(10,60,95,.13)}
+
+/* ================= 顶部蓝色 Header ================= */
+.hero{
+  position:relative;flex:0 0 auto;overflow:hidden;
+  padding:calc(14px + env(safe-area-inset-top,0px)) 16px 42px;
+  background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 55%,#68B4F6 100%);
+  border-radius:0 0 26px 26px;
+}
+.hero::after{
+  content:"";position:absolute;right:-46px;top:-58px;width:190px;height:190px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.26),rgba(255,255,255,0) 68%);
+}
+.hero::before{
+  content:"";position:absolute;left:-30px;bottom:-70px;width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.14),rgba(255,255,255,0) 70%);
+}
+.heroTop{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.brandrow{display:flex;align-items:center;gap:9px;min-width:0}
+.brandmark{width:29px;height:29px;flex:0 0 29px;border-radius:9px;overflow:hidden;background:#fff;
+  box-shadow:0 4px 12px rgba(6,70,110,.26)}
+.brandmark img{display:block;width:100%;height:100%}
+h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.35}
+.heroSub{font-size:12px;color:rgba(255,255,255,.84);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heroActs{display:flex;align-items:center;gap:8px;padding-top:3px;flex:0 0 auto}
+.rbtn{
+  width:32px;height:32px;flex:0 0 32px;border-radius:50%;border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.20);color:#fff;
+}
+.rbtn:active{background:rgba(255,255,255,.34)}
+.rbtn svg{display:block}
+
+/* ================= 内容层 ================= */
+.sheet{
+  position:relative;z-index:3;margin-top:-32px;
+  padding:0 14px calc(84px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;flex:1;min-height:0;
+}
+
+/* 概览卡 */
+.metrics{display:flex;align-items:center;gap:14px;padding:14px}
+.ring{position:relative;width:78px;height:78px;flex:0 0 78px}
+.ring svg{transform:rotate(-90deg);display:block}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .num b{font-size:17px;font-weight:600;letter-spacing:-.3px;line-height:1;color:var(--text)}
+.ring .num span{font-size:10px;color:var(--faint);margin-top:3px}
+.mgrid{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:9px 6px}
+.mgrid .cell .k{font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mgrid .cell .k em{width:6px;height:6px;border-radius:2px;background:var(--blue);display:block;flex:0 0 6px}
+.mgrid .cell.w .k em{background:#E8A93A}
+.mgrid .cell.e .k em{background:var(--err-fg)}
+.mgrid .cell .v{font-size:16px;font-weight:600;letter-spacing:-.3px;margin-top:1px;line-height:1.2}
+
+
+/* 搜索 */
+.searchrow{position:relative;margin-top:10px;flex:0 0 auto}
+.searchrow svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint)}
+.searchrow input{
+  width:100%;height:40px;padding:0 12px 0 33px;border-radius:12px;font:inherit;font-size:13px;
+  border:none;background:#fff;color:var(--text);outline:none;box-shadow:var(--sh);
+}
+.searchrow input::placeholder{color:var(--faint)}
+
+/* 列表 */
+.listcard{margin-top:10px;display:flex;flex-direction:column;flex:0 1 auto;max-height:100%;min-height:0;position:relative;overflow:hidden}
+.listcard::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:26px;pointer-events:none;opacity:0;
+  border-radius:0 0 var(--r) var(--r);
+  background:linear-gradient(180deg,rgba(255,255,255,0),#fff 88%);
+  transition:opacity .18s linear;
+}
+.listcard.hasmore::after{opacity:1}
+.listhead{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 12px;border-bottom:1px solid rgba(26,157,232,.09);
+}
+.listhead .t{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;min-width:0}
+.listhead .t b{color:var(--text);font-weight:600;font-size:12.5px}
+.listhead .right{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.listhead .time{font-size:10.5px;color:var(--faint);white-space:nowrap}
+.list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch}
+.list::-webkit-scrollbar{width:3px}
+.list::-webkit-scrollbar-track{background:transparent}
+.list::-webkit-scrollbar-thumb{background:rgba(26,157,232,.30);border-radius:2px}
+
+.item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid rgba(26,157,232,.08);background:#fff}
+.item:last-child{border-bottom:none}
+.item.hit{background:#F3FAFF}
+.avatar{
+  width:34px;height:34px;flex:0 0 34px;border-radius:50%;color:#fff;font-size:13px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#4BB6F4,#1A9DE8)
+}
+.item .body{flex:1;min-width:0}
+.item .name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta{font-size:11px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .right{flex:0 0 auto}
+
+.chip{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
+  font-size:11px;font-weight:500;white-space:nowrap;line-height:1.45
+}
+.chip::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 5px;opacity:.95}
+.chip.ok{background:var(--ok-bg);color:var(--ok-fg)}
+.chip.wait{background:var(--wait-bg);color:var(--wait-fg)}
+.chip.err{background:var(--err-bg);color:var(--err-fg)}
+.chip.info{background:var(--info-bg);color:var(--info-fg)}
+.chip.ghost{background:rgba(255,255,255,.20);color:#fff}
+.chip.ghost::before{background:#fff}
+
+.empty{padding:26px 16px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
+.foot{flex:0 0 auto;margin-top:auto;font-size:10.5px;color:var(--faint);text-align:center;
+  padding:8px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 圆形图标按钮 */
+.iconbtn{
+  width:30px;height:30px;flex:0 0 auto;padding:0;border-radius:50%;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--blueDeep);
+}
+.iconbtn:active{background:var(--soft)}
+.iconbtn:disabled{cursor:default}
+.iconbtn svg{display:block}
+/* 刷新：按下即转，转完停 */
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.iconbtn.spin svg{animation:spin .68s linear infinite}
+
+/* ================= 扫码页 ================= */
+#p2 .sheet{justify-content:center;overflow-y:auto}
+#p2 .note{margin-top:14px}
+.qrcard{padding:18px 16px 15px;display:flex;flex-direction:column;align-items:center;margin-top:10px}
+.qctop{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.qctop .qtitle{font-size:14px;font-weight:600;color:var(--text)}
+.qrwrap{position:relative;width:224px;height:224px;padding:11px;border-radius:16px;background:#fff;
+  border:1px solid rgba(26,157,232,.14)}
+.qrbox{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  border-radius:10px;background:#fff;color:var(--faint);font-size:12px;text-align:center}
+.qrbox svg{width:100%;height:100%;display:block}
+.qrbox.empty{background:#F4F9FD}
+.corner{position:absolute;width:18px;height:18px;border:2.5px solid var(--blue)}
+.c1{left:-2px;top:-2px;border-right:none;border-bottom:none;border-radius:6px 0 0 0}
+.c2{right:-2px;top:-2px;border-left:none;border-bottom:none;border-radius:0 6px 0 0}
+.c3{left:-2px;bottom:-2px;border-right:none;border-top:none;border-radius:0 0 0 6px}
+.c4{right:-2px;bottom:-2px;border-left:none;border-top:none;border-radius:0 0 6px 0}
+.qrdesc{font-size:11.5px;color:var(--faint);margin-top:12px;text-align:center;line-height:1.5}
+.steps{width:100%;display:flex;gap:4px;margin-top:14px;padding-top:13px;border-top:1px solid rgba(26,157,232,.10)}
+.step{flex:1;text-align:center}
+.step .n{width:19px;height:19px;border-radius:50%;background:var(--soft);color:var(--blueDeep);
+  font-size:10.5px;font-weight:600;display:flex;align-items:center;justify-content:center;margin:0 auto 5px}
+.step .d{font-size:10px;color:var(--muted);line-height:1.35}
+.ghostbtn{
+  width:100%;height:46px;border-radius:13px;margin-top:12px;cursor:pointer;flex:0 0 auto;
+  border:1px solid rgba(26,157,232,.30);background:#fff;color:var(--blueDeep);
+  font-size:14px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.ghostbtn:active{background:var(--soft)}
+.ghostbtn svg{display:block}
+.note{display:flex;gap:9px;padding:12px 13px;border-radius:14px;background:#E8F4FD;
+  margin-top:auto;flex:0 0 auto}
+.note svg{flex:0 0 auto;color:var(--blueDeep);margin-top:1px}
+.note p{font-size:11px;color:#2C6285;line-height:1.55}
+.success{
+  margin-top:10px;padding:12px 14px;flex:0 0 auto;display:none;
+  border-radius:14px;background:#fff;box-shadow:var(--sh);border-left:3px solid var(--blue)
+}
+.success.show{display:block}
+.success .big{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.success .small{font-size:11.5px;color:var(--faint);margin-top:3px;line-height:1.5}
+
+/* ================= 底部悬浮导航 ================= */
+.tabbar{
+  position:absolute;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  height:58px;z-index:20;padding:6px;display:flex;align-items:center;border-radius:29px;
+  background:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border:1px solid rgba(26,157,232,.13);
+  box-shadow:0 14px 32px rgba(14,84,132,.18),0 2px 6px rgba(14,84,132,.06);
+}
+.tabbar .ind{
+  position:absolute;left:6px;top:6px;width:calc(50% - 6px);height:46px;border-radius:23px;
+  background:linear-gradient(135deg,rgba(26,157,232,.16),rgba(99,168,243,.14));
+  border:1px solid rgba(26,157,232,.16);
+  transition:transform .42s var(--ease);
+}
+.tab{
+  position:relative;z-index:2;flex:1;height:46px;border:none;background:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  font-size:13.5px;font-weight:500;color:#6C8798;letter-spacing:.2px;
+  transition:color .3s linear;
+}
+.tab.on{color:var(--blueDeep);font-weight:600}
+.tab svg{display:block;flex:0 0 auto}
+
+/* ================= 管理页 ================= */
+.overlay{
+  position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;overflow:hidden;
+  background:linear-gradient(180deg,#EFF7FD 0%,#F1F7FC 40%);
+  transform:translate3d(100%,0,0);transition:transform .38s var(--ease);
+  will-change:transform;
+}
+.overlay.open{transform:translate3d(0,0,0)}
+.overlay .sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.overlay .listcard{flex:1 1 auto}
+
+/* ================= 弹窗 / 提示 ================= */
+.modal{position:fixed;inset:0;z-index:60;background:rgba(6,40,64,.46);
+  display:flex;align-items:center;justify-content:center;padding:24px}
+.modalbox{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:330px}
+.modalbox h3{font-size:15px;font-weight:600;margin:0 0 10px}
+.modalbox .who{font-size:14px;margin:0}
+.modalbox .who b{font-weight:600}
+.modalbox .id{font-size:12px;color:var(--faint);margin:2px 0 0}
+.modalbox .warn{font-size:12px;color:var(--err-fg);margin:12px 0 0;line-height:1.55}
+.modalactions{display:flex;gap:8px;margin-top:16px}
+.modalactions button{flex:1;height:42px;border-radius:11px;font-size:14px;cursor:pointer;
+  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--text)}
+.modalactions .ok{background:var(--err-fg);color:#fff;border-color:var(--err-fg)}
+.toast{
+  position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+  max-width:84vw;padding:9px 16px;border-radius:999px;font-size:12.5px;z-index:70;
+  background:rgba(14,34,51,.94);color:#fff;opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.toast.show{opacity:1}
+.toast.err{background:var(--err-fg)}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ============ 口令页 ============ -->
+  <section class="gate" id="gate" hidden>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;max-width:340px;width:100%;margin:0 auto">
+      <img class="glogo" src="/icon.png" width="76" height="76" alt="酷狗概念版">
+      <h2>酷狗概念版签到</h2>
+      <p class="gsub">每日 01:10 自动领取 VIP</p>
+
+      <div class="card gcard">
+        <label class="lb" for="tokenInput">访问口令</label>
+        <input id="tokenInput" type="password" placeholder="请输入访问口令" autocomplete="current-password" inputmode="numeric">
+        <button class="btn" id="tokenBtn">进入签到看板</button>
+        <div class="hint" id="gateHint"></div>
+      </div>
+
+      <div class="gfeat">
+        <div>扫码添加<br>账号</div>
+        <div>每日 01:10<br>自动签到</div>
+        <div>VIP 到期<br>一眼看清</div>
+      </div>
+    </div>
+    <div class="gfoot"><i></i><span>口令只保存在本机浏览器</span></div>
+  </section>
+
+  <!-- ============ 主区 ============ -->
+  <div class="app" id="app" hidden>
+    <div class="pager">
+
+      <!-- ---------- 页 1：签到看板 ---------- -->
+      <section class="page is-cur" id="p1">
+        <header class="hero">
+          <div class="heroTop">
+            <div class="brandrow">
+              <span class="brandmark"><img src="/icon.png" alt=""></span>
+              <div style="min-width:0">
+                <h1>签到看板</h1>
+                <div class="heroSub" id="subline">每日 01:10 自动领取</div>
+              </div>
+            </div>
+            <div class="heroActs">
+              <button class="rbtn" id="toAdmin" hidden title="账号管理" aria-label="账号管理">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.4"/><path d="M5.6 6h4.8M5.6 8.5h4.8M5.6 11h3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="rbtn" id="lockBtn" title="切换口令" aria-label="切换口令">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.2H5.6a2.1 2.1 0 0 0-2.1 2.1v5.4a2.1 2.1 0 0 0 2.1 2.1h3.7"/><path d="M10.2 8h3.6"/><path d="m11.6 5.9 2.2 2.1-2.2 2.1"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="sheet">
+          <div class="card metrics">
+            <div class="ring">
+              <svg width="78" height="78" viewBox="0 0 78 78">
+                <circle cx="39" cy="39" r="31.5" fill="none" stroke="#E6F2FB" stroke-width="7.5"/>
+                <circle id="ringArc" cx="39" cy="39" r="31.5" fill="none" stroke="url(#rg)" stroke-width="7.5"
+                        stroke-linecap="round" stroke-dasharray="0 197.9"/>
+                <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#63A8F3"/><stop offset="1" stop-color="#1A9DE8"/></linearGradient></defs>
+              </svg>
+              <div class="num"><b id="ringTxt">—</b><span>今日已签</span></div>
+            </div>
+            <div class="mgrid">
+              <div class="cell"><div class="k"><em></em>账号总数</div><div class="v" id="mTotal">-</div></div>
+              <div class="cell"><div class="k"><em></em>今日已签</div><div class="v" id="mToday">-</div></div>
+              <div class="cell w"><div class="k"><em></em>待签到</div><div class="v" id="mWait">-</div></div>
+              <div class="cell e"><div class="k"><em></em>异常</div><div class="v" id="mErr">-</div></div>
+            </div>
+          </div>
+
+          <div class="searchrow">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.4 10.4 13.6 13.6"/></svg>
+            <input id="q" type="text" placeholder="搜索昵称或 userid" autocomplete="off">
+          </div>
+
+          <div class="card listcard">
+            <div class="listhead">
+              <span class="t">全部账号 <b id="headCount">0</b><span class="chip ok" id="runChip">运行中</span></span>
+              <span class="right">
+                <span class="time" id="refreshTime">—</span>
+                <button class="iconbtn" id="reloadBtn" title="刷新账号列表" aria-label="刷新账号列表">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+                </button>
+              </span>
+            </div>
+            <div class="list" id="list"></div>
+          </div>
+
+          <p class="foot" id="foot"></p>
+        </div>
+      </section>
+
+      <!-- ---------- 页 2：扫码登录 ---------- -->
+      <section class="page is-right" id="p2">
+        <header class="hero">
+          <div class="heroTop">
+            <div class="brandrow">
+              <span class="brandmark"><img src="/icon.png" alt=""></span>
+              <div style="min-width:0">
+                <h1>扫码登录</h1>
+                <div class="heroSub">扫码把账号加入签到列表</div>
+              </div>
+            </div>
+            <span class="chip ghost" style="margin-top:4px" id="heroMine">已登录 0 个</span>
+          </div>
+        </header>
+
+        <div class="sheet">
+          <div class="card success" id="successCard">
+            <div class="big"><span id="successTitle">已添加</span><span class="chip ok" id="lastResult" hidden></span></div>
+            <div class="small" id="successDesc">正在合并进签到列表，约 30 秒后生效</div>
+          </div>
+
+          <div class="card qrcard">
+            <div class="qctop">
+              <span class="qtitle" id="addTitle">添加新账号</span>
+              <span class="chip wait" id="addChip">准备中</span>
+            </div>
+            <div class="qrwrap">
+              <div class="qrbox" id="qrbox">获取中</div>
+              <span class="corner c1"></span><span class="corner c2"></span>
+              <span class="corner c3"></span><span class="corner c4"></span>
+            </div>
+            <div class="qrdesc" id="addDesc">用酷狗 APP 扫码并在手机上确认</div>
+            <div class="steps">
+              <div class="step"><div class="n">1</div><div class="d">打开酷狗<br>概念版 APP</div></div>
+              <div class="step"><div class="n">2</div><div class="d">右上角<br>扫一扫</div></div>
+              <div class="step"><div class="n">3</div><div class="d">手机上点<br>确认登录</div></div>
+            </div>
+          </div>
+
+          <button class="ghostbtn" id="refreshBtn">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+            换一张二维码
+          </button>
+
+          <div class="note">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v3.4M8 5.1v.1" stroke-linecap="round"/></svg>
+            <p>重复扫同一账号不会重复添加，只会刷新登录凭证并重新签到，其他账号不受影响。</p>
+          </div>
+        </div>
+      </section>
+
+
+    </div>
+
+    <nav class="tabbar" id="tabbar">
+      <span class="ind" id="ind"></span>
+      <button class="tab on" data-i="0" aria-label="签到看板">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.2" y="5" width="17.6" height="15.4" rx="3.6"/>
+          <path d="M3.2 9.7h17.6M8 3.1v3.7M16 3.1v3.7"/>
+          <path d="m8.7 14.9 2.2 2.2 4.3-4.3"/>
+        </svg>
+        <span>签到看板</span>
+      </button>
+      <button class="tab" data-i="1" aria-label="扫码登录">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.5 8.7V6.5a3 3 0 0 1 3-3h2.1M20.5 8.7V6.5a3 3 0 0 0-3-3h-2.1M3.5 15.3v2.2a3 3 0 0 0 3 3h2.1M20.5 15.3v2.2a3 3 0 0 1-3 3h-2.1"/>
+          <path d="M3.7 12h16.6"/>
+        </svg>
+        <span>扫码登录</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============ 管理页 ============ -->
+  <section class="overlay" id="admin" hidden>
+    <header class="hero">
+      <div class="heroTop">
+        <div class="brandrow">
+          <button class="rbtn" id="backHome" title="返回" aria-label="返回主页">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
+          </button>
+          <div style="min-width:0">
+            <h1>账号管理</h1>
+            <div class="heroSub">删除后需重新扫码才能恢复</div>
+          </div>
+        </div>
+        <span class="chip ghost" style="margin-top:6px" id="adminCount">0 个</span>
+      </div>
+    </header>
+
+    <div class="sheet">
+      <div class="card listcard" style="margin-top:0">
+        <div class="listhead">
+          <span class="t">已登录账号 <b id="adminTotal">0</b></span>
+          <span class="right">
+            <span class="time" id="adminTime">—</span>
+            <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+            </button>
+          </span>
+        </div>
+        <div class="list" id="adminList"></div>
+      </div>
+      <p class="foot" style="display:flex;align-items:center;justify-content:center;gap:6px">
+        <span id="adminFoot"></span><span>·</span>
+        <button id="switchAdmin" style="border:none;background:none;color:var(--blueDeep);font-size:11px;padding:0;cursor:pointer">切换口令</button>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 弹窗 / 提示 ============ -->
+  <div class="modal" id="modal" hidden>
+    <div class="modalbox">
+      <h3>删除这个账号？</h3>
+      <p class="who" id="modalWho"></p>
+      <p class="id" id="modalId"></p>
+      <p class="warn">删除后该账号的登录凭证会从 USERINFO 移除，需要重新扫码才能恢复；它在网页列表里的签到记录也会一并清除。</p>
+      <div class="modalactions">
+        <button id="modalCancel">取消</button>
+        <button class="ok" id="modalOk">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const LS_KEY = 'kgcheckin_token';
+const LS_ROLE = 'kgcheckin_role';
+const QR_TTL = 120;
+const RING_LEN = 197.9; // 2πr, r = 31.5
+let token = localStorage.getItem(LS_KEY) || '';
+let role = localStorage.getItem(LS_ROLE) || '';
+let state = { accounts: [], updatedAt: null };
+// 本次成功拉取的时间（点刷新就变），与 Actions 上报时间 updatedAt 分开
+let fetchedAt = null;
+let qr = { key: null, deadline: 0, timer: null, polling: false, done: false };
+// 正在删除中的 userid 集合，防止重复点
+const deleting = new Set();
+// 头像渐变：按昵称首字散列，同一个人颜色固定
+const AV_GRAD = [
+  'linear-gradient(135deg,#4BB6F4,#1A9DE8)',
+  'linear-gradient(135deg,#63A8F3,#2F8BD8)',
+  'linear-gradient(135deg,#7FC1F5,#3E9AE0)',
+  'linear-gradient(135deg,#5EC4EE,#1F93D6)',
+];
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+// 本地日期（北京时间由设备决定）。不能用 toISOString，那是 UTC，
+// 凌晨 0-8 点会算成前一天，导致"今日已签"判断错误。
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// 扫码页不再折叠，保留函数名避免调用处报错
+function collapseAddCard() {}
+
+// 相对时间：刚刚 / N 分钟前 / N 小时前
+function fmtAgo(ts) {
+  if (!ts) return '—';
+  const mins = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+  if (Number.isNaN(mins)) return '—';
+  if (mins <= 0) return '刚刚';
+  if (mins < 60) return `${mins} 分钟前`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.floor(hours / 24)} 天前`;
+}
+
+let toastTimer = null;
+function toast(text, isErr = false) {
+  const box = $('toast');
+  box.textContent = text;
+  box.classList.toggle('err', Boolean(isErr));
+  box.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.remove('show'), isErr ? 2600 : 1500);
+}
+
+/* 刷新按钮：按下立刻转，最短转 600ms 再停，避免请求太快看不到动画 */
+const spinAt = {};
+function setSpinning(on) {
+  for (const id of ['reloadBtn', 'adminReload']) {
+    const btn = $(id);
+    if (!btn) continue;
+    if (on) {
+      spinAt[id] = Date.now();
+      btn.classList.add('spin');
+      btn.disabled = true;
+    } else {
+      const left = Math.max(0, 620 - (Date.now() - (spinAt[id] || 0)));
+      const stop = () => { btn.classList.remove('spin'); btn.disabled = false; };
+      if (left > 0) setTimeout(stop, left); else stop();
+    }
+  }
+}
+
+function setLastResult(text, kind = 'ok') {
+  const chip = $('lastResult');
+  if (!text) { chip.hidden = true; return; }
+  chip.hidden = false;
+  chip.className = 'chip ' + kind;
+  chip.textContent = text;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'X-Auth': token, ...(opts.headers || {}) },
+  });
+  let body = null;
+  try { body = await res.json(); } catch { body = null; }
+  if (res.status === 401) { switchToken('口令已失效，请重新输入'); throw new Error('unauthorized'); }
+  if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+  return body;
+}
+
+// 口令校验单独走，不走 api()：登录失败要能显示"还可尝试 N 次 / 已锁定"
+async function checkAuth(tok) {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Auth': tok || '' },
+    });
+    let body = null;
+    try { body = await res.json(); } catch { body = null; }
+    return { status: res.status, body };
+  } catch (e) {
+    return { status: 0, body: { error: e.message || '网络异常' } };
+  }
+}
+
+function showGate(msg) {
+  $('app').hidden = true;
+  $('admin').classList.remove('open');
+  $('admin').hidden = true;
+  $('gate').hidden = false;
+  $('gateHint').textContent = msg || '';
+}
+
+function applyRoleUI() {
+  $('toAdmin').hidden = role !== 'admin';
+}
+
+function showMain() {
+  $('gate').hidden = true;
+  $('admin').classList.remove('open');
+  setTimeout(() => { if (!$('admin').classList.contains('open')) $('admin').hidden = true; }, 380);
+  $('app').hidden = false;
+  applyRoleUI();
+}
+
+function showAdmin() {
+  if (role !== 'admin') { toast('需要管理员口令', true); return; }
+  $('gate').hidden = true;
+  $('app').hidden = false;
+  $('admin').hidden = false;
+  requestAnimationFrame(() => $('admin').classList.add('open'));
+  renderAdmin();
+  loadAccounts({ silent: true });
+}
+
+// 切换口令：清掉本机存的口令并回到输入页，不动任何账号数据
+function switchToken(msg) {
+  token = '';
+  role = '';
+  localStorage.removeItem(LS_KEY);
+  localStorage.removeItem(LS_ROLE);
+  clearInterval(qr.timer);
+  clearInterval(checkTimer);
+  qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+  checkTimer = null;
+  deleting.clear();
+  $('tokenInput').value = '';
+  $('tokenBtn').disabled = false;
+  showGate(msg || '');
+  try { $('tokenInput').focus(); } catch (_) {}
+}
+
+function maskId(id) {
+  const s = String(id || '');
+  if (s.length <= 6) return s;
+  return s.slice(0, 4) + '***' + s.slice(-3);
+}
+
+// VIP 只显示到期日期，不再算剩余天数（按需求 A1）
+function fmtVip(v) {
+  if (!v) return 'VIP 到期未知';
+  const m = String(v).replace(/-/g, '/').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (!m) return 'VIP 至 ' + String(v).slice(0, 16);
+  return `VIP 至 ${m[1]}/${m[2]}/${m[3]}`;
+}
+
+function signStateText(a, today) {
+  if (a.lastCheckin === today) {
+    if (a.ok === false) return '今日签到失败';
+    return a.note === 'already' ? '今日已领' : '今日已签';
+  }
+  return '今日未签';
+}
+
+function avatarOf(name, i) {
+  const s = String(name || '?');
+  let h = 0;
+  for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) & 0xffff;
+  return AV_GRAD[(h + i) % AV_GRAD.length];
+}
+
+function render() {
+  const list = $('list');
+  const q = $('q').value.trim().toLowerCase();
+  const all = state.accounts || [];
+  const matched = q
+    ? all.filter((a) => String(a.nickname || '').toLowerCase().includes(q) || String(a.userid).includes(q))
+    : all;
+
+  const today = todayStr();
+  // 与列表徽章同源：已签 = 今天签到且没失败；异常 = 没签成且标记失败
+  const signed = all.filter((a) => a.lastCheckin === today && a.ok !== false).length;
+  const err = all.filter((a) => !(a.lastCheckin === today && a.ok !== false) && a.ok === false).length;
+  const wait = Math.max(0, all.length - signed - err);
+
+  $('mTotal').textContent = all.length;
+  $('mToday').textContent = signed;
+  $('mWait').textContent = wait;
+  $('mErr').textContent = err;
+  $('ringTxt').textContent = all.length ? signed + '/' + all.length : '—';
+  $('ringArc').setAttribute('stroke-dasharray', (all.length ? RING_LEN * signed / all.length : 0).toFixed(1) + ' ' + RING_LEN);
+
+
+  list.textContent = '';
+  if (!matched.length) {
+    const box = el('div', 'empty');
+    box.textContent = all.length
+      ? '没有匹配的账号，换个昵称或 userid 试试'
+      : '还没有账号数据。添加成功后约 30 秒会同步过来。';
+    list.appendChild(box);
+  } else {
+    matched.forEach((a, i) => {
+      const item = el('div', 'item' + (q ? ' hit' : ''));
+      const av = el('div', 'avatar', (a.nickname || '?').slice(0, 1));
+      av.style.background = avatarOf(a.nickname, i);
+      const body = el('div', 'body');
+      body.appendChild(el('div', 'name', a.nickname || '（未获取昵称）'));
+      const meta = el('div', 'meta');
+      meta.textContent = `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)}`;
+      body.appendChild(meta);
+
+      const right = el('div', 'right');
+      let chip;
+      if (a.lastCheckin === today && a.ok !== false) {
+        // note=already 表示今天早些时候已经领过，不是失败
+        chip = el('span', 'chip ok', a.note === 'already' ? '今日已领' : '今日已签');
+      } else if (a.ok === false) {
+        chip = el('span', 'chip err', '签到失败');
+      } else {
+        chip = el('span', 'chip wait', '待签到');
+      }
+      right.appendChild(chip);
+
+      item.append(av, body, right);
+      list.appendChild(item);
+    });
+  }
+
+  const upd = state.updatedAt;
+  $('headCount').textContent = all.length;
+  $('heroMine').textContent = '已登录 ' + all.length + ' 个';
+  $('refreshTime').textContent = fetchedAt ? '刷新于 ' + fmtAgo(fetchedAt) : '—';
+  $('subline').textContent = all.length ? `${all.length} 个账号 · 每日 01:10 自动领取` : '每日 01:10 自动领取';
+  $('foot').textContent = upd
+    ? `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据更新于 ${fmtAgo(upd)}`
+    : `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据尚未同步`;
+
+  if (!$('admin').hidden) renderAdmin();
+  requestAnimationFrame(syncScrollHint);
+}
+
+// 列表底部渐隐：能滚且没到底才显示
+function syncScrollHint() {
+  const list = $('list');
+  const card = list && list.closest('.listcard');
+  if (!card) return;
+  const more = list.scrollHeight - list.clientHeight - list.scrollTop > 4;
+  card.classList.toggle('hasmore', more);
+}
+
+// 管理页列表：每行一个红色删除按钮
+function renderAdmin() {
+  const list = $('adminList');
+  const all = state.accounts || [];
+  const today = todayStr();
+
+  $('adminTotal').textContent = all.length;
+  $('adminCount').textContent = all.length + ' 个';
+  $('adminTime').textContent = fetchedAt ? '刷新于 ' + fmtAgo(fetchedAt) : '—';
+  $('adminFoot').textContent = all.length ? `共 ${all.length} 个账号` : '列表为空';
+
+  list.textContent = '';
+  if (!all.length) {
+    list.appendChild(el('div', 'empty', '还没有已登录的账号，回主页扫码添加'));
+    return;
+  }
+
+  all.forEach((a, i) => {
+    const item = el('div', 'item');
+    const av = el('div', 'avatar', (a.nickname || '?').slice(0, 1));
+    av.style.background = avatarOf(a.nickname, i);
+    const body = el('div', 'body');
+    body.appendChild(el('div', 'name', a.nickname || '（未获取昵称）'));
+    const meta = el('div', 'meta');
+    meta.textContent = `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)} · ${signStateText(a, today)}`;
+    body.appendChild(meta);
+
+    const right = el('div', 'right');
+    const userid = String(a.userid);
+    const btn = el('button');
+    btn.style.cssText = 'border:none;border-radius:9px;padding:6px 10px;font-size:12px;cursor:pointer;background:var(--err-bg);color:var(--err-fg)';
+    if (deleting.has(userid)) {
+      btn.textContent = '删除中…';
+      btn.disabled = true;
+      btn.style.opacity = '.55';
+    } else {
+      btn.textContent = '删除';
+      btn.addEventListener('click', () => askDelete(a));
+    }
+    right.appendChild(btn);
+
+    item.append(av, body, right);
+    list.appendChild(item);
+  });
+}
+
+let deletingTarget = null;
+
+function askDelete(acc) {
+  deletingTarget = acc;
+  $('modalWho').textContent = '账号：' + (acc.nickname || '（未获取昵称）');
+  $('modalId').textContent = 'userid：' + maskId(acc.userid);
+  $('modal').hidden = false;
+}
+
+function closeModal() {
+  $('modal').hidden = true;
+  deletingTarget = null;
+}
+
+async function confirmDelete() {
+  const acc = deletingTarget;
+  if (!acc) return;
+  const userid = String(acc.userid);
+  $('modalOk').disabled = true;
+  closeModal();
+
+  deleting.add(userid);
+  renderAdmin();
+  try {
+    await api('/api/remove', { method: 'POST', body: JSON.stringify({ userid }) });
+    toast('删除已提交，正在等待 Actions 处理…');
+    pollRemoved(userid);
+  } catch (e) {
+    deleting.delete(userid);
+    renderAdmin();
+    if (String(e.message) !== 'unauthorized') toast('删除失败：' + (e.message || '网络错误'), true);
+  } finally {
+    $('modalOk').disabled = false;
+  }
+}
+
+// 删除在 Actions 里执行，页面轮询直到那一行真的消失（约 15–40 秒）
+function pollRemoved(userid) {
+  let left = 24;
+  const tick = async () => {
+    left -= 1;
+    await loadAccounts({ silent: true });
+    const still = (state.accounts || []).some((a) => String(a.userid) === userid);
+    if (!still) {
+      deleting.delete(userid);
+      renderAdmin();
+      toast('已删除');
+      return;
+    }
+    if (left <= 0) {
+      deleting.delete(userid);
+      renderAdmin();
+      toast('删除已提交，仍未完成，请稍后点刷新查看', true);
+      return;
+    }
+    setTimeout(tick, 4000);
+  };
+  setTimeout(tick, 3000);
+}
+
+let refreshing = false;
+let autoLeft = 0;
+let autoTimer = null;
+
+function applyRunChip(run) {
+  const chip = $('runChip');
+  if (!run) return;
+  if (run.status === 'in_progress' || run.status === 'queued') {
+    chip.className = 'chip wait'; chip.textContent = '同步中';
+  } else if (run.conclusion === 'success') {
+    chip.className = 'chip ok'; chip.textContent = '运行中';
+  } else if (run.conclusion) {
+    chip.className = 'chip err'; chip.textContent = '上次失败';
+  }
+}
+
+// 签到任务正在跑时，自动再拉几次，直到任务结束
+function scheduleAutoRefresh(run) {
+  clearTimeout(autoTimer);
+  autoTimer = null;
+  const running = run && (run.status === 'in_progress' || run.status === 'queued');
+  if (running && autoLeft > 0) {
+    autoLeft -= 1;
+    setSpinning(true);
+    $('refreshTime').textContent = '刷新中…';
+    $('adminTime').textContent = '刷新中…';
+    autoTimer = setTimeout(() => { autoTimer = null; loadAccounts({ silent: true }); }, 8000);
+  } else {
+    autoLeft = 0;
+    setSpinning(false);
+  }
+}
+
+/**
+ * 拉取账号数据。
+ * @param {{manual?: boolean, silent?: boolean}} opts manual=用户点了刷新按钮
+ */
+async function loadAccounts({ manual = false, silent = false } = {}) {
+  if (refreshing) return;
+  refreshing = true;
+  if (!silent) {
+    setSpinning(true);
+    toast('刷新中…');
+  }
+  try {
+    const data = await api('/api/accounts?t=' + Date.now());
+    state = { accounts: data.accounts || [], updatedAt: data.updatedAt, latestRun: data.latestRun || null };
+    fetchedAt = Date.now();
+    applyRunChip(data.latestRun);
+    render();
+    if (manual) toast('已刷新');
+    scheduleAutoRefresh(data.latestRun);
+  } catch (e) {
+    if (String(e.message) === 'unauthorized') return;
+    setSpinning(false);
+    clearTimeout(autoTimer); autoTimer = null; autoLeft = 0;
+    if (!silent) toast('刷新失败：' + (e.message || '网络错误'), true);
+  } finally {
+    refreshing = false;
+  }
+}
+
+function manualRefresh() {
+  autoLeft = 10; // 允许后续最多自动追 10 次（约 80 秒）
+  loadAccounts({ manual: true });
+}
+
+function setAddState(kind, title, chipText, desc) {
+  $('addTitle').textContent = title;
+  const chip = $('addChip');
+  chip.className = 'chip ' + kind;
+  chip.textContent = chipText;
+  if (desc) $('addDesc').textContent = desc;
+}
+
+async function newQr() {
+  clearInterval(qr.timer);
+  qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+  $('qrbox').className = 'qrbox';
+  $('qrbox').textContent = '获取中';
+  $('successCard').classList.remove('show');
+  setAddState('wait', '添加新账号', '准备中', '用酷狗 APP 扫码并在手机上确认');
+
+  try {
+    const data = await api('/api/qr/new', { method: 'POST' });
+    qr.key = data.key;
+    qr.deadline = Date.now() + QR_TTL * 1000;
+    qr.done = false;
+    $('qrbox').innerHTML = data.svg;
+    setAddState('wait', '添加新账号', '等待扫码', '用酷狗 APP 扫码并在手机上确认');
+    tick();
+    qr.timer = setInterval(tick, 1000);
+    pollStatus();
+  } catch (e) {
+    if (String(e.message) === 'unauthorized') return;
+    $('qrbox').className = 'qrbox empty';
+    $('qrbox').textContent = '获取失败';
+    setAddState('err', '添加新账号', '二维码获取失败', e.message || '请稍后重试');
+  }
+}
+
+function tick() {
+  const left = Math.max(0, Math.floor((qr.deadline - Date.now()) / 1000));
+  if (qr.done) return;
+  const mm = String(Math.floor(left / 60)).padStart(2, '0');
+  const ss = String(left % 60).padStart(2, '0');
+  $('addChip').textContent = '等待扫码 · ' + mm + ':' + ss;
+  if (left <= 0) {
+    clearInterval(qr.timer);
+    qr.done = true;
+    setAddState('err', '二维码已过期', '已过期', '点「换一张」重新获取');
+    $('qrbox').className = 'qrbox empty';
+    $('qrbox').textContent = '已过期';
+  }
+}
+
+async function pollStatus() {
+  if (qr.polling || qr.done) return;
+  qr.polling = true;
+  try {
+    while (!qr.done) {
+      const data = await api('/api/qr/status?key=' + encodeURIComponent(qr.key));
+      if (data.status === 2) setAddState('info', '已在手机上确认?', '待确认', '请在手机上点「确认登录」');
+      if (data.status === 4) {
+        qr.done = true;
+        clearInterval(qr.timer);
+        setAddState(
+          'info',
+          data.existed ? '账号已存在' : '正在写入',
+          '提交中',
+          data.existed ? '该账号已在列表中，正在更新登录凭证并重新签到' : '正在把账号加入签到列表'
+        );
+        await commit(data.sessionId, data.nickname, data.existed);
+        return;
+      }
+      if (data.status === 0) {
+        qr.done = true;
+        clearInterval(qr.timer);
+        setAddState('err', '二维码已过期', '已过期', '点「换一张」重新获取');
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') {
+      setAddState('err', '查询失败', '网络异常', e.message || '');
+    }
+  } finally {
+    qr.polling = false;
+  }
+}
+
+let checkTimer = null;
+
+// 扫码成功后：等 Actions 合并 + 只签到这一个账号，页面实时汇报进度
+function startCheckinPolling(userid) {
+  clearInterval(checkTimer);
+  const t0 = Date.now();
+  const tickPoll = async () => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    try {
+      const data = await api('/api/accounts');
+      state = { accounts: data.accounts || [], updatedAt: data.updatedAt };
+      render();
+      const acc = state.accounts.find((a) => String(a.userid) === userid);
+      if (acc && acc.lastCheckin === todayStr()) {
+        clearInterval(checkTimer); checkTimer = null;
+        const ok = acc.ok !== false;
+        const label = ok ? (acc.note === 'already' ? '今日已领' : '签到成功') : '签到失败';
+        $('successTitle').textContent = `${acc.nickname || '新账号'} · ${label}`;
+        $('successDesc').textContent = ok
+          ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒`
+          : '该账号签到未成功，其他账号不受影响；原因见 Actions 日志';
+        setLastResult(label, ok ? 'ok' : 'err');
+        return;
+      }
+      $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（领满 8 次约需 4 分钟）`;
+      if (secs > 360) {
+        clearInterval(checkTimer); checkTimer = null;
+        $('successDesc').textContent = '已提交，签到仍在进行，稍后点「刷新账号列表」查看';
+        setLastResult('处理中', 'wait');
+      }
+    } catch (_) { /* 网络抖动忽略，下轮再试 */ }
+  };
+  tickPoll();
+  checkTimer = setInterval(tickPoll, 5000);
+}
+
+async function commit(sessionId, nickname, existed) {
+  try {
+    const res = await api('/api/commit', { method: 'POST', body: JSON.stringify({ sessionId }) });
+    const userid = res && res.userid ? String(res.userid) : '';
+    // 以提交时刻的判定为准（扫码到提交之间可能已被别人加进去）
+    const dup = res && typeof res.existed === 'boolean' ? res.existed : Boolean(existed);
+    const who = nickname || (res && res.nickname) || '';
+
+    if (dup) {
+      // 重复扫码同一个账号：只刷新 token，不新增条目，也不会动其他账号
+      setAddState('ok', '登录已更新', '已更新', '已刷新该账号的登录凭证，正在重新签到');
+      $('successTitle').textContent = who ? `「${who}」已存在，登录凭证已更新` : '该账号已存在，登录凭证已更新';
+      $('successDesc').textContent = '未新增账号条目，正在用新凭证重新签到…';
+    } else {
+      setAddState('ok', '添加成功', '已提交', '正在合并并签到该账号');
+      $('successTitle').textContent = who ? `已添加「${who}」` : '已添加账号';
+      $('successDesc').textContent = '正在合并进签到列表并签到该账号…';
+    }
+    $('qrbox').className = 'qrbox empty';
+    $('qrbox').textContent = '已完成';
+    setLastResult('处理中', 'wait');
+    $('successCard').classList.add('show');
+    await loadAccounts({ silent: true });
+    if (userid) startCheckinPolling(userid);
+  } catch (e) {
+    if (String(e.message) === 'unauthorized') return;
+    setAddState('err', '写入失败', '失败', e.message || '请重试');
+  }
+}
+
+async function enter() {
+  const val = ($('tokenInput').value || '').trim();
+  if (!val) return;
+  $('tokenBtn').disabled = true;
+  $('gateHint').textContent = '';
+  const { status, body } = await checkAuth(val);
+  $('tokenBtn').disabled = false;
+
+  if (status === 200 && body && body.ok) {
+    token = val;
+    role = body.role || 'user';
+    localStorage.setItem(LS_KEY, token);
+    localStorage.setItem(LS_ROLE, role);
+    showMain();
+    await loadAccounts({ silent: true });
+    await newQr();
+    return;
+  }
+  $('gateHint').textContent = (body && body.error) || '口令不正确';
+}
+
+/* ================= 底部导航：三页切换 ================= */
+// 顺序必须与 tabbar 里的按钮一致：0 签到看板 / 1 扫码登录
+let tabIndex = 0;
+const pages = [$('p1'), $('p2')];
+const tabs = Array.from(document.querySelectorAll('.tab'));
+
+function setTab(i) {
+  if (i === tabIndex) return;
+  tabIndex = i;
+  pages.forEach((p, k) => {
+    p.classList.remove('is-cur', 'is-left', 'is-right');
+    p.classList.add(k === tabIndex ? 'is-cur' : (k < tabIndex ? 'is-left' : 'is-right'));
+  });
+  $('ind').style.transform = 'translateX(' + tabIndex * 100 + '%)';
+  tabs.forEach((t, k) => t.classList.toggle('on', k === tabIndex));
+  // 进扫码页时，二维码若已过期/已用完就自动换一张
+  if (tabIndex === 1 && (qr.done || !qr.key)) newQr();
+}
+
+tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
+
+$('tokenBtn').addEventListener('click', enter);
+$('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
+$('refreshBtn').addEventListener('click', newQr);
+$('reloadBtn').addEventListener('click', manualRefresh);
+$('adminReload').addEventListener('click', manualRefresh);
+$('toAdmin').addEventListener('click', showAdmin);
+$('backHome').addEventListener('click', showMain);
+$('lockBtn').addEventListener('click', () => switchToken(''));
+$('switchAdmin').addEventListener('click', () => switchToken(''));
+$('modalCancel').addEventListener('click', closeModal);
+$('modalOk').addEventListener('click', confirmDelete);
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+$('q').addEventListener('input', render);
+$('list').addEventListener('scroll', syncScrollHint, { passive: true });
+
+(async function boot() {
+  if (!token) { showGate(''); return; }
+  const { status, body } = await checkAuth(token);
+  if (status === 200 && body && body.ok) {
+    role = body.role || 'user';
+    localStorage.setItem(LS_ROLE, role);
+    showMain();
+    await loadAccounts({ silent: true });
+    await newQr();
+    return;
+  }
+  if (status === 401) { switchToken('口令已失效，请重新输入'); return; }
+  showGate((body && body.error) || '连接失败');
+})();
+</script>
+</body>
+</html>
