@@ -4,30 +4,33 @@ main = "src/index.js"
 compatibility_date = "2025-10-01"
 workers_dev = true
 
-# Cron Trigger：每天 UTC 17:10 = 北京时间 01:10，准点触发签到 workflow
-# （GitHub 原生 schedule 会漂移数小时，改由这里发 workflow_dispatch）
+# Cron Trigger：每 5 分钟推进一次签到
+# 一个账号一天要领 8 次（听歌 1 次 + 看广告最多 8 次），每跳领 1 次，
+# 约 40 分钟领满。这样单次请求很短，不需要在请求里 sleep 30 秒 × 8。
 [triggers]
-crons = ["10 17 * * *"]
+crons = ["*/5 * * * *"]
 
 # 静态页面：assets-first 路由，命中不到文件才进 Worker（/api/* 由 Worker 处理）
 [assets]
 directory = "./public"
 binding = "ASSETS"
 
-# KV：存账号元数据 + 扫码会话
+# KV：存账号元数据（含加密后的 token）+ 扫码会话
 [[kv_namespaces]]
 binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 [vars]
+# worker = 由 Worker 自己签到（默认）；dispatch = 退回旧 GitHub Actions 通道（应急用）
+SIGNIN_MODE = "worker"
+# 每跳每个账号最多领几次（1 次 = 5 分钟一轮，8 次约 40 分钟）
+SIGNIN_CLAIMS = "1"
+# 下面几项只在 SIGNIN_MODE=dispatch 的应急通道里用到，平时可忽略
 GH_REPO = "qvq9999/kgcheckin-auto"
-ADD_WORKFLOW = "快捷添加账号.yml"
-REMOVE_WORKFLOW = "删除账号.yml"
 CHECKIN_WORKFLOW = "签到.yml"
 GH_REF = "main"
 
 # 密钥用 wrangler secret put 设置：
-#   ACCESS_TOKEN  通用网页口令（只能查看和添加）
-#   ADMIN_TOKEN   管理员口令（可删除账号，进管理页）
-#   SYNC_TOKEN    Actions 上报状态用的令牌
-#   GH_PAT        触发 workflow / 查运行状态的 PAT
+#   ADMIN_TOKEN   管理员口令（可删除账号、进管理页、调配额）
+#   SYNC_TOKEN    内部接口令牌（/internal/import、/internal/sign）
+#   ACCT_KEY      可选：32 字节 base64，用来加密账号 token；不配则用 ADMIN_TOKEN 派生

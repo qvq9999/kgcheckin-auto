@@ -1586,7 +1586,7 @@ function signStateText(a, today) {
 
 function accountStatus(a, today) {
   const err = String(a.error || '');
-  if (/token\s*过期|账号不存在|登录失效|invalid\s*token/i.test(err)) {
+  if (/token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i.test(err)) {
     return { key: 'relogin', level: 'err', label: '需重新扫码', detail: '登录凭证已失效，重新扫码即可恢复' };
   }
   if (a.lastCheckin === today && a.ok !== false) {
@@ -1818,8 +1818,24 @@ async function confirmDelete() {
   renderAdmin();
   try {
     await api('/api/remove', { method: 'POST', body: JSON.stringify({ userid }) });
-    toast('删除已提交，正在等待 Actions 处理…');
-    pollRemoved(userid);
+    // 删除是直接删 KV，立刻生效，不再需要等外部任务
+    deleting.delete(userid);
+    state.accounts = (state.accounts || []).filter((a) => String(a.userid) !== userid);
+    renderAdmin();
+    render();
+    toast('已删除');
+    // KV 全球生效有几十秒延迟，静默再核一次，避免刷新后这一行又冒出来
+    setTimeout(async () => {
+      try {
+        await loadAccounts({ silent: true });
+        const still = (state.accounts || []).some((a) => String(a.userid) === userid);
+        if (still) {
+          state.accounts = state.accounts.filter((a) => String(a.userid) !== userid);
+          renderAdmin();
+          render();
+        }
+      } catch (_) { /* 忽略 */ }
+    }, 20000);
   } catch (e) {
     deleting.delete(userid);
     renderAdmin();
@@ -1827,30 +1843,6 @@ async function confirmDelete() {
   } finally {
     $('modalOk').disabled = false;
   }
-}
-
-// 删除在 Actions 里执行，页面轮询直到那一行真的消失（约 15–40 秒）
-function pollRemoved(userid) {
-  let left = 24;
-  const tick = async () => {
-    left -= 1;
-    await loadAccounts({ silent: true });
-    const still = (state.accounts || []).some((a) => String(a.userid) === userid);
-    if (!still) {
-      deleting.delete(userid);
-      renderAdmin();
-      toast('已删除');
-      return;
-    }
-    if (left <= 0) {
-      deleting.delete(userid);
-      renderAdmin();
-      toast('删除已提交，仍未完成，请稍后点刷新查看', true);
-      return;
-    }
-    setTimeout(tick, 4000);
-  };
-  setTimeout(tick, 3000);
 }
 
 /* ================= 拉取账号 ================= */
@@ -2103,7 +2095,7 @@ async function onVerified(data) {
   await loadAccounts({ silent: true });
 }
 
-/** 用一次性凭证把账号加入签到列表（会触发 Actions） */
+/** 把账号加入签到列表（凭证直接加密入库，服务端当场签一次） */
 async function commitPending() {
   const p = pendingCommit;
   if (!p) return;
@@ -2118,8 +2110,8 @@ async function commitPending() {
       setAddState('ok', '登录已更新', '已更新', '已刷新该账号的登录凭证，正在重新签到');
       showResult(`「${who}」登录凭证已更新`, '未新增账号条目，正在用新凭证重新签到…', '处理中', 'wait', null);
     } else {
-      setAddState('ok', '加入成功', '已提交', '正在合并并签到该账号');
-      showResult(`已加入「${who}」`, '正在合并进签到列表并签到该账号…', '处理中', 'wait', null);
+      setAddState('ok', '加入成功', '已提交', '正在签到该账号');
+      showResult(`已加入「${who}」`, '正在签到该账号…', '处理中', 'wait', null);
     }
     await loadAccounts({ silent: true });
     startCheckinPolling(String((res && res.userid) || p.userid));
@@ -2133,7 +2125,7 @@ async function commitPending() {
 
 let checkTimer = null;
 
-// 加入成功后：等 Actions 合并 + 只签到这一个账号，页面实时汇报进度
+// 加入成功后：只盯这一个账号，页面实时汇报进度
 function startCheckinPolling(userid) {
   clearInterval(checkTimer);
   const t0 = Date.now();
@@ -2148,16 +2140,16 @@ function startCheckinPolling(userid) {
         const label = ok ? (acc.note === 'already' ? '今日已领' : '签到成功') : '签到失败';
         showResult(
           `${acc.nickname || '该账号'} · ${label}`,
-          ok ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒` : '该账号签到未成功，其他账号不受影响；原因见 Actions 日志',
+          ok ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒` : `该账号签到未成功，其他账号不受影响；${acc.error || '稍后会自动重试'}`,
           label, ok ? 'ok' : 'err',
           '查看签到看板', () => setTab(0)
         );
         return;
       }
-      $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（领满 8 次约需 4 分钟）`;
+      $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（每天 8 次，后台每 5 分钟自动领一次）`;
       if (secs > 360) {
         clearInterval(checkTimer); checkTimer = null;
-        $('successDesc').textContent = '已提交，签到仍在进行，稍后点「刷新账号列表」查看';
+        $('successDesc').textContent = '已加入，签到会在后台继续，稍后点「刷新账号列表」查看';
         setLastResult('处理中', 'wait');
       }
     } catch (_) { /* 网络抖动忽略，下轮再试 */ }

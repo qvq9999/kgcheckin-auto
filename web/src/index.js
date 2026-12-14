@@ -13,24 +13,28 @@
 //   POST /api/auth          管理员口令校验（带失败锁定）
 //   POST /api/qr/new        生成二维码（返回 key + SVG）
 //   GET  /api/qr/status     查询扫码状态；status=4 时写身份会话（下发 Cookie）+ 一次性凭证
-//   POST /api/commit        用一次性凭证把账号加入签到列表（触发 Actions）
+//   POST /api/commit        用一次性凭证把账号加入签到列表（凭证加密入库，Worker 自己签）
 //   GET  /api/accounts      账号元数据：管理员全部，扫码用户只看自己验证过的
-//   POST /api/remove        删除账号（仅管理员）→ 触发删除 workflow
+//   POST /api/remove        删除账号（仅管理员）→ 直接从 KV 删除
 //   POST /api/logout        退出扫码登录（写注销标记 + 清 Cookie）
 //   GET/POST /api/guest-config  扫码用户配额（仅管理员）
-//   GET  /internal/pending  Actions 来领取待添加的凭证（Bearer SYNC_TOKEN，一次性）
-//   POST /internal/sync     Actions 上报账号状态（Bearer SYNC_TOKEN）
-//   POST /internal/remove   Actions 删完 USERINFO 后回调（Bearer SYNC_TOKEN）
+//   POST /internal/import   一次性把旧 USERINFO 里的凭证导入（Bearer SYNC_TOKEN）
+//   POST /internal/sign     手动签到 / 凭证自检 dry=1（Bearer SYNC_TOKEN 或管理员）
+//   POST /internal/sync     （兼容保留）Actions 上报账号状态
+//   POST /internal/remove   （兼容保留）Actions 删除回调
 //
 // 设计要点：
-//   1. token 只在 Worker 内流转，永远不回传浏览器；
-//   2. 页面没有任何写仓库配置的接口，唯一动作是"触发一次固定 workflow"；
-//   3. 因此 GH_PAT 只需 Actions 读写权限，拿不到代码、改不了 Secret；
-//   4. "认领查看"与"加入签到"是两件事：扫码即认领（不占额度、不写仓库），
-//      只有点「加入自动签到」才消耗配额并触发 Actions。
+//   1. 签到完全在 Worker 内完成：Cron 每 5 分钟推进一次，听歌 1 次 + 看广告最多 8 次；
+//   2. token 用 AES-GCM 加密后存在 KV 的账号记录里（tokenEnc），解只在签到那一刻发生，
+//      任何接口都不回传 token，浏览器和前端代码接触不到凭证；
+//   3. 不再依赖 GitHub Actions / USERINFO Secret / PAT / workflow 文件，
+//      增删账号都是直接改 KV，所以"加号完成"和"删除完成"是即时的；
+//   4. "认领查看"与"加入签到"仍是两件事：扫码即认领（不占额度），
+//      只有点「加入自动签到」才消耗配额并把凭证入库。
 import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo } from './kugou.js'
-import { dispatchWorkflow, latestRun } from './github.js'
+import { dispatchWorkflow } from './github.js'
+import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
 const SESSION_TTL = 600/** 身份会话有效期：30 天 */
@@ -43,7 +47,7 @@ const COOKIE_NAME = 'kg_sess'
  * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-15-h'
+const APP_VERSION = '2026-12-16-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -321,25 +325,7 @@ async function clearFailures(env, ip) {
   await env.STATE.delete(lockKey(ip))
 }
 
-/** 有任务在跑时不允许删账号，避免"删到一半又被签到写回来" */
-async function anyRunningRun(env) {
-  const workflows = [
-    env.ADD_WORKFLOW || '快捷添加账号.yml',
-    env.CHECKIN_WORKFLOW || '签到.yml',
-  ]
-  for (const workflow of workflows) {
-    try {
-      const run = await latestRun({ token: env.GH_PAT, repo: env.GH_REPO, workflow })
-      if (run && (run.status === 'in_progress' || run.status === 'queued')) {
-        return { workflow, run }
-      }
-    } catch {
-      // 查询失败不当作"在跑"，否则 PAT 抖一下就永远删不了
-    }
-  }
-  return null
-}
-
+/** 网页发的版本号，/api/session 会带出来给前端做缓存对齐 */
 function qrSvg(url) {
   const qr = qrcode(0, 'M')
   qr.addData(url)
@@ -351,13 +337,21 @@ function sessionKey(id) {
   return `sess:${id}`
 }
 
-const RELOGIN_RE = /token\s*过期|账号不存在|登录失效|invalid\s*token/i
+const RELOGIN_RE = /token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i
 
 /** 账号元数据里只有管理员该看到的字段（谁加的、认领记录），发给扫码用户前剥掉 */
 const ADMIN_ONLY_FIELDS = ['addedBy', 'lastClaimAt', 'claims']
+/** 任何情况下都不下发给浏览器的字段：token 密文与加密元数据 */
+const SECRET_FIELDS = ['tokenEnc', 'tokenRefreshedAt']
+
+function stripSecret(account) {
+  const out = { ...account }
+  for (const k of SECRET_FIELDS) delete out[k]
+  return out
+}
 
 function stripAdminFields(account) {
-  const out = { ...account }
+  const out = stripSecret(account)
   for (const k of ADMIN_ONLY_FIELDS) delete out[k]
   return out
 }
@@ -491,29 +485,359 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
   return profile
 }
 
+/* =====================================================================
+ * 凭证存储 + 每日签到（全部在 Worker 内跑，不再依赖 GitHub Actions）
+ *   - token 用 AES-GCM 加密后存在账号记录里（tokenEnc），只在签到那一刻解开；
+ *   - Cron 每 5 分钟推进一小步：先听歌，再领 1 次 VIP，一天领满 8 次；
+ *   - 页面侧永远拿不到 token，接口返回里也没有 token。
+ * ===================================================================== */
+
+const RELOGIN_MSG = '登录凭证已失效，重新扫码即可恢复'
+const CLAIM_MAX = 8
+const FAIL_MAX = 3
+
+function b64ToBytes(b64) {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+function bytesToB64(bytes) {
+  let s = ''
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
+  return btoa(s)
+}
+
+let acctKeyPromise = null
+/**
+ * 加密密钥：优先用 ACCT_KEY（32 字节 base64），没配就用 ADMIN_TOKEN 派生一个。
+ * 两种方式都只在 Worker 内部使用，浏览器永远看不到。
+ */
+function acctKey(env) {
+  if (acctKeyPromise) return acctKeyPromise
+  acctKeyPromise = (async () => {
+    const raw = String(env.ACCT_KEY || '').trim()
+    if (raw) {
+      try {
+        const bytes = b64ToBytes(raw)
+        if (bytes.length === 32) {
+          return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt'])
+        }
+      } catch {
+        // 配错了就退回派生密钥，不让整个站点挂掉
+      }
+    }
+    const seed = new TextEncoder().encode(
+      `kg-acct|${env.ADMIN_TOKEN || ''}|${env.SYNC_TOKEN || 'kgcheckin'}`
+    )
+    const digest = await crypto.subtle.digest('SHA-256', seed)
+    return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt'])
+  })()
+  return acctKeyPromise
+}
+
+async function sealToken(env, token) {
+  const key = await acctKey(env)
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(token))
+  return { v: 1, iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) }
+}
+
+async function openToken(env, sealed) {
+  if (!sealed || !sealed.ct || !sealed.iv) return ''
+  try {
+    const key = await acctKey(env)
+    const buf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(sealed.iv) },
+      key,
+      b64ToBytes(sealed.ct)
+    )
+    return new TextDecoder().decode(buf)
+  } catch {
+    return ''
+  }
+}
+
+function emptyCheckin(today) {
+  return { date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, lastAt: 0 }
+}
+
+/**
+ * 推进一个账号的当天领取进度（一次只领 maxClaims 次，默认 1）。
+ * 听歌：0 未做 / 1 成功 / 2 今日已领过
+ * @returns {Promise<{patch: object, checkin: object|null, calls: number}>}
+ */
+async function signinStep(env, acc, { maxClaims = 1 } = {}) {
+  const today = cnDate()
+  const prev = acc.checkin && acc.checkin.date === today ? acc.checkin : null
+  const ck = prev ? { ...prev } : emptyCheckin(today)
+  const patch = {}
+  let calls = 0
+
+  const token = await openToken(env, acc.tokenEnc)
+  if (!token) {
+    // 还没导入过凭证的账号什么都不做，避免一上来就被标成"需重新扫码"
+    return { patch: {}, checkin: null, calls: 0 }
+  }
+
+  const cred = { token, userid: acc.userid }
+
+  // 周日换一次新 token（每天最多一次；失败就算了，老 token 继续用）
+  const bj = new Date(Date.now() + 8 * 3600 * 1000)
+  if (bj.getUTCDay() === 0 && acc.tokenRefreshedAt !== today) {
+    calls++
+    try {
+      const r = await refreshLoginToken(cred)
+      if (r.ok) {
+        patch.tokenRefreshedAt = today
+        if (r.token && r.token !== token) {
+          cred.token = r.token
+          patch.tokenEnc = await sealToken(env, r.token)
+        }
+      }
+    } catch {
+      // 忽略：下次再说
+    }
+  }
+
+  // 1) 听歌领取（每天一次）
+  if (!ck.done && ck.listen === 0) {
+    calls++
+    try {
+      const r = await listenSong(cred)
+      if (Number(r?.status) === 1) ck.listen = 1
+      else if (Number(r?.error_code) === 130012) ck.listen = 2
+      else {
+        ck.fails += 1
+        ck.lastError = `听歌 status=${r?.status} code=${r?.error_code ?? '-'}`
+      }
+    } catch {
+      ck.fails += 1
+      ck.lastError = '听歌请求失败'
+    }
+
+    // 第一次失败就顺手验一下凭证：能确认是 token 废了就直接让用户重扫，
+    // 不用等 3 次失败（那样要等 15 分钟才给提示）
+    if (ck.fails === 1 && ck.listen === 0) {
+      calls++
+      const c = await checkAccount(cred)
+      if (!c.ok && c.parsed) {
+        ck.authInvalid = true
+        ck.done = true
+      }
+    }
+  }
+
+  // 2) 看广告领取（每天 8 次，本次 tick 最多领 maxClaims 次）
+  let got = 0
+  while (!ck.done && got < maxClaims && (ck.listen === 1 || ck.listen === 2)) {
+    calls++
+    let r
+    try {
+      r = await claimVip(cred)
+    } catch {
+      ck.fails += 1
+      ck.lastError = '领取请求失败'
+      break
+    }
+    if (Number(r?.status) === 1) {
+      ck.claims += 1
+      got += 1
+    } else if (Number(r?.error_code) === 30002) {
+      // 今天次数已用光，属于正常完成
+      ck.quota = true
+      ck.done = true
+      break
+    } else {
+      ck.fails += 1
+      ck.lastError = `领取 status=${r?.status} code=${r?.error_code ?? '-'}`
+      break
+    }
+  }
+
+  if (ck.claims >= CLAIM_MAX) ck.done = true
+  if (ck.fails >= FAIL_MAX) ck.done = true
+  ck.lastAt = Date.now()
+
+  // 3) 收尾：写回当天状态
+  const already = ck.listen === 2 && ck.claims === 0
+  const gotAny = ck.claims > 0 || ck.quota || already
+  const failed = ck.fails >= FAIL_MAX
+
+  if (ck.done) {
+    let vipExpiry = acc.vipExpiry || ''
+    if (!ck.authInvalid) {
+      try {
+        calls++
+        const v = await vipDetail(cred)
+        if (v.ok && v.vipExpiry) vipExpiry = v.vipExpiry
+      } catch {
+        // 查不到就沿用旧值
+      }
+    }
+    const ok = gotAny && !failed && !ck.authInvalid
+    Object.assign(patch, {
+      lastCheckin: today,
+      ok,
+      note: ok && already ? 'already' : '',
+      vipExpiry,
+      error: ck.authInvalid
+        ? RELOGIN_MSG
+        : ok
+          ? ''
+          : failed
+            ? ck.lastError || '听歌或领取接口异常，今日未领取成功'
+            : '今日未领取成功',
+    })
+  } else if (gotAny) {
+    // 已经领到至少一次就先记成"今日已签"，后台继续把 8 次领满
+    Object.assign(patch, { lastCheckin: today, ok: true, note: already ? 'already' : '', error: '' })
+  }
+
+  return { patch, checkin: ck, calls }
+}
+
+/** 按 userid 打补丁；账号期间被删掉就跳过，不会被签到写回来 */
+async function applyAccountPatches(env, items) {
+  if (!items.length) return
+  const state = await readState(env)
+  const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
+  let touched = false
+  for (const it of items) {
+    const cur = byId.get(String(it.userid))
+    if (!cur) continue
+    const next = { ...cur, ...it.patch }
+    if (it.checkin) next.checkin = it.checkin
+    if (it.patch && it.patch.lastCheckin === cnDate()) touched = true
+    byId.set(String(it.userid), next)
+  }
+  const accounts = [...byId.values()].sort((a, b) =>
+    String(a.addedAt || '').localeCompare(String(b.addedAt || ''))
+  )
+  await env.STATE.put(
+    'accounts',
+    JSON.stringify({
+      accounts,
+      updatedAt: touched ? new Date().toISOString() : state.updatedAt,
+      source: touched ? 'checkin' : state.source,
+    })
+  )
+}
+
+/** 新增 / 更新一个账号的凭证（扫码「加入自动签到」时调用） */
+async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
+  const state = await readState(env)
+  const accounts = state.accounts.slice()
+  const idx = accounts.findIndex((a) => String(a.userid) === String(userid))
+  const existed = idx >= 0
+  if (existed) {
+    accounts[idx] = {
+      ...accounts[idx],
+      tokenEnc,
+      // 重新扫码 = 重新领一次当天进度
+      checkin: emptyCheckin(cnDate()),
+      error: '',
+      ...(nickname ? { nickname } : {}),
+    }
+  } else {
+    accounts.push({
+      userid: String(userid),
+      nickname: nickname || '',
+      addedAt: new Date().toISOString(),
+      addedBy: addedBy || 'user',
+      tokenEnc,
+      checkin: emptyCheckin(cnDate()),
+    })
+  }
+  await env.STATE.put(
+    'accounts',
+    JSON.stringify({ accounts, updatedAt: new Date().toISOString(), source: 'add' })
+  )
+  return { existed }
+}
+
+/**
+ * 跑一轮签到：默认处理所有今天还没领完的账号，每个账号最多领 maxClaims 次。
+ * @param {{only?: string, maxClaims?: number, limit?: number}} opts
+ */
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {}) {
+  const state = await readState(env)
+  const today = cnDate()
+  let list = state.accounts
+  if (only) list = list.filter((a) => String(a.userid) === String(only))
+  else list = list.filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
+
+  const results = []
+  let calls = 0
+  for (const acc of list.slice(0, limit)) {
+    try {
+      const r = await signinStep(env, acc, { maxClaims })
+      calls += r.calls
+      if (r.checkin || Object.keys(r.patch).length) {
+        results.push({ userid: acc.userid, patch: r.patch, checkin: r.checkin })
+      }
+    } catch (e) {
+      // 单账号异常隔离
+      results.push({
+        userid: acc.userid,
+        patch: { ok: false, error: (e && e.message) || '签到异常' },
+        checkin: null,
+      })
+    }
+  }
+  if (results.length) await applyAccountPatches(env, results)
+  return { ticked: results.length, calls }
+}
+
 export default {
   /**
-   * Cron Trigger 入口：每天 UTC 17:10（北京 01:10）触发一次签到。
-   * GitHub 自己的 schedule 会延迟数小时，这里换成 Cloudflare 准点发 dispatch。
+   * Cron Trigger 入口：每 5 分钟推进一次签到。
+   * 一个账号一天要领 8 次，每次之间靠 Cron 的间隔天然错开，
+   * 不需要在一个请求里 sleep 30 秒 × 8（那样会撞上 Worker 的时长上限）。
+   *
+   * 想临时退回旧的 GitHub Actions 通道，把环境变量 SIGNIN_MODE 设成 dispatch 即可。
    */
   async scheduled(event, env, ctx) {
+    if (String(env.SIGNIN_MODE || 'worker') === 'dispatch') {
+      ctx.waitUntil(
+        (async () => {
+          const at = new Date().toISOString()
+          try {
+            await dispatchWorkflow({
+              token: env.GH_PAT,
+              repo: env.GH_REPO,
+              workflow: env.CHECKIN_WORKFLOW || '签到.yml',
+              ref: env.GH_REF || 'main',
+            })
+            await env.STATE.put('cron:last', JSON.stringify({ at, cron: event.cron, ok: true, mode: 'dispatch' }))
+          } catch (e) {
+            await env.STATE.put(
+              'cron:last',
+              JSON.stringify({ at, cron: event.cron, ok: false, mode: 'dispatch', error: e.message })
+            )
+          }
+        })()
+      )
+      return
+    }
+
     ctx.waitUntil(
       (async () => {
         const at = new Date().toISOString()
-        console.log('cron fired', at, event.cron)
         try {
-          await dispatchWorkflow({
-            token: env.GH_PAT,
-            repo: env.GH_REPO,
-            workflow: env.CHECKIN_WORKFLOW || '签到.yml',
-            ref: env.GH_REF || 'main',
-          })
-          await env.STATE.put('cron:last', JSON.stringify({ at, cron: event.cron, ok: true }))
+          const r = await runSigninTick(env, { maxClaims: Number(env.SIGNIN_CLAIMS || 1) })
+          // 没有账号需要推进时就不写 KV，省写入次数
+          if (r.ticked > 0) {
+            await env.STATE.put(
+              'cron:last',
+              JSON.stringify({ at, cron: event.cron, ok: true, mode: 'worker', ...r })
+            )
+          }
         } catch (e) {
-          console.error('定时签到触发失败:', e.message)
           await env.STATE.put(
             'cron:last',
-            JSON.stringify({ at, cron: event.cron, ok: false, error: e.message })
+            JSON.stringify({ at, cron: event.cron, ok: false, mode: 'worker', error: e.message })
           )
         }
       })()
@@ -716,38 +1040,22 @@ export default {
           }
         }
 
-        // 凭证放进一次性队列，由 Actions 主动领取：
-        // 这样页面侧不写任何仓库配置（Secret / workflow 文件都不碰）
-        const pendingId = crypto.randomUUID()
-        await env.STATE.put(
-          `pending:${pendingId}`,
-          JSON.stringify({ userid: cred.userid, token: cred.token, nickname: cred.nickname, at: Date.now() }),
-          { expirationTtl: SESSION_TTL }
-        )
-
-        try {
-          await dispatchWorkflow({
-            token: env.GH_PAT,
-            repo: env.GH_REPO,
-            workflow: env.ADD_WORKFLOW || '快捷添加账号.yml',
-            ref: env.GH_REF || 'main',
-            inputs: { pending_id: pendingId },
-          })
-        } catch (e) {
-          await env.STATE.delete(`pending:${pendingId}`)
-          throw e
-        }
-
+        // 凭证直接加密存进账号记录，不再进 Actions：Worker 自己就能签到
+        const tokenEnc = await sealToken(env, cred.token)
+        await upsertAccount(env, {
+          userid: cred.userid,
+          nickname: cred.nickname,
+          tokenEnc,
+          addedBy: admin ? 'admin' : 'user',
+        })
         await env.STATE.delete(sessionKey(sessionId))
 
-        // 立刻把新账号写进本地元数据，页面不用等 Actions 就能看到（昵称为空时后续同步会补）
-        await mergeAccounts(env, [{ userid: cred.userid, nickname: cred.nickname }], { touch: false })
-        if (!existedBefore) {
-          try {
-            await patchAccountMeta(env, cred.userid, { addedBy: admin ? 'admin' : 'user' })
-          } catch {
-            // 元数据写失败不影响本次添加
-          }
+        // 立刻把这个账号推进两步（听歌 + 领 1 次），页面几秒内就能看到"今日已签"，
+        // 剩下 7 次由 Cron 每 5 分钟接着领满。
+        try {
+          await runSigninTick(env, { only: String(cred.userid), maxClaims: 2 })
+        } catch {
+          // 签到失败不影响"已加入"这个结果，失败原因会落在账号状态里
         }
 
         // 新增才扣额度；更新凭证不扣
@@ -759,12 +1067,10 @@ export default {
           }
         }
 
-        // existed=true 表示这个账号本来就在 USERINFO 里，Actions 那边只会更新 token
         return json({
           ok: true,
           userid: cred.userid,
           nickname: cred.nickname,
-          pendingId,
           existed: existedBefore,
           quota: await readAddQuota(env, ip, admin ? 'admin' : 'user'),
         })
@@ -814,17 +1120,15 @@ export default {
         const target = state.accounts.find((a) => String(a.userid) === userid)
         if (!target) return bad('该账号不在列表中', 404)
 
-        const busy = await anyRunningRun(env)
-        if (busy) return bad('签到任务正在运行，请稍后再试', 409)
-
-        // 真正的删除发生在 Actions 里：Secret 不可读，Worker 无法"从 USERINFO 里摘掉一个"
-        await dispatchWorkflow({
-          token: env.GH_PAT,
-          repo: env.GH_REPO,
-          workflow: env.REMOVE_WORKFLOW || '删除账号.yml',
-          ref: env.GH_REF || 'main',
-          inputs: { userid },
-        })
+        // 凭证也在 KV 里，Worker 自己就能删干净：丢一条记录 = 不再签到、页面也不再显示
+        await env.STATE.put(
+          'accounts',
+          JSON.stringify({
+            accounts: state.accounts.filter((a) => String(a.userid) !== userid),
+            updatedAt: new Date().toISOString(),
+            source: 'remove',
+          })
+        )
 
         return json({ ok: true, userid, nickname: target.nickname || '' })
       }
@@ -873,18 +1177,12 @@ export default {
         if (!me.role) return bad('请先扫码登录', 401)
 
         const state = await readState(env)
-        let run = null
-        let runError = null
-        try {
-          run = await latestRun({
-            token: env.GH_PAT,
-            repo: env.GH_REPO,
-            workflow: env.ADD_WORKFLOW || '快捷添加账号.yml',
-          })
-        } catch (e) {
-          // 只暴露状态码级信息，便于排查 PAT 失效，不泄露令牌本身
-          runError = e && e.message ? String(e.message).slice(0, 200) : String(e)
-        }
+        // 签到在 Worker 内就地推进，这里只需要告诉页面"有没有正在跑的批次"
+        const now = Date.now()
+        const active = state.accounts.some(
+          (a) => a.checkin && a.checkin.lastAt && now - a.checkin.lastAt < 120000 && !a.checkin.done
+        )
+        const run = active ? { status: 'in_progress' } : { status: 'completed', conclusion: 'success' }
         const cronRaw = await env.STATE.get('cron:last')
         let cronLast = null
         try {
@@ -893,7 +1191,7 @@ export default {
           cronLast = { raw: cronRaw }
         }
 
-        let accounts = state.accounts
+        let accounts = state.accounts.map(stripSecret)
         if (me.role !== 'admin') {
           const mine = new Set(me.session.userids)
           accounts = accounts.filter((a) => mine.has(String(a.userid))).map(stripAdminFields)
@@ -909,14 +1207,99 @@ export default {
             source: state.source || null,
             claimed: claimedList(me.session, state),
             latestRun: run,
-            runError,
-            hasPat: Boolean(env.GH_PAT),
             cronLast,
             quota: await readAddQuota(env, clientIp(request), me.role),
           },
           200,
           cookie ? { 'Set-Cookie': cookie } : {}
         )
+      }
+
+      /* ---------- 一次性迁移：把旧 Actions 里的 USERINFO 凭证导入（Bearer SYNC_TOKEN） ---------- */
+      if (path === '/internal/import') {
+        const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+        if (!env.SYNC_TOKEN || !timingSafeEqual(token, env.SYNC_TOKEN)) return bad('forbidden', 403)
+
+        const body = await request.json().catch(() => null)
+        if (!body || !Array.isArray(body.accounts)) return bad('accounts 必须是数组')
+
+        const done = []
+        for (const item of body.accounts) {
+          const userid = String(item?.userid ?? '').trim()
+          const tk = String(item?.token ?? '').trim()
+          if (!userid || !tk) {
+            done.push({ userid, ok: false, error: '缺少 userid 或 token' })
+            continue
+          }
+          try {
+            const tokenEnc = await sealToken(env, tk)
+            const { existed } = await upsertAccount(env, {
+              userid,
+              nickname: item?.nickname ? String(item.nickname) : '',
+              tokenEnc,
+              addedBy: 'import',
+            })
+            done.push({ userid, ok: true, existed })
+          } catch (e) {
+            done.push({ userid, ok: false, error: (e && e.message) || '写入失败' })
+          }
+        }
+        const state = await readState(env)
+        return json({ ok: true, imported: done.filter((d) => d.ok).length, details: done, total: state.accounts.length })
+      }
+
+      /* ---------- 手动签到 / 凭证自检（SYNC_TOKEN 或管理员） ---------- */
+      if (path === '/internal/sign') {
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+        const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+        const byToken = Boolean(env.SYNC_TOKEN) && timingSafeEqual(token, env.SYNC_TOKEN)
+        if (!byToken && !isAdmin(request, env)) return bad('forbidden', 403)
+
+        const body = await request.json().catch(() => ({}))
+        const userid = String(body?.userid || '').trim()
+        const state = await readState(env)
+        const targets = userid ? state.accounts.filter((a) => String(a.userid) === userid) : state.accounts
+        if (!targets.length) return bad('没有可处理的账号', 404)
+
+        // dry=1 只校验凭证是否还能用，不产生任何签到请求
+        if (body?.dry) {
+          const checks = []
+          for (const acc of targets) {
+            const tk = await openToken(env, acc.tokenEnc)
+            if (!tk) {
+              checks.push({ userid: acc.userid, ok: false, error: '没有已导入的凭证' })
+              continue
+            }
+            try {
+              const c = await checkAccount({ token: tk, userid: acc.userid })
+              checks.push({ userid: acc.userid, nickname: c.nickname, ok: c.ok, error: c.error || '' })
+            } catch (e) {
+              checks.push({ userid: acc.userid, ok: false, error: (e && e.message) || '校验失败' })
+            }
+          }
+          return json({ ok: true, dry: true, checks })
+        }
+
+        const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(body?.max) || 1))
+        const r = await runSigninTick(env, { only: userid, maxClaims, limit: 20 })
+        const after = await readState(env)
+        return json({
+          ok: true,
+          ...r,
+          accounts: after.accounts.map((a) => {
+            const s = stripSecret(a)
+            return {
+              userid: s.userid,
+              nickname: s.nickname,
+              lastCheckin: s.lastCheckin || null,
+              ok: s.ok,
+              note: s.note || '',
+              error: s.error || '',
+              claims: s.checkin?.claims ?? null,
+              done: s.checkin?.done ?? null,
+            }
+          }),
+        })
       }
 
       /* ---------- Actions 上报账号状态 ---------- */
