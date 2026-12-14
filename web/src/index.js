@@ -29,16 +29,21 @@
 //   4. "认领查看"与"加入签到"是两件事：扫码即认领（不占额度、不写仓库），
 //      只有点「加入自动签到」才消耗配额并触发 Actions。
 import qrcode from 'qrcode-generator'
-import { createQrKey, checkQrKey } from './kugou.js'
+import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo } from './kugou.js'
 import { dispatchWorkflow, latestRun } from './github.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
-const SESSION_TTL = 600
-/** 身份会话有效期：30 天 */
+const SESSION_TTL = 600/** 身份会话有效期：30 天 */
 const ID_SESSION_TTL = 30 * 86400
 /** 剩余不足 15 天才续写一次，避免每次访问都产生 KV 写入 */
 const ID_SESSION_RENEW = 15 * 86400
 const COOKIE_NAME = 'kg_sess'
+/**
+ * 前端版本号：每次发新版都改一下。
+ * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
+ * 这样即使浏览器缓存了旧页面，也会自动切到新版。
+ */
+const APP_VERSION = '2026-12-14-b'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -126,6 +131,10 @@ async function loadIdSession(request, env) {
       id,
       userids: s.userids.map(String),
       nicks: s.nicks && typeof s.nicks === 'object' ? s.nicks : {},
+      // 账号资料（头像 / 等级 / 听歌时长等），扫码时顺手抓一次存下来，不含任何 token
+      profiles: s.profiles && typeof s.profiles === 'object' ? s.profiles : {},
+      // 最近一次扫码验证的账号，「我的」页当成"当前账号"
+      last: s.last ? String(s.last) : '',
       exp: Number(s.exp) || 0,
       createdAt: Number(s.createdAt) || 0,
     }
@@ -159,6 +168,8 @@ async function maybeRenewSession(request, env, session) {
     JSON.stringify({
       userids: session.userids,
       nicks: session.nicks,
+      profiles: session.profiles,
+      last: session.last,
       createdAt: session.createdAt,
       exp: session.exp,
     }),
@@ -372,7 +383,111 @@ function claimedList(session, state) {
     userid: id,
     nickname: session.nicks[id] || '',
     inList: state.accounts.some((a) => String(a.userid) === id),
+    profile: session.profiles[id] || null,
+    current: session.last ? session.last === id : false,
   }))
+}
+
+/* ---------- 账号资料（头像 / 听歌等级 / 听歌时长） ---------- */
+
+const AVATAR_KEYS = ['pic', 'photo', 'headimg', 'head_img', 'avatar', 'avatar_url', 'logo', 'user_pic']
+const NICK_KEYS = ['nickname', 'nick', 'username', 'user_name']
+const SIGN_KEYS = ['signature', 'sign', 'memo']
+const SENSITIVE_KEY_RE = /token|cookie|secret|password|phone|mobile|email|auth/i
+
+function pickStr(obj, keys) {
+  for (const k of keys) {
+    const v = obj && obj[k]
+    if (typeof v === 'string' && v.trim()) return v.trim()
+  }
+  return ''
+}
+
+function pickNum(obj, keys) {
+  for (const k of keys) {
+    if (!obj || obj[k] === undefined || obj[k] === null || obj[k] === '') continue
+    const n = Number(obj[k])
+    if (Number.isFinite(n)) return n
+  }
+  return null
+}
+
+/** 头像可能是完整 URL，也可能只是图床文件名 */
+function normalizeAvatar(raw) {
+  const v = String(raw || '').trim()
+  if (!v) return ''
+  if (/^https?:\/\//i.test(v)) return v.replace(/^http:\/\//i, 'https://')
+  if (v.startsWith('//')) return 'https:' + v
+  if (/[\s/]/.test(v)) return ''
+  return 'https://c1.kgimg.com/v2/kugouicon/' + v
+}
+
+/** 只留标量字段，方便排查接口到底返回了什么（不含任何敏感键） */
+function sanitizeRaw(data) {
+  const out = {}
+  if (!data || typeof data !== 'object') return out
+  for (const [k, v] of Object.entries(data)) {
+    if (SENSITIVE_KEY_RE.test(k)) continue
+    if (v === null || v === undefined) continue
+    if (typeof v === 'string') out[k] = v.length > 400 ? v.slice(0, 400) : v
+    else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
+    else if (Array.isArray(v) && v.length <= 3 && v.every((x) => typeof x !== 'object')) out[k] = v.slice(0, 3)
+  }
+  return out
+}
+
+/**
+ * 扫码成功后顺手抓一次账号资料。两个接口互相独立，任何一个失败都不影响登录。
+ * 资料只存在会话里（自己的 Cookie 对应的 KV 记录），不含 token。
+ */
+async function fetchProfile({ token, userid, nickname, qrRaw }) {
+  const profile = { nickname: nickname || '', fetchedAt: Date.now() }
+  const [infoRes, gradeRes] = await Promise.allSettled([
+    getMyUserInfo({ token, userid }),
+    getGradeInfo({ token, userid }),
+  ])
+
+  const info = infoRes.status === 'fulfilled' && infoRes.value && infoRes.value.data ? infoRes.value.data : null
+  const grade = gradeRes.status === 'fulfilled' && gradeRes.value && gradeRes.value.data ? gradeRes.value.data : null
+
+  if (info) {
+    profile.nickname = pickStr(info, NICK_KEYS) || profile.nickname
+    profile.avatar = normalizeAvatar(pickStr(info, AVATAR_KEYS))
+    profile.signature = pickStr(info, SIGN_KEYS)
+    const province = pickStr(info, ['province', 'province_name'])
+    const city = pickStr(info, ['city', 'city_name'])
+    profile.region = [province, city].filter(Boolean).join(' ')
+    profile.follows = pickNum(info, ['follows', 'follow', 'follow_count'])
+    profile.fans = pickNum(info, ['fans', 'fans_count', 'followed'])
+    profile.level = pickNum(info, ['level', 'user_level', 'grade', 'p_grade'])
+    profile.raw = sanitizeRaw(info)
+  } else if (qrRaw) {
+    // 资料接口没拿到就退而求其次：扫码接口的返回里也可能带头像
+    profile.avatar = normalizeAvatar(pickStr(qrRaw, AVATAR_KEYS))
+  }
+
+  if (grade) {
+    const g = {
+      level: pickNum(grade, ['p_grade', 'grade', 'level']),
+      listenSec: pickNum(grade, ['d_sec', 'total_sec', 'listen_sec']),
+      duration: pickNum(grade, ['duration']),
+      point: pickNum(grade, ['p_current_point', 'point']),
+      nextLevel: pickNum(grade, ['p_next_grade']),
+      nextPoint: pickNum(grade, ['p_next_grade_point']),
+      serverTime: pickStr(grade, ['servertime']),
+    }
+    if (g.level !== null) profile.level = g.level
+    if (g.listenSec !== null) profile.listenSec = g.listenSec
+    if (g.point !== null) profile.point = g.point
+    if (g.nextLevel !== null) profile.nextLevel = g.nextLevel
+    if (g.nextPoint !== null) profile.nextPoint = g.nextPoint
+    profile.gradeRaw = sanitizeRaw(grade)
+  }
+
+  profile.ok = Boolean(info || grade)
+  if (infoRes.status === 'rejected') profile.infoError = String(infoRes.reason && infoRes.reason.message || infoRes.reason).slice(0, 120)
+  if (gradeRes.status === 'rejected') profile.gradeError = String(gradeRes.reason && gradeRes.reason.message || gradeRes.reason).slice(0, 120)
+  return profile
 }
 
 export default {
@@ -415,6 +530,7 @@ export default {
         const state = await readState(env)
         const body = {
           ok: true,
+          version: APP_VERSION,
           role: me.role,
           claimed: claimedList(me.session, state),
           public: publicStats(state),
@@ -489,20 +605,36 @@ export default {
         const inList = Boolean(acc)
         const needsRelogin = acc ? RELOGIN_RE.test(String(acc.error || '')) : false
 
-        // 身份会话：已有就追加 userid，没有就新建。会话里只有 userid 和昵称，没有 token。
+        // 身份会话：已有就追加 userid，没有就新建。会话里只有 userid、昵称和资料，没有 token。
         const now = Date.now()
         let session = await loadIdSession(request, env)
         if (!session) {
-          session = { id: crypto.randomUUID(), userids: [], nicks: {}, createdAt: now, exp: 0 }
+          session = { id: crypto.randomUUID(), userids: [], nicks: {}, profiles: {}, last: '', createdAt: now, exp: 0 }
         }
         if (!session.userids.includes(userid)) session.userids.push(userid)
         if (nickname) session.nicks[userid] = nickname
+
+        // 顺手抓一次账号资料（头像 / 听歌等级 / 听歌时长），失败不影响登录
+        let profile = null
+        try {
+          profile = await fetchProfile({ token: st.token, userid, nickname, qrRaw: st.raw })
+        } catch {
+          // 资料拿不到就只记 userid，页面显示"暂无资料"
+        }
+        if (profile) {
+          session.profiles[userid] = profile
+          if (profile.nickname) session.nicks[userid] = profile.nickname
+        }
+        // 最近一次扫码的账号就是「我的」页里的当前账号
+        session.last = userid
         session.exp = now + ID_SESSION_TTL * 1000
         await env.STATE.put(
           idSessionKey(session.id),
           JSON.stringify({
             userids: session.userids,
             nicks: session.nicks,
+            profiles: session.profiles,
+            last: session.last,
             createdAt: session.createdAt,
             exp: session.exp,
           }),
@@ -534,10 +666,11 @@ export default {
             ok: true,
             status: 4,
             userid,
-            nickname,
+            nickname: (profile && profile.nickname) || nickname,
             sessionId: sid,
             inList,
             needsRelogin,
+            profile,
             claimed: claimedList(session, state),
             quota: await readAddQuota(env, ip, admin ? 'admin' : 'user'),
           },

@@ -1,0 +1,12 @@
+# 页面本体永远不缓存：避免发新版后浏览器还拿旧的 index.html
+/
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Clear-Site-Data: "cache"
+
+/index.html
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Clear-Site-Data: "cache"
+
+# 其它静态资源（图标等）可以放心缓存
+/*.png
+  Cache-Control: public, max-age=604800

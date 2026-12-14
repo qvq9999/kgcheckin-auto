@@ -247,6 +247,43 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .item .detail{font-size:10.5px;color:var(--err-fg);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .detail.muted{color:var(--faint)}
 
+/* ---------- 「我的」页：当前账号卡 ---------- */
+.avatar{position:relative;overflow:hidden}
+.avatar.lg{width:52px;height:52px;flex-basis:52px;font-size:20px;padding:0}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.mecard{padding:14px}
+.mehead{display:flex;align-items:center;gap:12px}
+.meinfo{flex:1;min-width:0}
+.mename{font-size:16px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meid{font-size:11px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mesig{font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mestats{display:flex;gap:6px;margin-top:12px}
+.mestats .st{flex:1 1 0;min-width:0;background:#F5FAFE;border-radius:10px;padding:8px 4px;text-align:center}
+.mestats .st b{display:block;font-size:14px;line-height:1.35;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mestats .st span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px}
+/* VIP 到期是日期，比"34 小时 55 分"长，单独用小一号字，避免窄屏被截断 */
+#meVip{font-size:12.5px;letter-spacing:-.2px}
+.meprogress{margin-top:10px}
+.meprogress .bar{height:5px;border-radius:999px;background:#E8F3FB;overflow:hidden}
+.meprogress .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#4BB6F4,#1A9DE8)}
+.meprogress .pt{font-size:10.5px;color:var(--faint);margin-top:4px;text-align:center}
+.mehint{font-size:11px;color:var(--faint);margin:10px 0 0;line-height:1.6}
+.meempty{padding:18px 14px;text-align:center}
+.meempty .big{font-size:14px;font-weight:600;color:var(--text)}
+.meempty .small{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+.addbtn{
+  display:flex;align-items:center;justify-content:center;gap:6px;width:100%;
+  padding:11px 14px;border-radius:12px;border:1px solid rgba(26,157,232,.28);
+  background:#fff;color:var(--blue);font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit
+}
+.addbtn:active{background:#F0F8FE}
+.myrow .right{display:flex;align-items:center;gap:6px}
+.myrow .act{
+  flex:0 0 auto;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue);
+  font-size:11.5px;font-weight:500;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit
+}
+.myrow .act:active{background:#F0F8FE}
+
 .empty{padding:26px 16px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
 .foot{flex:0 0 auto;margin-top:auto;font-size:10.5px;color:var(--faint);text-align:center;
   padding:8px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -310,6 +347,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   border-radius:14px;background:#fff;box-shadow:var(--sh);border-left:3px solid var(--blue)
 }
 .success.show{display:block}
+/* 结果卡总是放在当前页最上面（第一个），不需要上间距 */
+.sheet > .success:first-child{margin-top:0}
 .success .big{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .success .small{font-size:11.5px;color:var(--faint);margin-top:3px;line-height:1.5}
 .success .resbtn{
@@ -403,6 +442,16 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .modalactions .ok{background:var(--err-fg);color:#fff;border-color:var(--err-fg)}
 .modalactions .ok.primary{background:var(--blue);border-color:var(--blue)}
 .modalbox .cfmdesc{font-size:12.5px;color:var(--muted);margin:0;line-height:1.6}
+/* 扫码窗口：二维码统一在弹窗里展示 */
+.qrmodal{position:relative;max-width:340px;padding:16px}
+.qrmodal .qrcard{padding:0;margin-top:0}
+.qrmodal .qctop{padding-right:36px}
+.qrmodal .note{margin-top:12px}
+.modalx{
+  position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border:none;border-radius:50%;
+  background:#F1F7FC;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer
+}
+.modalx:active{background:#E3EFF8}
 .toast{
   position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
   max-width:84vw;padding:9px 16px;border-radius:999px;font-size:12.5px;z-index:70;
@@ -538,15 +587,15 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         </div>
       </section>
 
-      <!-- ---------- 页 2：扫码登录 ---------- -->
+      <!-- ---------- 页 2：我的 ---------- -->
       <section class="page is-right" id="p2">
         <header class="hero">
           <div class="heroTop">
             <div class="brandrow">
               <span class="brandmark"><img src="/icon.png" alt=""></span>
               <div style="min-width:0">
-                <h1>扫码登录</h1>
-                <div class="heroSub">扫码确认身份，查看自己的账号</div>
+                <h1 id="meTitle">我的</h1>
+                <div class="heroSub" id="meSub">当前登录的酷狗账号</div>
               </div>
             </div>
             <span class="chip ghost" style="margin-top:4px" id="heroMine">已验证 0 个</span>
@@ -554,40 +603,57 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         </header>
 
         <div class="sheet">
+          <!-- 当前登录的酷狗账号 -->
+          <div class="card mecard" id="meCard" hidden>
+            <div class="mehead">
+              <div class="avatar lg" id="meAvatar"></div>
+              <div class="meinfo">
+                <div class="mename" id="meName">—</div>
+                <div class="meid" id="meId">—</div>
+                <div class="mesig" id="meSig" hidden></div>
+              </div>
+              <span class="chip" id="meChip" hidden></span>
+            </div>
+            <div class="mestats">
+              <div class="st"><b id="meLevel">—</b><span>听歌等级</span></div>
+              <div class="st"><b id="meTime">—</b><span>听歌时长</span></div>
+              <div class="st"><b id="meVip">—</b><span>VIP 到期</span></div>
+            </div>
+            <div class="meprogress" id="meProgress" hidden>
+              <div class="bar"><i id="meBar"></i></div>
+              <div class="pt" id="mePts"></div>
+            </div>
+            <p class="mehint" id="meHint" hidden></p>
+          </div>
+
+          <div class="card meempty" id="meEmpty" hidden>
+            <div class="big" id="meEmptyTitle">还没有登录账号</div>
+            <div class="small">点下面的按钮打开扫码窗口，用酷狗 APP 扫码确认后，这里会显示你的账号资料。</div>
+            <button class="addbtn" id="openQrBtn" type="button">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+              <span>打开扫码窗口</span>
+            </button>
+          </div>
+
           <div class="card success" id="successCard">
             <div class="big"><span id="successTitle">已确认身份</span><span class="chip ok" id="lastResult" hidden></span></div>
             <div class="small" id="successDesc"></div>
             <button class="resbtn" id="successBtn" type="button" hidden></button>
           </div>
 
-          <div class="card qrcard">
-            <div class="qctop">
-              <span class="qtitle" id="addTitle">扫码登录</span>
-              <span class="chip wait" id="addChip">准备中</span>
-            </div>
-            <div class="qrwrap">
-              <div class="qrbox" id="qrbox">获取中</div>
-              <span class="corner c1"></span><span class="corner c2"></span>
-              <span class="corner c3"></span><span class="corner c4"></span>
-            </div>
-            <div class="qrdesc" id="addDesc">用酷狗 APP 扫码并在手机上确认</div>
-            <div class="steps">
-              <div class="step"><div class="n">1</div><div class="d">打开酷狗<br>概念版 APP</div></div>
-              <div class="step"><div class="n">2</div><div class="d">右上角<br>扫一扫</div></div>
-              <div class="step"><div class="n">3</div><div class="d">手机上点<br>确认登录</div></div>
-            </div>
-          </div>
-
-          <div class="quotabar" id="quotaBar" hidden></div>
-
-          <button class="ghostbtn" id="refreshBtn" type="button">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
-            换一张二维码
+          <!-- 已登录时二维码默认收起，点这个才弹出扫码窗口 -->
+          <button class="addbtn" id="addMoreBtn" type="button" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+            <span id="addMoreText">继续添加账号</span>
           </button>
 
-          <div class="note">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v3.4M8 5.1v.1" stroke-linecap="round"/></svg>
-            <p>扫码只是确认「你是这个酷狗账号的主人」，不占加号额度。账号还没加入自动签到时，扫码后点「加入自动签到」即可；重复扫同一账号不会重复添加。</p>
+          <!-- 已验证过的账号：扫码登录成功后在这里集中管理 -->
+          <div class="card listcard" id="myListCard" hidden>
+            <div class="listhead">
+              <span class="t">已登录的账号 <b id="myCount">0</b></span>
+              <span class="right"><span class="time">扫码即认领，不占加号额度</span></span>
+            </div>
+            <div class="list" id="myList"></div>
           </div>
         </div>
       </section>
@@ -604,12 +670,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         </svg>
         <span>签到看板</span>
       </button>
-      <button class="tab" data-i="1" aria-label="扫码登录">
+      <button class="tab" data-i="1" aria-label="我的">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 8.7V6.5a3 3 0 0 1 3-3h2.1M20.5 8.7V6.5a3 3 0 0 0-3-3h-2.1M3.5 15.3v2.2a3 3 0 0 0 3 3h2.1M20.5 15.3v2.2a3 3 0 0 1-3 3h-2.1"/>
-          <path d="M3.7 12h16.6"/>
+          <circle cx="12" cy="8.2" r="3.9"/>
+          <path d="M4.6 20.2c1.2-3.6 4.1-5.5 7.4-5.5s6.2 1.9 7.4 5.5"/>
         </svg>
-        <span>扫码登录</span>
+        <span>我的</span>
       </button>
     </nav>
   </div>
@@ -714,6 +780,45 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </div>
   </div>
 
+  <!-- ============ 扫码窗口（所有登录二维码都在这里展示） ============ -->
+  <div class="modal" id="qrModal" hidden>
+    <div class="modalbox qrmodal">
+      <button class="modalx" id="qrClose" type="button" aria-label="关闭扫码窗口">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+
+      <div class="qrcard">
+        <div class="qctop">
+          <span class="qtitle" id="addTitle">扫码登录</span>
+          <span class="chip wait" id="addChip">准备中</span>
+        </div>
+        <div class="qrwrap">
+          <div class="qrbox" id="qrbox">获取中</div>
+          <span class="corner c1"></span><span class="corner c2"></span>
+          <span class="corner c3"></span><span class="corner c4"></span>
+        </div>
+        <div class="qrdesc" id="addDesc">用酷狗 APP 扫码并在手机上确认</div>
+        <div class="steps">
+          <div class="step"><div class="n">1</div><div class="d">打开酷狗<br>概念版 APP</div></div>
+          <div class="step"><div class="n">2</div><div class="d">右上角<br>扫一扫</div></div>
+          <div class="step"><div class="n">3</div><div class="d">手机上点<br>确认登录</div></div>
+        </div>
+      </div>
+
+      <div class="quotabar" id="quotaBar" hidden></div>
+
+      <button class="ghostbtn" id="refreshBtn" type="button">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+        换一张二维码
+      </button>
+
+      <div class="note">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v3.4M8 5.1v.1" stroke-linecap="round"/></svg>
+        <p>扫码只是确认「你是这个酷狗账号的主人」，不占加号额度。账号还没加入自动签到时，扫码后点「加入自动签到」即可；重复扫同一账号不会重复添加。</p>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ 二次确认弹窗 ============ -->
   <div class="modal" id="confirm" hidden>
     <div class="modalbox">
@@ -747,6 +852,7 @@ let quota = null;                // 加号配额（管理员为 unlimited）
 let fetchedAt = null;
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
 let pendingCommit = null;        // 扫码后待提交的凭证 {sessionId, userid, nickname, inList, needsRelogin}
+let scanFromGate = false;        // 这次扫码是不是从登录页发起的（登录成功后要进签到看板）
 const deleting = new Set();
 const AV_GRAD = [
   'linear-gradient(135deg,#4BB6F4,#1A9DE8)',
@@ -857,6 +963,9 @@ function stopAll() {
   autoTimer = null;
   autoLeft = 0;
   qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+  qrOpen = false;
+  scanFromGate = false;
+  $('qrModal').hidden = true;
   pendingCommit = null;
   deleting.clear();
   setSpinning(false);
@@ -910,7 +1019,7 @@ function applyRoleUI() {
   const isAdmin = role === 'admin';
   const logged = role === 'admin' || role === 'user';
   $('toAdmin').hidden = !isAdmin;
-  // 未登录：只给扫码页，看板和底部导航都不出现（没有可看的账号）
+  // 未登录不会进主区（扫码窗口直接盖在登录页上），这两行只是防御
   $('tabbar').hidden = !logged;
   $('p1').hidden = !logged;
   $('p1Title').textContent = isAdmin ? '全部账号' : '我的账号';
@@ -920,7 +1029,7 @@ function applyRoleUI() {
   document.body.classList.toggle('is-guest', !isAdmin);
   renderQuota();
   renderPending();
-  if (!logged) setTab(1, true);
+  renderMe();
 }
 
 // 登录页的公共统计：只有数字，不含任何账号细节
@@ -965,10 +1074,192 @@ function renderPending() {
     row.appendChild(el('div', 'pname', (c.nickname || '（未获取昵称）') + ' · ' + maskId(c.userid)));
     const btn = el('button', 'pbtn', '扫码加入');
     btn.type = 'button';
-    btn.addEventListener('click', () => { setTab(1, true); });
+    btn.addEventListener('click', () => { setTab(1, true); openQr(); });
     row.appendChild(btn);
     list.appendChild(row);
   });
+}
+
+/* ================= 「我的」页 ================= */
+
+/** 扫码窗口是否打开（二维码统一在弹窗里展示） */
+let qrOpen = false;
+
+function fmtListen(sec) {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  if (h > 0) return `${h} 小时 ${m} 分`;
+  if (m > 0) return `${m} 分钟`;
+  return `${Math.floor(n)} 秒`;
+}
+
+function vipShort(v) {
+  const m = String(v || '').replace(/-/g, '/').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (!m) return '—';
+  return `${m[1]}/${String(m[2]).padStart(2, '0')}/${String(m[3]).padStart(2, '0')}`;
+}
+
+/** 头像：有真实头像就显示真实头像，加载失败退回昵称首字 */
+function mkAvatar(profile, name, idx, cls) {
+  const box = el('div', 'avatar' + (cls ? ' ' + cls : ''), (name || '?').slice(0, 1));
+  box.style.background = avatarOf(name, idx || 0);
+  const url = profile && profile.avatar;
+  if (url && /^https:\/\//i.test(url)) {
+    const img = new Image();
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.loading = 'lazy';
+    img.onerror = () => { img.remove(); };
+    img.src = url;
+    // 首字留在下面当兜底：图片加载失败时 onerror 移除图片，昵称首字就露出来
+    box.appendChild(img);
+  }
+  return box;
+}
+
+/** 当前账号 = 最近一次扫码验证的那个 */
+function currentClaim() {
+  if (!claimed.length) return null;
+  return claimed.find((c) => c.current) || claimed[claimed.length - 1];
+}
+
+function stopQr() {
+  clearInterval(qr.timer);
+  qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+}
+
+/** 二维码统一在弹窗里展示：openQr 弹窗并换一张新码，closeQr 关窗并停掉轮询 */
+function openQr() {
+  qrOpen = true;
+  $('qrModal').hidden = false;
+  renderMe();
+  newQr();
+}
+
+/** 只关窗口、停轮询，不决定去哪一页（扫码成功时也用它） */
+function hideQr() {
+  qrOpen = false;
+  $('qrModal').hidden = true;
+  stopQr();
+}
+
+/** 点 × 关闭：未登录就留在登录页，已登录回到「我的」页 */
+function closeQr() {
+  hideQr();
+  if (!role) { showGate(''); return; }
+  renderMe();
+}
+
+function renderMe() {
+  const logged = role === 'admin' || role === 'user';
+  const me = logged ? currentClaim() : null;
+  const today = todayStr();
+
+  $('meSub').textContent = logged ? '当前登录的酷狗账号' : '扫码登录后显示你的账号资料';
+
+  // ---- 当前账号卡 ----
+  $('meCard').hidden = !me;
+  // 没有当前账号（未登录 / 已登录但没验证过）就显示空状态和「打开扫码窗口」
+  $('meEmpty').hidden = Boolean(me);
+  $('meEmptyTitle').textContent = logged ? '还没有验证过账号' : '还没有登录账号';
+  if (me) {
+    const p = me.profile || {};
+    const name = p.nickname || me.nickname || '（未获取昵称）';
+    const av = mkAvatar(p, name, 0, 'lg');
+    av.id = 'meAvatar';
+    $('meAvatar').replaceWith(av);
+
+    $('meName').textContent = name;
+    $('meId').textContent = maskId(me.userid) + (p.region ? ' · ' + p.region : '');
+    const sig = $('meSig');
+    sig.hidden = !p.signature;
+    sig.textContent = p.signature || '';
+
+    const acc = (state.accounts || []).find((a) => String(a.userid) === String(me.userid));
+    const chip = $('meChip');
+    chip.hidden = false;
+    if (acc) {
+      const s = accountStatus(acc, today);
+      chip.className = 'chip ' + s.level;
+      chip.textContent = s.label;
+    } else {
+      chip.className = 'chip wait';
+      chip.textContent = '未加入签到';
+    }
+
+    $('meLevel').textContent = p.level != null ? 'Lv.' + p.level : '—';
+    $('meTime').textContent = p.listenSec != null ? fmtListen(p.listenSec) : '—';
+    $('meVip').textContent = acc ? vipShort(acc.vipExpiry) : '—';
+
+    const prog = $('meProgress');
+    if (p.point != null && p.nextPoint) {
+      prog.hidden = false;
+      const pct = Math.max(0, Math.min(100, Math.round((p.point / p.nextPoint) * 100)));
+      $('meBar').style.width = pct + '%';
+      const tail = p.nextLevel != null ? ` · 距 Lv.${p.nextLevel} 还差 ${Math.max(0, p.nextPoint - p.point)}` : '';
+      $('mePts').textContent = `听歌值 ${p.point} / ${p.nextPoint}${tail}`;
+    } else {
+      prog.hidden = true;
+    }
+
+    const hint = $('meHint');
+    hint.hidden = false;
+    if (!p.ok) {
+      hint.textContent = '暂时没拿到这个账号的资料（头像 / 等级 / 听歌时长），重新扫码即可刷新。';
+    } else if (p.level == null || p.listenSec == null) {
+      hint.textContent = '部分资料（等级 / 听歌时长）暂时拿不到，重新扫码可再试。';
+    } else {
+      hint.textContent = '资料更新于 ' + fmtAgo(p.fetchedAt) + '，重新扫码可刷新。';
+    }
+  }
+
+  // ---- 已验证账号：登录成功后在这里集中管理 ----
+  const card = $('myListCard');
+  const list = $('myList');
+  card.hidden = !logged || !claimed.length;
+  if (!card.hidden) {
+    $('myCount').textContent = claimed.length;
+    list.textContent = '';
+    claimed.forEach((c, i) => {
+      const p = c.profile || {};
+      const name = p.nickname || c.nickname || '（未获取昵称）';
+      const acc = (state.accounts || []).find((a) => String(a.userid) === String(c.userid));
+      const row = el('div', 'item myrow' + (c.current ? ' hit' : ''));
+      row.appendChild(mkAvatar(p, name, i));
+
+      const body = el('div', 'body');
+      body.appendChild(el('div', 'name', name + (c.current ? '（当前）' : '')));
+      const bits = [maskId(c.userid)];
+      if (p.level != null) bits.push('Lv.' + p.level);
+      if (p.listenSec != null) bits.push(fmtListen(p.listenSec));
+      body.appendChild(el('div', 'meta', bits.join(' · ')));
+
+      const right = el('div', 'right');
+      if (acc) {
+        const s = accountStatus(acc, today);
+        if (s.key === 'relogin') {
+          const btn = el('button', 'act', '更新凭证');
+          btn.type = 'button';
+          btn.addEventListener('click', openQr);
+          right.appendChild(btn);
+        }
+        right.appendChild(el('span', 'chip ' + s.level, s.label));
+      } else {
+        const btn = el('button', 'act', '扫码加入');
+        btn.type = 'button';
+        btn.addEventListener('click', openQr);
+        right.appendChild(btn);
+        right.appendChild(el('span', 'chip wait', '未加入'));
+      }
+      row.append(body, right);
+      list.appendChild(row);
+    });
+  }
+
+  // ---- 「继续添加账号」：已登录且验证过账号才显示；二维码在弹窗里 ----
+  $('addMoreBtn').hidden = !(logged && claimed.length > 0);
 }
 
 /* ================= 扫码用户权限面板（仅管理员） ================= */
@@ -1169,9 +1460,9 @@ function render() {
     if (all.length) {
       box.textContent = '没有匹配的账号，换个昵称或 userid 试试';
     } else if (isAdmin) {
-      box.textContent = '还没有账号数据。到「扫码登录」页添加一个。';
+      box.textContent = '还没有账号数据。到「我的」页扫码添加一个。';
     } else {
-      box.textContent = '你还没有加入签到的账号。到「扫码登录」页扫一次酷狗二维码即可。';
+      box.textContent = '你还没有加入签到的账号。到「我的」页扫一次酷狗二维码即可。';
     }
     list.appendChild(box);
   } else {
@@ -1208,6 +1499,7 @@ function render() {
     : `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据尚未同步`;
 
   renderPending();
+  renderMe();
   if (!$('admin').hidden) renderAdmin();
   requestAnimationFrame(syncScrollHint);
 }
@@ -1446,11 +1738,17 @@ function setAddState(kind, title, chipText, desc) {
 }
 
 function showResult(title, desc, chipText, chipKind, btnText, onBtn) {
+  // 结果卡只有一张：放到当前页最上面（登录后落在签到看板，加账号时留在「我的」页）
+  const card = $('successCard');
+  const sheet = $(tabIndex === 0 ? 'p1' : 'p2').querySelector('.sheet');
+  if (sheet && card.parentElement !== sheet) sheet.prepend(card);
+
   $('successTitle').textContent = title;
   $('successDesc').textContent = desc;
   setLastResult(chipText, chipKind);
   const btn = $('successBtn');
-  if (btnText) {
+  // 人已经在签到看板上了，「查看签到看板」没有意义，不显示
+  if (btnText && !(tabIndex === 0 && btnText === '查看签到看板')) {
     btn.hidden = false;
     btn.textContent = btnText;
     btn.disabled = false;
@@ -1459,9 +1757,8 @@ function showResult(title, desc, chipText, chipKind, btnText, onBtn) {
     btn.hidden = true;
     btn.onclick = null;
   }
-  $('successCard').classList.add('show');
-  // 结果卡在扫码页最上面：确保它真的露出来（内容变高时页面可能已经往下滚过）
-  const sheet = $('p2').querySelector('.sheet');
+  card.classList.add('show');
+  // 结果卡在最上面：确保它真的露出来（内容变高时页面可能已经往下滚过）
   if (sheet) sheet.scrollTop = 0;
 }
 
@@ -1544,6 +1841,10 @@ async function pollStatus() {
 async function onVerified(data) {
   $('qrbox').className = 'qrbox empty';
   $('qrbox').textContent = '已确认';
+  // 扫码成功后关掉扫码窗口（用 hideQr：这里不能触发"未登录回登录页"）
+  const fromGate = scanFromGate;
+  scanFromGate = false;
+  hideQr();
 
   // 以服务端的身份为准（管理员口令 + 扫码会话可以并存）
   let sess = null;
@@ -1557,8 +1858,15 @@ async function onVerified(data) {
   }
   if (data.quota) quota = data.quota;
   if (data.claimed) claimed = data.claimed;
-  applyRoleUI();
-  render();
+
+  // 从登录页扫进来的：登录成功就进签到看板；已登录时加账号：留在当前页
+  if (fromGate || $('app').hidden) {
+    showMain();
+    setTab(0, true);
+  } else {
+    applyRoleUI();
+    render();
+  }
 
   const who = data.nickname || maskId(data.userid);
   pendingCommit = {
@@ -1687,11 +1995,12 @@ async function enter() {
   $('gateHint').textContent = (body && body.error) || '口令不正确';
 }
 
-// 扫码入口：未登录时先进扫码页，扫完才拿到身份
+// 扫码入口：扫码窗口直接盖在登录页上；点 × 关掉还是登录页，扫完才拿到身份进签到看板
 function enterScan() {
   $('gateHint').textContent = '';
   role = null;
-  showMain();
+  scanFromGate = true;
+  openQr();
 }
 
 /**
@@ -1786,6 +2095,8 @@ const tabs = Array.from(document.querySelectorAll('.tab'));
 
 function setTab(i, force) {
   if (i === tabIndex && !force) return;
+  // 未登录不该进主区：扫码窗口关掉后仍然停在登录页
+  if (!role) { showGate(''); return; }
   tabIndex = i;
   pages.forEach((p, k) => {
     p.classList.remove('is-cur', 'is-left', 'is-right');
@@ -1793,8 +2104,6 @@ function setTab(i, force) {
   });
   $('ind').style.transform = 'translateX(' + tabIndex * 100 + '%)';
   tabs.forEach((t, k) => t.classList.toggle('on', k === tabIndex));
-  // 进扫码页时，二维码若已过期/已用完就自动换一张
-  if (tabIndex === 1 && (qr.done || !qr.key)) newQr();
 }
 
 tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
@@ -1831,6 +2140,10 @@ $('cfgPresets').addEventListener('click', (e) => {
 $('cfgReset').addEventListener('click', () => { writeCfgInputs(guestCfg); setCfgState('已还原为已生效的设置', false); });
 $('cfgSave').addEventListener('click', saveGuestConfig);
 $('refreshBtn').addEventListener('click', newQr);
+$('addMoreBtn').addEventListener('click', openQr);
+$('openQrBtn').addEventListener('click', openQr);
+$('qrClose').addEventListener('click', closeQr);
+// 扫码窗口只能点 × 关闭：点空白处、按 Esc 都不关，避免扫码途中误触
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
 $('toAdmin').addEventListener('click', showAdmin);
@@ -1845,15 +2158,37 @@ $('cfmOk').addEventListener('click', () => closeConfirm(true));
 $('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) closeConfirm(false); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  // 扫码窗口不响应 Esc（只允许点 × 关闭）
   if (!$('confirm').hidden) closeConfirm(false);
   else if (!$('modal').hidden) closeModal();
 });
 $('q').addEventListener('input', render);
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });
 
+/* ================= 版本自检 =================
+ * /api/session 会带 version。页面记住上次见到的版本，
+ * 发现服务端已经更新，就带 ?v= 重新加载一次，绕开浏览器缓存里的旧页面。
+ */
+const APP_VER_KEY = 'kgcheckin_ver';
+
+function checkVersion(serverVer) {
+  if (!serverVer) return false;
+  const seen = localStorage.getItem(APP_VER_KEY);
+  const url = new URL(location.href);
+  if (seen && seen !== serverVer && url.searchParams.get('v') !== serverVer) {
+    localStorage.setItem(APP_VER_KEY, serverVer);
+    url.searchParams.set('v', serverVer);
+    location.replace(url.toString());
+    return true;
+  }
+  if (seen !== serverVer) localStorage.setItem(APP_VER_KEY, serverVer);
+  return false;
+}
+
 (async function boot() {
   try {
     const sess = await api('/api/session');
+    if (checkVersion(sess.version)) return; // 正在跳到新版页面
     role = sess.role;
     claimed = sess.claimed || [];
     pub = sess.public || null;
