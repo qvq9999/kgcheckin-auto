@@ -285,9 +285,6 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .tab.on{color:var(--blueDeep);font-weight:600}
 .tab svg{display:block;flex:0 0 auto}
-/* 游客：只看看板，没有扫码页与底部导航 */
-body.is-guest .tabbar{display:none}
-body.is-guest #p2{display:none}
 
 /* ================= 管理页 ================= */
 .overlay{
@@ -333,7 +330,7 @@ body.is-guest #p2{display:none}
       <p class="gsub">每日 01:10 自动领取 VIP</p>
 
       <div class="card gcard">
-        <button class="btn" id="guestBtn">游客进入，查看签到看板</button>
+        <button class="btn" id="guestBtn">游客进入，查看与添加账号</button>
         <div class="orsep"><span>或使用管理员口令</span></div>
         <label class="lb" for="tokenInput">管理员口令</label>
         <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
@@ -667,12 +664,11 @@ function showGate(msg) {
 
 function applyRoleUI() {
   const isAdmin = role === 'admin';
+  // 游客也能扫码加号，只有「账号管理（删除）」是管理员专属
   $('toAdmin').hidden = !isAdmin;
-  // 游客只看看板：隐藏扫码页与底部导航，退回到签到看板
   document.body.classList.toggle('is-guest', !isAdmin);
   $('lockBtn').title = isAdmin ? '退出管理员' : '切换身份';
   $('lockBtn').setAttribute('aria-label', $('lockBtn').title);
-  if (!isAdmin && tabIndex !== 0) setTab(0);
 }
 
 function showMain() {
@@ -1184,13 +1180,13 @@ async function enter() {
     localStorage.setItem(LS_ROLE, role);
     showMain();
     await loadAccounts({ silent: true });
-    if (role === 'admin') await newQr();
+    await newQr();
     return;
   }
   $('gateHint').textContent = (body && body.error) || '口令不正确';
 }
 
-// 游客进入：无需口令，只读看板
+// 游客进入：无需口令，可看看板、可扫码加号（删除账号仍需管理员）
 async function enterGuest() {
   $('gateHint').textContent = '';
   token = GUEST_TOKEN;
@@ -1199,6 +1195,7 @@ async function enterGuest() {
   localStorage.setItem(LS_ROLE, role);
   showMain();
   await loadAccounts({ silent: true });
+  await newQr();
 }
 
 /* ================= 底部导航：三页切换 ================= */
@@ -1246,7 +1243,7 @@ $('list').addEventListener('scroll', syncScrollHint, { passive: true });
     localStorage.setItem(LS_ROLE, role);
     showMain();
     await loadAccounts({ silent: true });
-    if (role === 'admin') await newQr();
+    await newQr();
     return;
   }
   if (status === 401) { switchToken('身份已失效，请重新进入'); return; }

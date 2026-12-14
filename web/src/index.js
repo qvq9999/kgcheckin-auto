@@ -190,15 +190,13 @@ export default {
 
       if (path === '/api/qr/new') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        const role = accessRole(request, env)
-        if (!role) return bad('口令不正确', 401)
-        if (role !== 'admin') return bad('游客只能查看，添加账号请用管理员口令', 403)
+        if (!accessRole(request, env)) return bad('口令不正确', 401)
         const { key, url: qrUrl } = await createQrKey()
         return json({ ok: true, key, svg: qrSvg(qrUrl) })
       }
 
       if (path === '/api/qr/status') {
-        if (accessRole(request, env) !== 'admin') return bad('游客只能查看', 403)
+        if (!accessRole(request, env)) return bad('口令不正确', 401)
         const key = url.searchParams.get('key')
         if (!key) return bad('缺少 key')
         const st = await checkQrKey(key)
@@ -227,9 +225,7 @@ export default {
 
       if (path === '/api/commit') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        const role = accessRole(request, env)
-        if (!role) return bad('口令不正确', 401)
-        if (role !== 'admin') return bad('游客只能查看，添加账号请用管理员口令', 403)
+        if (!accessRole(request, env)) return bad('口令不正确', 401)
 
         const { sessionId } = await request.json().catch(() => ({}))
         if (!sessionId) return bad('缺少 sessionId')
