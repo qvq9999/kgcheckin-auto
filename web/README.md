@@ -1,5 +1,7 @@
 # 网页控制台（Cloudflare Pages / Worker 双入口）
 
+> 当前部署仓库：`qvq9999/kgcheckin-auto`（独立仓库，非 fork）；GH_REPO 在 `web/wrangler.toml` 与 `web/wrangler.worker.toml` 中同步维护。
+
 **主入口（推荐）**：`https://kgcheckin-console.pages.dev`
 备用入口：`https://kgcheckin-web.your-subdomain.workers.dev`
 

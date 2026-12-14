@@ -28,3 +28,6 @@ web/.preview/
 
 # 本地保存的 Worker/Pages 密钥（切勿提交）
 .secrets.local
+
+# Wrangler 本地状态（不提交）
+web/.wrangler/
