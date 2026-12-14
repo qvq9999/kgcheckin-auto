@@ -1,11 +1,17 @@
 # 页面本体永远不缓存：避免发新版后浏览器还拿旧的 index.html
 /
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
-  Clear-Site-Data: "cache"
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
 
 /index.html
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
-  Clear-Site-Data: "cache"
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
 
 # 其它静态资源（图标等）可以放心缓存
 /*.png

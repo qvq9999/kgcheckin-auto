@@ -3,7 +3,7 @@
 酷狗概念版 VIP 的每日自动签到（听歌 + 看广告领取），**整条链路只跑在 Cloudflare 上**：Worker 自己定时、自己持有加密后的登录凭证、自己签到，外加一个手机和电脑都能用的网页控制台。
 
 - 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-console.pages.dev`、`https://kgcheckin-web.your-subdomain.workers.dev`）
-- 当前版本：`2026-12-14-a`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
+- 当前版本：`2026-12-14-f`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
 - 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、两份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
 
 ## 界面预览
@@ -96,7 +96,7 @@ Cloudflare Cron（*/5 分钟）
 
 | | 游客 | 管理员 |
 |---|---|---|
-| 进入方式 | 点「游客登录」，直接进 | 口令登录（默认 `767606`，即 `ADMIN_TOKEN`） |
+| 进入方式 | 点「游客登录」，直接进 | 口令登录（`ADMIN_TOKEN`，部署时通过 `wrangler secret put` 设置，不要使用示例弱口令） |
 | 能看到 | 自己扫码验证过的账号 | 全部账号 |
 | 能加号 | 可以，受配额限制 | 可以，不受限 |
 | 能删号 | 不能 | 可以 |
@@ -165,7 +165,7 @@ docs/                   本文档用的界面截图
 | GET/POST | `/api/guest-config` | 游客配额读写（仅管理员） |
 | POST | `/api/schedule` | 设置每日签到时间（单账号 / 全部） |
 | GET | `/api/logs` | 运行日志 + 运行概览（仅管理员） |
-| POST | `/internal/sign` | 手动/自检签到（`Bearer SYNC_TOKEN` 或管理员口令） |
+| POST | `/internal/sign` | 手动/自检签到（`Bearer SYNC_TOKEN` 或 `X-Auth: 管理员口令`） |
 | POST | `/internal/import` | 一次性导入外部 token 列表（迁移用） |
 
 细节见 [`web/README.md`](web/README.md)。

@@ -93,10 +93,16 @@ export async function checkQrKey(key) {
     qrcode: key,
   })
 
+  if (!res || typeof res !== 'object' || Number(res.status) !== 1) {
+    throw new Error(`查询扫码状态失败：status=${res?.status} msg=${res?.error_msg || res?.msg || '未知'}`)
+  }
   const data = res?.data || {}
   const { token, ...raw } = data
+  const status = data.status
   return {
-    status: data.status,
+    // 0 过期 / 1 待扫描 / 2 已扫描待确认 / 4 成功；其它值按未知处理（前端会继续轮询而不是误判过期）
+    status: Number.isInteger(Number(status)) ? Number(status) : -1,
+    rawStatus: status,
     userid: data.userid,
     token,
     nickname: data.nickname,
@@ -213,8 +219,8 @@ function signParamsKey(clienttime, appid = APPID, clientver = CLIENTVER) {
 
 /**
  * 带超时的 JSON 请求。
- * 这两个资料域名（relation / userinfo）不支持 https，直接走 http（与 KuGouMusicApi 一致）；
- * https 失败时仍会回退 http，避免以后换域名时直接挂掉。
+ * 优先走 https（凭证在 query / Cookie 里，不能明文裸奔）；https 不通时才回退 http，
+ * 兼容历史域名。
  */
 async function fetchJson(url, init, timeoutMs = 4000) {
   const urls = url.startsWith('https://') ? [url, url.replace('https://', 'http://')] : [url]
@@ -269,7 +275,7 @@ export async function getMyUserInfo({ token, userid }) {
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) qs.set(k, String(v))
 
-  return fetchJson(`http://relation.user.kugou.com/v1/get_my_userinfo?${qs.toString()}`, {
+  return fetchJson(`https://relation.user.kugou.com/v1/get_my_userinfo?${qs.toString()}`, {
     method: 'POST',
     body,
     headers: {
@@ -305,7 +311,7 @@ export async function getGradeInfo({ token, userid }) {
     key,
   })
 
-  return fetchJson(`http://userinfo.user.kugou.com/v2/get_grade_info?dfid=${DFID}`, {
+  return fetchJson(`https://userinfo.user.kugou.com/v2/get_grade_info?dfid=${DFID}`, {
     method: 'POST',
     body,
     headers: {
@@ -320,4 +326,3 @@ export async function getGradeInfo({ token, userid }) {
     },
   })
 }
-

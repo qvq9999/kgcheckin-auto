@@ -7,9 +7,4 @@ compatibility_date = "2025-10-01"
 binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
-[vars]
-# Pages 侧只处理网页与接口；签到由 Worker 的 Cron 跑，这里的 SIGNIN_MODE 只影响应急通道
-SIGNIN_MODE = "worker"
-GH_REPO = "qvq9999/kgcheckin-auto"
-CHECKIN_WORKFLOW = "签到.yml"
-GH_REF = "main"
+# 本配置只负责网页静态资源与 Worker 路由；签到由 Worker 的 Cron 执行，无需额外变量。

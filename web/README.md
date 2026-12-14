@@ -68,7 +68,7 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 ## 身份与权限
 
-- **游客**：点一下就进（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），会话只存已验证的 userid 列表、昵称与资料，**不存 token**。
+- **游客**：点一下就进（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
 - **管理员**：口令登录（`ADMIN_TOKEN`），看全部账号、删号、调游客配额；也可以扫码。
 - **未登录**：只看不含账号细节的公共统计。
 
@@ -95,7 +95,7 @@ KV 键：
 | `accounts` | 账号数组：昵称 / 状态 / VIP / `checkin` / `tokenEnc`（密文） | 长期 |
 | `gsess:<id>` | 身份会话：userid 列表 + 昵称 + 资料 | 30 天，滑动续期 |
 | `gsessrev:<id>` | 注销标记，读会话时先看它 | 30 天 |
-| `sess:<id>` | 一次性扫码凭证（含明文 token），只用于「加入签到」 | 10 分钟 |
+| `sess:<id>` | 一次性扫码凭证（含加密后的 `tokenEnc`），只用于「加入签到」 | 10 分钟 |
 | `guestcfg` | 管理员配置的配额 | 长期 |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `cron:last` | 最近一次有实际推进的 Cron 摘要 | 长期 |
@@ -163,7 +163,7 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额（仅 admin） |
 | GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
-| POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或管理员 |
+| POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或 `X-Auth: 管理员口令` |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
 
 `POST /api/schedule` 的约定：`at` 必须是 `HH:MM`（否则 400）；传空串表示清除、回到默认 00:00；
@@ -202,7 +202,7 @@ KV 没有原子追加，并发时可能丢最新几条——日志只用于观�
 
 ## 重复扫码同一个账号
 
-`upsertAccount` 命中已有 userid 时只更新 `tokenEnc` 并把当天 `checkin` 重置，不新增条目，页面提示「登录已更新」。
+`upsertAccount` 命中已有 userid 时只更新 `tokenEnc`，保留当天未失效的 `checkin` 进度（仅跨天或已确认凭证失效时重置），不新增条目，页面提示「登录已更新」。
 
 ## 常见问题
 

@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-14-e'
+const APP_VERSION = '2026-12-14-f'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -59,6 +59,9 @@ const json = (data, status = 200, extraHeaders = {}) =>
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
       ...extraHeaders,
     },
   })
@@ -68,9 +71,11 @@ const bad = (msg, status = 400, extra = {}) => json({ ok: false, error: msg, ...
 function timingSafeEqual(a, b) {
   const sa = String(a ?? '')
   const sb = String(b ?? '')
-  if (sa.length !== sb.length) return false
-  let diff = 0
-  for (let i = 0; i < sa.length; i++) diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i)
+  const n = Math.max(sa.length, sb.length)
+  let diff = sa.length ^ sb.length
+  for (let i = 0; i < n; i++) {
+    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0)
+  }
   return diff === 0
 }
 
@@ -79,12 +84,38 @@ function isAdmin(request, env) {
   return Boolean(env.ADMIN_TOKEN) && timingSafeEqual(header, env.ADMIN_TOKEN)
 }
 
+/**
+ * 管理员接口统一鉴权：除了校验口令，还复用同一套失败锁定。
+ * 只要请求带了错误的 X-Auth，就计入连续失败；锁定期间一律拒绝，
+ * 避免只在 /api/auth 锁定、其它接口却能无限猜口令。
+ */
+async function adminGuard(request, env, { countFailures = true } = {}) {
+  if (isAdmin(request, env)) return { admin: true, locked: 0 }
+  const header = request.headers.get('X-Auth') || ''
+  if (!header || !countFailures) return { admin: false, locked: 0 }
+  const ip = clientIp(request)
+  const locked = await lockedSeconds(env, ip)
+  if (locked > 0) return { admin: false, locked }
+  try {
+    const f = await noteFailure(env, ip)
+    if (f.locked) return { admin: false, locked: AUTH_LOCK_SECONDS }
+  } catch {
+    // KV 写失败时仍按未授权处理，不阻塞请求
+  }
+  return { admin: false, locked: 0 }
+}
+
+function adminDenied(gate, msg) {
+  if (gate && gate.locked > 0) {
+    return bad(`口令错误次数过多，请 ${Math.ceil(gate.locked / 60)} 分钟后再试`, 429)
+  }
+  return bad(msg, 403)
+}
+
 function clientIp(request) {
-  return (
-    request.headers.get('CF-Connecting-IP') ||
-    (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim() ||
-    'unknown'
-  )
+  // Cloudflare 会在边缘写入不可伪造的 CF-Connecting-IP；X-Forwarded-For 客户端可以随意伪造，
+  // 只收紧到前者，避免限流/锁定按伪造 IP 绕过。
+  return (request.headers.get('CF-Connecting-IP') || '').trim() || 'unknown'
 }
 
 const failKey = (ip) => `authfail:${ip}`
@@ -183,7 +214,9 @@ async function maybeRenewSession(request, env, session) {
 /** 当前请求的身份：admin / user / null（管理员也带会话，方便显示自己验证过哪些账号） */
 async function whoami(request, env) {
   const session = await loadIdSession(request, env)
-  if (isAdmin(request, env)) return { role: 'admin', session }
+  // 带着 X-Auth 来的管理请求统一走失败锁定，防止在 /api/accounts 上无限猜口令
+  const gate = await adminGuard(request, env, { countFailures: !session })
+  if (gate.admin) return { role: 'admin', session }
   if (session) return { role: 'user', session }
   return { role: null, session: null }
 }
@@ -216,7 +249,9 @@ async function readGuestConfig(env) {
       updatedAt: parsed.updatedAt || null,
     }
   } catch {
-    return fallback
+    // 配置损坏时不要悄悄回退到默认值（可能比管理员设定更宽松）：
+    // 标记 corrupt，由配额判断按 fail-closed 处理。
+    return { ...fallback, corrupt: true }
   }
 }
 
@@ -255,8 +290,23 @@ async function readAddQuota(env, ip, role) {
       canAdd: true,
     }
   }
-  const used = Number(await env.STATE.get(addDayKey(ip))) || 0
-  const added = await readAddedAccounts(env, ip)
+  if (cfg.corrupt) {
+    return {
+      unlimited: false,
+      dailyLimit: 0,
+      used: 0,
+      left: 0,
+      acctLimit: 0,
+      acctUsed: 0,
+      acctLeft: 0,
+      canAdd: false,
+    }
+  }
+  const [usedRaw, added] = await Promise.all([
+    env.STATE.get(addDayKey(ip)),
+    readAddedAccounts(env, ip),
+  ])
+  const used = Number(usedRaw) || 0
   const left = Math.max(0, cfg.dailyLimit - used)
   const acctLeft = Math.max(0, cfg.acctLimit - added.length)
   return {
@@ -617,20 +667,28 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
 
   const cred = { token, userid: acc.userid }
 
-  // 周日换一次新 token（每天最多试一次；失败就用老 token 继续，下周日再来）
+  // 周日换一次新 token。成功才记 tokenRefreshedAt；失败就隔 6 小时再试，
+  // 老 token 继续用，避免失败也永久标记成"今天已刷新"。
   const bj = new Date(Date.now() + 8 * 3600 * 1000)
-  if (bj.getUTCDay() === 0 && acc.tokenRefreshedAt !== today) {
+  const nowMs = Date.now()
+  const retryAt = Number(acc.tokenRefreshNextAt) || 0
+  if (bj.getUTCDay() === 0 && acc.tokenRefreshedAt !== today && nowMs >= retryAt) {
     calls++
-    patch.tokenRefreshedAt = today
     try {
       const r = await refreshLoginToken(cred)
-      if (r.ok && r.token && r.token !== token) {
-        cred.token = r.token
-        patch.tokenEnc = await sealToken(env, r.token)
+      if (r.ok && r.token) {
+        if (r.token !== token) {
+          cred.token = r.token
+          patch.tokenEnc = await sealToken(env, r.token)
+        }
+        patch.tokenRefreshedAt = today
+        patch.tokenRefreshNextAt = 0
         patch.tokenRefreshOk = true
+      } else {
+        patch.tokenRefreshNextAt = nowMs + 6 * 3600 * 1000
       }
     } catch {
-      // 忽略：老 token 还能用，下周日再试
+      patch.tokenRefreshNextAt = nowMs + 6 * 3600 * 1000
     }
   }
 
@@ -655,7 +713,7 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     if (ck.fails === 1 && ck.listen === 0) {
       calls++
       const c = await checkAccount(cred)
-      if (!c.ok && c.parsed) {
+      if (!c.ok && c.authInvalid) {
         ck.authInvalid = true
         ck.done = true
       }
@@ -722,13 +780,14 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     Object.assign(patch, { lastCheckin: today, ok: true, note: already ? 'already' : '', error: '' })
   }
 
-  return { patch, checkin: ck, calls }
+  return { patch, checkin: ck, calls, gained: got }
 }
 
 /** 按 userid 打补丁；账号期间被删掉就跳过，不会被签到写回来 */
-async function applyAccountPatches(env, items) {
+async function applyAccountPatches(env, items, baseState = null) {
   if (!items.length) return
-  const state = await readState(env)
+  const state = baseState || (await readState(env))
+  assertStateWritable(state)
   const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
   let touched = false
   for (const it of items) {
@@ -755,15 +814,21 @@ async function applyAccountPatches(env, items) {
 /** 新增 / 更新一个账号的凭证（扫码「加入自动签到」时调用） */
 async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
   const state = await readState(env)
+  assertStateWritable(state)
   const accounts = state.accounts.slice()
   const idx = accounts.findIndex((a) => String(a.userid) === String(userid))
   const existed = idx >= 0
+  const today = cnDate()
   if (existed) {
+    const prev = accounts[idx]
+    const prevCk = prev.checkin && prev.checkin.date === today ? prev.checkin : null
+    // 重新扫码更新凭证时保留当天进度，避免重复领取；
+    // 只有凭证已确认失效或跨天时才从空进度开始。
+    const keep = prevCk && !prevCk.authInvalid
     accounts[idx] = {
-      ...accounts[idx],
+      ...prev,
       tokenEnc,
-      // 重新扫码 = 重新领一次当天进度
-      checkin: emptyCheckin(cnDate()),
+      checkin: keep ? prevCk : emptyCheckin(today),
       error: '',
       ...(nickname ? { nickname } : {}),
     }
@@ -774,14 +839,12 @@ async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
       addedAt: new Date().toISOString(),
       addedBy: addedBy || 'user',
       tokenEnc,
-      checkin: emptyCheckin(cnDate()),
+      checkin: emptyCheckin(today),
     })
   }
-  await env.STATE.put(
-    'accounts',
-    JSON.stringify({ accounts, updatedAt: new Date().toISOString(), source: 'add' })
-  )
-  return { existed }
+  const nextState = { accounts, updatedAt: new Date().toISOString(), source: 'add', corrupt: false }
+  await env.STATE.put('accounts', JSON.stringify(nextState))
+  return { existed, state: nextState }
 }
 
 /**
@@ -789,8 +852,9 @@ async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
  * 处理顺序按 lastAt 从旧到新排，账号多了也是轮着来，不会总卡在前几个上。
  * @param {{only?: string, maxClaims?: number, limit?: number, src?: string}} opts
  */
-async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron' } = {}) {
-  const state = await readState(env)
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron' } = {}, preloadedState = null) {
+  const state = preloadedState || (await readState(env))
+  assertStateWritable(state)
   const today = cnDate()
   const nowMin = bjMinutes()
   let list = state.accounts
@@ -807,16 +871,27 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
   const results = []
   const details = []
   let calls = 0
+  let totalGained = 0
   for (const acc of list.slice(0, limit)) {
     try {
-      const r = await signinStep(env, acc, { maxClaims })
+      let target = acc
+      if (only) {
+        // 手动重试：当天因连续失败提前 done 的账号，允许用户主动再试一轮
+        const prev = target.checkin && target.checkin.date === today ? target.checkin : null
+        if (prev && prev.done && !prev.quota && !prev.authInvalid && Number(prev.claims || 0) < CLAIM_MAX) {
+          target = { ...target, checkin: { ...prev, done: false, fails: 0 } }
+        }
+      }
+      const r = await signinStep(env, target, { maxClaims })
       calls += r.calls
+      totalGained += Number(r.gained || 0)
       if (r.checkin || Object.keys(r.patch).length) {
         results.push({ userid: acc.userid, patch: r.patch, checkin: r.checkin })
         details.push({
           userid: acc.userid,
           nickname: acc.nickname || '',
           claims: r.checkin?.claims ?? null,
+          gained: Number(r.gained || 0),
           ok: r.patch.ok !== false,
           error: r.patch.error || '',
         })
@@ -837,9 +912,9 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
       })
     }
   }
-  if (results.length) await applyAccountPatches(env, results)
+  if (results.length) await applyAccountPatches(env, results, state)
   if (details.length) await logSignin(env, details, src)
-  return { ticked: results.length, calls }
+  return { ticked: results.length, calls, claimed: totalGained }
 }
 
 /* ============================================================
@@ -848,6 +923,8 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
    ============================================================ */
 const LOG_KEY = 'oplog'
 const LOG_MAX = 120
+const CRON_LOCK_KEY = 'cron:lock'
+const CRON_LOCK_TTL = 270 // 秒；Cron 间隔 300 秒，锁略短于间隔避免死锁
 
 async function readLog(env) {
   try {
@@ -876,7 +953,7 @@ async function appendLog(env, entry) {
 
 /** 一轮签到的汇总：一条记录里带上每个账号的结果，窗口里展开就能看到是谁失败了 */
 async function logSignin(env, details, src) {
-  const claimed = details.reduce((n, d) => n + (Number(d.claims) || 0), 0)
+  const claimed = details.reduce((n, d) => n + (Number(d.gained) || 0), 0)
   const relogin = details.filter((d) => RELOGIN_RE.test(String(d.error || '')))
   const failed = details.filter((d) => !d.ok && !RELOGIN_RE.test(String(d.error || '')))
   const where = src === 'commit' ? '加号后' : src === 'manual' ? '手动' : '定时'
@@ -901,6 +978,14 @@ export default {
     ctx.waitUntil(
       (async () => {
         const at = new Date().toISOString()
+        // 避免上一轮仍在处理（上游变慢）时重叠执行，导致重复领取与状态互相覆盖。
+        // KV 无 CAS，这里用带 TTL 的锁做 best-effort 防重入。
+        const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
+        const lockedUntil = Number(lockRaw) || 0
+        if (lockedUntil > Date.now()) return
+        await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
+          expirationTtl: CRON_LOCK_TTL,
+        }).catch(() => {})
         // 心跳：证明 Cron 还在跳，给运行日志窗口看"多久没动静"用。
         // 每小时最多写一次，避免 5 分钟一跳把 KV 写额度吃满。
         try {
@@ -931,6 +1016,9 @@ export default {
             level: 'err',
             text: `定时任务出错：${(e && e.message) || e}`,
           })
+        } finally {
+          // 释放锁（失败也无所谓，TTL 会自动过期）
+          await env.STATE.delete(CRON_LOCK_KEY).catch(() => {})
         }
       })()
     )
@@ -1009,6 +1097,8 @@ export default {
         const userid = String(st.userid)
         const nickname = st.nickname || ''
         const ip = clientIp(request)
+        // 这里只是用管理员口令做配额豁免，失败不计入锁定：游客请求也会带一个
+        // 可能已过期的 X-Auth，不能因此把整个 IP 锁死。
         const admin = isAdmin(request, env)
 
         // 防刷：单 IP 每天扫码验证次数有上限（管理员不计数）
@@ -1068,7 +1158,7 @@ export default {
         const sid = crypto.randomUUID()
         await env.STATE.put(
           sessionKey(sid),
-          JSON.stringify({ userid, token: st.token, nickname, at: now }),
+          JSON.stringify({ userid, tokenEnc: await sealToken(env, st.token), nickname, at: now }),
           { expirationTtl: SESSION_TTL }
         )
 
@@ -1112,10 +1202,19 @@ export default {
         const raw = await env.STATE.get(sessionKey(sessionId))
         if (!raw) return bad('扫码凭证已过期，请重新扫码', 410)
 
-        const cred = JSON.parse(raw)
-        const admin = isAdmin(request, env)
+        let cred
+        try { cred = JSON.parse(raw) } catch { cred = null }
+        if (!cred || !cred.userid || (!cred.token && !cred.tokenEnc)) return bad('扫码凭证无效，请重新扫码', 410)
+        // 兼容旧数据（明文 token）与新数据（加密 token）
+        let rawToken = cred.token || ''
+        if (cred.tokenEnc) rawToken = await openToken(env, cred.tokenEnc)
+        if (!rawToken) return bad('扫码凭证已失效，请重新扫码', 410)
+        cred = { ...cred, token: rawToken }
+        const adminGate = await adminGuard(request, env)
+        const admin = adminGate.admin
         // 在合并前判断：这个账号是不是本来就在列表里（决定页面显示"新增"还是"更新登录"）
         const prevState = await readState(env)
+        assertStateWritable(prevState)
         const existedBefore = prevState.accounts.some((a) => String(a.userid) === String(cred.userid))
 
         // 配额：重复扫已有账号（全局已存在或本 IP 已加过）只算更新，不占额度
@@ -1140,7 +1239,7 @@ export default {
 
         // 凭证直接加密存进账号记录，不再进 Actions：Worker 自己就能签到
         const tokenEnc = await sealToken(env, cred.token)
-        await upsertAccount(env, {
+        const up = await upsertAccount(env, {
           userid: cred.userid,
           nickname: cred.nickname,
           tokenEnc,
@@ -1150,8 +1249,9 @@ export default {
 
         // 立刻把这个账号推进两步（听歌 + 领 1 次），页面几秒内就能看到"今日已签"，
         // 剩下 7 次由 Cron 每 5 分钟接着领满。
+        let tick = null
         try {
-          await runSigninTick(env, { only: String(cred.userid), maxClaims: 2, src: 'commit' })
+          tick = await runSigninTick(env, { only: String(cred.userid), maxClaims: 2, src: 'commit' }, up.state)
         } catch {
           // 签到失败不影响"已加入"这个结果，失败原因会落在账号状态里
         }
@@ -1177,13 +1277,15 @@ export default {
           userid: cred.userid,
           nickname: cred.nickname,
           existed: existedBefore,
+          tick,
           quota: await readAddQuota(env, ip, admin ? 'admin' : 'user'),
         })
       }
 
       /* ---------- 扫码用户配额（仅管理员） ---------- */
       if (path === '/api/guest-config') {
-        if (!isAdmin(request, env)) return bad('只有管理员可以调整扫码用户权限', 403)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以调整扫码用户权限')
 
         if (request.method === 'GET') {
           return json({
@@ -1227,15 +1329,42 @@ export default {
         if (!userid) return bad('缺少 userid')
 
         // 管理员能删任何账号；扫码用户只能删自己验证过的账号（删除即不可恢复）
-        const admin = isAdmin(request, env)
-        const session = admin ? null : await loadIdSession(request, env)
+        const session = await loadIdSession(request, env)
+        // 没有会话的人才把错误口令计入锁定；已登录游客携带的过期管理员口令不算。
+        const adminGate = await adminGuard(request, env, { countFailures: !session })
+        const admin = adminGate.admin
         if (!admin && !(session && session.userids.includes(userid))) {
           return bad('只能移除你自己扫码登录的账号', 403)
         }
 
         const state = await readState(env)
+        assertStateWritable(state)
         const target = state.accounts.find((a) => String(a.userid) === userid)
-        if (!target) return bad('该账号不在列表中', 404)
+        if (!target) {
+          // 账号不在签到列表但属于当前扫码会话：允许从自己的「已验证列表」里摘掉
+          if (!admin && session) {
+            const nick = session.nicks[userid] || ''
+            const rest = session.userids.filter((u) => u !== userid)
+            const nicks = { ...session.nicks }
+            const profiles = { ...session.profiles }
+            delete nicks[userid]
+            delete profiles[userid]
+            await env.STATE.put(
+              idSessionKey(session.id),
+              JSON.stringify({
+                userids: rest,
+                nicks,
+                profiles,
+                last: session.last === userid ? rest[0] || '' : session.last,
+                createdAt: session.createdAt,
+                exp: session.exp,
+              }),
+              { expirationTtl: ID_SESSION_TTL }
+            )
+            return json({ ok: true, userid, nickname: nick, sessionOnly: true })
+          }
+          return bad('该账号不在列表中', 404)
+        }
 
         // 凭证也在 KV 里，Worker 自己就能删干净：丢一条记录 = 不再签到、页面也不再显示
         await env.STATE.put(
@@ -1282,7 +1411,9 @@ export default {
       if (path === '/api/logout') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
         const id = readCookie(request, COOKIE_NAME)
-        if (id) {
+        // 只注销确实存在的会话，避免任意伪造 Cookie 触发 KV 写入（写额度 DoS）。
+        const existing = id ? await env.STATE.get(idSessionKey(id)) : null
+        if (id && existing) {
           const now = Date.now()
           // 1) 注销标记（独立键）：读会话时先看它，所以就算下面这次改写还没生效、旧值被读到，也会被拦住
           await env.STATE.put(revokedKey(id), String(now), { expirationTtl: ID_SESSION_TTL })
@@ -1302,7 +1433,8 @@ export default {
 
       /* ---------- 每日签到时间：单账号 / 全部账号（仅管理员） ---------- */
       if (path === '/api/schedule') {
-        if (!isAdmin(request, env)) return bad('只有管理员可以设置签到时间', 403)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以设置签到时间')
         if (request.method !== 'POST') return bad('method not allowed', 405)
 
         const body = await request.json().catch(() => null)
@@ -1322,6 +1454,7 @@ export default {
         }
 
         const state = await readState(env)
+        assertStateWritable(state)
         let updated = 0
         const accounts = state.accounts.map((a) => {
           if (!all && String(a.userid) !== userid) return a
@@ -1333,16 +1466,14 @@ export default {
         })
         if (!updated) return bad('该账号不在列表中', 404)
 
-        await env.STATE.put(
-          'accounts',
-          JSON.stringify({ accounts, updatedAt: state.updatedAt, source: state.source })
-        )
+        const nextState = { accounts, updatedAt: state.updatedAt, source: state.source, corrupt: false }
+        await env.STATE.put('accounts', JSON.stringify(nextState))
 
         // 立刻签一次：到点前也能手动补（和「立即签到」同一个入口）
         let tick = null
         if (body.runNow && !all && userid) {
           try {
-            tick = await runSigninTick(env, { only: userid, maxClaims: 2, src: 'manual' })
+            tick = await runSigninTick(env, { only: userid, maxClaims: 2, src: 'manual' }, nextState)
           } catch {
             // 签到失败不影响时间设置的结果
           }
@@ -1384,9 +1515,16 @@ export default {
 
       /* ---------- 运行日志（仅管理员） ---------- */
       if (path === '/api/logs') {
-        if (!isAdmin(request, env)) return bad('只有管理员可以查看运行日志', 403)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以查看运行日志')
 
-        const state = await readState(env)
+        const [state, cfg, beatRaw, cronRaw, events] = await Promise.all([
+          readState(env),
+          readGuestConfig(env),
+          env.STATE.get('cron:beat').catch(() => null),
+          env.STATE.get('cron:last').catch(() => null),
+          readLog(env),
+        ])
         const today = cnDate()
         let todayClaims = 0
         let full = 0
@@ -1398,26 +1536,23 @@ export default {
             if ((Number(a.checkin.claims) || 0) >= 8 || a.checkin.quota) full += 1
           }
         }
-        const cfg = await readGuestConfig(env)
         // Cron 状态分两件事：心跳（还在跳）和最近一次真正干了活。
         // 只保留 48 小时内的记录，避免旧架构留下的过期状态一直显示"出错"。
         let cronBeatAt = null
         let cronWork = null
         try {
-          const beat = Number(await env.STATE.get('cron:beat')) || 0
+          const beat = Number(beatRaw) || 0
           if (beat && Date.now() - beat < 48 * 3600 * 1000) cronBeatAt = new Date(beat).toISOString()
         } catch {
           cronBeatAt = null
         }
         try {
-          const raw = await env.STATE.get('cron:last')
-          const parsed = raw ? JSON.parse(raw) : null
+          const parsed = cronRaw ? JSON.parse(cronRaw) : null
           const t = parsed && parsed.at ? Date.parse(parsed.at) : 0
           if (t && Date.now() - t < 48 * 3600 * 1000) cronWork = parsed
         } catch {
           cronWork = null
         }
-        const events = await readLog(env)
         return json({
           ok: true,
           version: APP_VERSION,
@@ -1454,14 +1589,17 @@ export default {
         const me = await whoami(request, env)
         if (!me.role) return bad('请先扫码登录', 401)
 
-        const state = await readState(env)
+        const [state, cronRaw, quota] = await Promise.all([
+          readState(env),
+          env.STATE.get('cron:last').catch(() => null),
+          readAddQuota(env, clientIp(request), me.role),
+        ])
         // 签到在 Worker 内就地推进，这里只需要告诉页面"有没有正在跑的批次"
         const now = Date.now()
         const active = state.accounts.some(
           (a) => a.checkin && a.checkin.lastAt && now - a.checkin.lastAt < 120000 && !a.checkin.done
         )
         const run = active ? { status: 'in_progress' } : { status: 'completed', conclusion: 'success' }
-        const cronRaw = await env.STATE.get('cron:last')
         let cronLast = null
         try {
           cronLast = cronRaw ? JSON.parse(cronRaw) : null
@@ -1486,7 +1624,7 @@ export default {
             claimed: claimedList(me.session, state),
             latestRun: run,
             cronLast,
-            quota: await readAddQuota(env, clientIp(request), me.role),
+            quota,
           },
           200,
           cookie ? { 'Set-Cookie': cookie } : {}
@@ -1531,7 +1669,10 @@ export default {
         if (request.method !== 'POST') return bad('method not allowed', 405)
         const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
         const byToken = Boolean(env.SYNC_TOKEN) && timingSafeEqual(token, env.SYNC_TOKEN)
-        if (!byToken && !isAdmin(request, env)) return bad('forbidden', 403)
+        if (!byToken) {
+          const gate = await adminGuard(request, env)
+          if (!gate.admin) return adminDenied(gate, 'forbidden')
+        }
 
         const body = await request.json().catch(() => ({}))
         const userid = String(body?.userid || '').trim()
@@ -1592,16 +1733,28 @@ export default {
 
 async function readState(env) {
   const raw = await env.STATE.get('accounts')
-  if (!raw) return { accounts: [], updatedAt: null }
+  if (!raw) return { accounts: [], updatedAt: null, source: null, corrupt: false }
   try {
     const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts)) {
+      return { accounts: [], updatedAt: null, source: null, corrupt: true }
+    }
     return {
-      accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+      accounts: parsed.accounts,
       updatedAt: parsed.updatedAt || null,
       source: parsed.source || null,
+      corrupt: false,
     }
   } catch {
-    return { accounts: [], updatedAt: null }
+    // 数据损坏时不能当成空列表继续写回，否则会把全部账号清掉。
+    return { accounts: [], updatedAt: null, source: null, corrupt: true }
+  }
+}
+
+/** 写回 accounts 前的保护：读到的数据已损坏就拒绝写入，等人工修复 KV。 */
+function assertStateWritable(state) {
+  if (state && state.corrupt) {
+    throw new Error('账号数据解析失败，已停止写入以避免清空数据；请检查 KV 中的 accounts 键')
   }
 }
 
@@ -1610,6 +1763,7 @@ async function readState(env) {
  */
 async function patchAccountMeta(env, userid, patch) {
   const state = await readState(env)
+  assertStateWritable(state)
   const idx = state.accounts.findIndex((a) => String(a.userid) === String(userid))
   if (idx < 0) return false
   const accounts = state.accounts.slice()
@@ -1620,8 +1774,3 @@ async function patchAccountMeta(env, userid, patch) {
   )
   return true
 }
-
-
-
-
-

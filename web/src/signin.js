@@ -157,7 +157,7 @@ export async function refreshLoginToken({ token, userid }) {
   const pk = rsaEncryptNoPadding(JSON.stringify({ clienttime_ms: clienttimeMs, key: tempKey })).toLowerCase()
 
   const res = await kugouRequest({
-    baseURL: 'http://login.user.kugou.com',
+    baseURL: 'https://login.user.kugou.com',
     path: '/v5/login_by_token',
     method: 'POST',
     cookie: { token, userid },
@@ -238,10 +238,19 @@ export async function checkAccount({ token, userid }) {
   try {
     const res = await getMyUserInfo({ token, userid })
     if (Number(res?.status) !== 1 || !res?.data) {
-      // parsed=true 表示酷狗确实回了"这个凭证不行"，而不是网络抖动
-      return { ok: false, parsed: true, error: `status=${res?.status} error_code=${res?.error_code ?? '-'}` }
+      // parsed 只表示拿到了酷狗的结构化响应；authInvalid 才表示"这个凭证确实无效"。
+      // 只有响应里明确出现凭证失效/账号不存在之类的信息才判无效，
+      // 临时错误、参数错误（如 20010）、限流等不能据此把账号标成「需重新扫码」。
+      const msg = `${res?.error_msg || ''} ${res?.msg || ''} ${res?.message || ''} ${res?.error || ''}`
+      const authInvalid = /token\s*过期|token\s*失效|登录(凭证)?已?失效|凭证已失效|invalid\s*token|账号不存在|重新登录/i.test(msg)
+      return {
+        ok: false,
+        parsed: true,
+        authInvalid,
+        error: `status=${res?.status} error_code=${res?.error_code ?? '-'}`,
+      }
     }
-    return { ok: true, parsed: true, nickname: res.data.nickname || '' }
+    return { ok: true, parsed: true, authInvalid: false, nickname: res.data.nickname || '' }
   } catch (e) {
     return { ok: false, parsed: false, error: (e && e.message) || String(e) }
   }
