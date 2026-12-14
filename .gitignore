@@ -1,13 +1,21 @@
 # 依赖
 node_modules/
 
-# 运行时生成的临时文件
-qr/
-qrkeys.json
-
-# 环境变量
+# 环境变量 / 本地密钥
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.secrets.local
+
+# Wrangler 本地状态（KV 模拟、构建缓存）
+web/.wrangler/
+
+# 本地 UI 预览脚手架（截图脚本、临时 mock）
+web/.preview/
+
+# 本地项目记忆
+.workbuddy/
 
 # 系统文件
 .DS_Store
@@ -16,18 +24,3 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
-
-# Worker 本地密钥
-.dev.vars
-
-# 本地 UI 预览脚手架（mock 服务 + 截图脚本）
-web/.preview/
-
-# 本地项目记忆（不提交）
-.workbuddy/
-
-# 本地保存的 Worker/Pages 密钥（切勿提交）
-.secrets.local
-
-# Wrangler 本地状态（不提交）
-web/.wrangler/
