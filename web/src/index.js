@@ -419,6 +419,7 @@ async function mergeAccounts(env, incoming, { touch = true, source = 'add' } = {
     if (item.note !== undefined) next.note = String(item.note)
     if (item.vipExpiry) next.vipExpiry = String(item.vipExpiry)
     if (item.error) next.error = String(item.error)
+    else if (item.ok === true) next.error = ''
     byId.set(userid, next)
   }
 

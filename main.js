@@ -191,6 +191,7 @@ async function main() {
           // note=already 表示今天早就领过了，页面显示"今日已领"而不是失败
           note: alreadyDone && claimCount === 0 ? 'already' : '',
           vipExpiry: vipExpiry === '未知' ? '' : vipExpiry,
+          error: accountOk ? '' : '听歌或领取接口异常，今日未领取成功',
         })
       } catch (err) {
         const safeUserId = maskIdentifier(user.userid || '未知')
