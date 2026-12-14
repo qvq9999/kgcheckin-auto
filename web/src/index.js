@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-16-c'
+const APP_VERSION = '2026-12-16-d'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1593,3 +1593,4 @@ async function patchAccountMeta(env, userid, patch) {
   )
   return true
 }
+
