@@ -34,20 +34,21 @@ button{font-family:inherit;touch-action:manipulation}
 .shell{position:relative;height:100%;max-width:440px;margin:0 auto;overflow:hidden;background:var(--bg)}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh)}
 
-/* ================= 口令页 ================= */
+/* ================= 登录页 ================= */
 .gate{
   position:absolute;inset:0;z-index:40;overflow:auto;
   padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(22px + env(safe-area-inset-bottom,0px));
   background:linear-gradient(170deg,#EAF6FE 0%,#F7FBFE 42%,#FFFFFF 100%);
   display:flex;flex-direction:column;
 }
+.gwrap{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:340px;width:100%;margin:0 auto}
 .glogo{width:76px;height:76px;border-radius:22px;display:block;margin:0 auto;
   box-shadow:0 14px 30px rgba(26,157,232,.26)}
 .gate h2{font-size:19px;font-weight:600;text-align:center;margin-top:20px;letter-spacing:.3px}
 .gate .gsub{font-size:12.5px;color:var(--muted);text-align:center;margin-top:6px}
 .gcard{padding:16px;margin-top:26px;border-radius:20px;box-shadow:0 14px 34px rgba(22,110,166,.12)}
 .gcard .lb{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
-/* 游客主按钮：整个登录页的视觉焦点 */
+/* 扫码登录主按钮：整个登录页的视觉焦点 */
 .guestbtn{
   width:100%;border:none;cursor:pointer;border-radius:16px;padding:16px 14px;text-align:left;
   color:#fff;background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 60%,#68B4F6 100%);
@@ -62,8 +63,12 @@ button{font-family:inherit;touch-action:manipulation}
 .guestbtn .gt b{display:block;font-size:16.5px;font-weight:600;letter-spacing:.3px}
 .guestbtn .gt span{display:block;font-size:11.5px;opacity:.92;margin-top:3px;line-height:1.45}
 .guestbtn .ga{flex:0 0 auto;opacity:.9}
+/* 公共统计：只有数字，没有任何账号细节 */
+.pubbar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:13px;
+  font-size:11.5px;color:var(--muted)}
+.pubbar b{color:var(--text);font-weight:600;margin-right:3px}
 /* 管理员入口：默认收起成一行小字，点开才出现输入框 */
-.adminentry{margin-top:14px;text-align:center}
+.adminentry{margin-top:12px;text-align:center}
 .adminlink{
   border:none;background:none;cursor:pointer;color:var(--faint);font-size:11.5px;
   padding:4px 8px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;
@@ -88,6 +93,9 @@ button{font-family:inherit;touch-action:manipulation}
 }
 .btn:disabled{opacity:.6}
 .hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:8px;min-height:16px;line-height:1.5}
+.logoutlink{display:block;margin:8px auto 0;border:none;background:none;cursor:pointer;
+  color:var(--faint);font-size:11.5px;padding:4px 8px;border-radius:8px}
+.logoutlink:hover{color:var(--err-fg);background:rgba(208,50,58,.06)}
 .gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:11.5px;color:var(--faint);
   display:flex;align-items:center;justify-content:center;gap:6px}
 .gfoot i{width:5px;height:5px;border-radius:50%;background:#7FC466;display:block}
@@ -168,6 +176,17 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .mgrid .cell.e .k em{background:var(--err-fg)}
 .mgrid .cell .v{font-size:16px;font-weight:600;letter-spacing:-.3px;margin-top:1px;line-height:1.2}
 
+/* 已验证但还没加入签到的账号 */
+.pendingcard{padding:12px 13px;margin-top:10px;flex:0 0 auto}
+.pendingcard .pt{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.pendingcard .pt svg{color:var(--blueDeep);flex:0 0 auto}
+.pendingcard .pd{font-size:11px;color:var(--faint);margin-top:3px;line-height:1.5}
+.prow{display:flex;align-items:center;gap:10px;margin-top:9px;padding-top:9px;
+  border-top:1px solid rgba(26,157,232,.09)}
+.prow .pname{flex:1;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pbtn{flex:0 0 auto;height:30px;padding:0 12px;border-radius:9px;cursor:pointer;font-size:12px;
+  border:1px solid rgba(26,157,232,.25);background:#fff;color:var(--blueDeep)}
+.prow .pbtn:active{background:var(--soft)}
 
 /* 搜索 */
 .searchrow{position:relative;margin-top:10px;flex:0 0 auto}
@@ -246,8 +265,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .iconbtn.spin svg{animation:spin .68s linear infinite}
 
 /* ================= 扫码页 ================= */
-#p2 .sheet{justify-content:center;overflow-y:auto}
-#p2 .note{margin-top:14px}
+/* 不用 justify-content:center：内容超出时顶部会被裁掉且滚不回去，底部用 .note 的 margin-top:auto 顶到底 */
+#p2 .sheet{justify-content:flex-start;overflow-y:auto}
+#p2 .note{margin-top:auto}
+#p2 .ghostbtn{margin-bottom:14px}
 .qrcard{padding:18px 16px 15px;display:flex;flex-direction:column;align-items:center;margin-top:10px}
 .qctop{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .qctop .qtitle{font-size:14px;font-weight:600;color:var(--text)}
@@ -291,6 +312,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .success.show{display:block}
 .success .big{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .success .small{font-size:11.5px;color:var(--faint);margin-top:3px;line-height:1.5}
+.success .resbtn{
+  width:100%;height:40px;margin-top:10px;border-radius:11px;border:none;cursor:pointer;color:#fff;
+  font-size:13.5px;font-weight:500;background:linear-gradient(135deg,#1A9DE8,#3EAEF0);
+  box-shadow:0 8px 16px rgba(26,157,232,.24);
+}
+.success .resbtn:disabled{opacity:.6;cursor:default}
 
 /* ================= 底部悬浮导航 ================= */
 .tabbar{
@@ -327,7 +354,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .overlay .sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .overlay .listcard{flex:1 1 auto}
 
-/* ================= 游客权限面板（管理页） ================= */
+/* ================= 扫码用户权限面板（管理页） ================= */
 .cfgcard{padding:14px;margin-top:0;flex:0 0 auto}
 .cfghead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .cfghead .t{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
@@ -374,6 +401,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .modalactions button{flex:1;height:42px;border-radius:11px;font-size:14px;cursor:pointer;
   border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--text)}
 .modalactions .ok{background:var(--err-fg);color:#fff;border-color:var(--err-fg)}
+.modalactions .ok.primary{background:var(--blue);border-color:var(--blue)}
+.modalbox .cfmdesc{font-size:12.5px;color:var(--muted);margin:0;line-height:1.6}
 .toast{
   position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
   max-width:84vw;padding:9px 16px;border-radius:999px;font-size:12.5px;z-index:70;
@@ -386,26 +415,28 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 <body>
 <div class="shell">
 
-  <!-- ============ 口令页 ============ -->
+  <!-- ============ 登录页 ============ -->
   <section class="gate" id="gate" hidden>
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;max-width:340px;width:100%;margin:0 auto">
+    <div class="gwrap">
       <img class="glogo" src="/icon.png" width="76" height="76" alt="酷狗概念版">
       <h2>酷狗概念版签到</h2>
-      <p class="gsub">每日 01:10 自动领取 VIP</p>
+      <p class="gsub">扫码登录 · 只看自己的账号</p>
 
       <div class="card gcard">
-        <button class="guestbtn" id="guestBtn">
+        <button class="guestbtn" id="scanBtn" type="button">
           <span class="gi">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.7V6.5a3 3 0 0 1 3-3h2.1M20.5 8.7V6.5a3 3 0 0 0-3-3h-2.1M3.5 15.3v2.2a3 3 0 0 0 3 3h2.1M20.5 15.3v2.2a3 3 0 0 1-3 3h-2.1"/><path d="M3.7 12h16.6"/></svg>
           </span>
           <span class="gt">
-            <b>游客进入</b>
-            <span>免口令 · 查看看板、扫码添加账号</span>
+            <b>酷狗扫码登录</b>
+            <span>用酷狗 APP 扫码，只看自己账号的签到状态</span>
           </span>
           <span class="ga">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
           </span>
         </button>
+
+        <div class="pubbar" id="pubBar" hidden></div>
 
         <div class="adminentry">
           <button class="adminlink" id="adminToggle" type="button" aria-expanded="false" aria-controls="adminBox">
@@ -415,19 +446,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
           <div class="adminbox" id="adminBox" hidden>
             <label class="lb" for="tokenInput">管理员口令</label>
             <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
-            <button class="btn" id="tokenBtn">管理员登录</button>
+            <button class="btn" id="tokenBtn" type="button">管理员登录</button>
           </div>
         </div>
         <div class="hint" id="gateHint"></div>
+        <button class="logoutlink" id="gateLogout" type="button" hidden>退出当前扫码账号</button>
       </div>
 
       <div class="gfeat">
-        <div>扫码添加<br>账号</div>
-        <div>每日 01:10<br>自动签到</div>
+        <div>扫码登录<br>看自己的号</div>
+        <div>每日自动<br>签到</div>
         <div>VIP 到期<br>一眼看清</div>
       </div>
     </div>
-    <div class="gfoot"><i></i><span>游客无需口令；管理员口令只保存在本机浏览器</span></div>
+    <div class="gfoot"><i></i><span>扫码只用于确认身份；管理员口令只保存在本机浏览器</span></div>
   </section>
 
   <!-- ============ 主区 ============ -->
@@ -441,15 +473,15 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             <div class="brandrow">
               <span class="brandmark"><img src="/icon.png" alt=""></span>
               <div style="min-width:0">
-                <h1>签到看板</h1>
-                <div class="heroSub" id="subline">每日 01:10 自动领取</div>
+                <h1 id="p1Title">我的账号</h1>
+                <div class="heroSub" id="subline">每日自动领取</div>
               </div>
             </div>
             <div class="heroActs">
               <button class="rbtn" id="toAdmin" hidden title="账号管理" aria-label="账号管理">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.4"/><path d="M5.6 6h4.8M5.6 8.5h4.8M5.6 11h3" stroke-linecap="round"/></svg>
               </button>
-              <button class="rbtn" id="lockBtn" title="切换口令" aria-label="切换口令">
+              <button class="rbtn" id="switchBtn" title="切换身份" aria-label="切换身份">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.2H5.6a2.1 2.1 0 0 0-2.1 2.1v5.4a2.1 2.1 0 0 0 2.1 2.1h3.7"/><path d="M10.2 8h3.6"/><path d="m11.6 5.9 2.2 2.1-2.2 2.1"/></svg>
               </button>
             </div>
@@ -475,6 +507,15 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             </div>
           </div>
 
+          <div class="card pendingcard" id="pendingCard" hidden>
+            <div class="pt">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.3v3.6M8 5v.1"/></svg>
+              已验证但还没加入签到
+            </div>
+            <p class="pd">这些账号你已经扫码确认过身份，但还没加入自动签到。重新扫码即可加入。</p>
+            <div id="pendingList"></div>
+          </div>
+
           <div class="searchrow">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.4 10.4 13.6 13.6"/></svg>
             <input id="q" type="text" placeholder="搜索昵称或 userid" autocomplete="off">
@@ -482,11 +523,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
           <div class="card listcard">
             <div class="listhead">
-              <span class="t">全部账号 <b id="headCount">0</b><span class="chip ok" id="runChip">运行中</span></span>
+              <span class="t"><span id="headLabel">我的账号</span> <b id="headCount">0</b><span class="chip ok" id="runChip">运行中</span></span>
               <span class="right">
                 <span class="time" id="refreshTime">—</span>
                 <button class="iconbtn" id="reloadBtn" title="刷新账号列表" aria-label="刷新账号列表">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
                 </button>
               </span>
             </div>
@@ -505,22 +546,23 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <span class="brandmark"><img src="/icon.png" alt=""></span>
               <div style="min-width:0">
                 <h1>扫码登录</h1>
-                <div class="heroSub">扫码把账号加入签到列表</div>
+                <div class="heroSub">扫码确认身份，查看自己的账号</div>
               </div>
             </div>
-            <span class="chip ghost" style="margin-top:4px" id="heroMine">已登录 0 个</span>
+            <span class="chip ghost" style="margin-top:4px" id="heroMine">已验证 0 个</span>
           </div>
         </header>
 
         <div class="sheet">
           <div class="card success" id="successCard">
-            <div class="big"><span id="successTitle">已添加</span><span class="chip ok" id="lastResult" hidden></span></div>
-            <div class="small" id="successDesc">正在合并进签到列表，约 30 秒后生效</div>
+            <div class="big"><span id="successTitle">已确认身份</span><span class="chip ok" id="lastResult" hidden></span></div>
+            <div class="small" id="successDesc"></div>
+            <button class="resbtn" id="successBtn" type="button" hidden></button>
           </div>
 
           <div class="card qrcard">
             <div class="qctop">
-              <span class="qtitle" id="addTitle">添加新账号</span>
+              <span class="qtitle" id="addTitle">扫码登录</span>
               <span class="chip wait" id="addChip">准备中</span>
             </div>
             <div class="qrwrap">
@@ -538,18 +580,17 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
           <div class="quotabar" id="quotaBar" hidden></div>
 
-          <button class="ghostbtn" id="refreshBtn">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+          <button class="ghostbtn" id="refreshBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
             换一张二维码
           </button>
 
           <div class="note">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v3.4M8 5.1v.1" stroke-linecap="round"/></svg>
-            <p>重复扫同一账号不会重复添加，只会刷新登录凭证并重新签到，其他账号不受影响。</p>
+            <p>扫码只是确认「你是这个酷狗账号的主人」，不占加号额度。账号还没加入自动签到时，扫码后点「加入自动签到」即可；重复扫同一账号不会重复添加。</p>
           </div>
         </div>
       </section>
-
 
     </div>
 
@@ -591,25 +632,25 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </header>
 
     <div class="sheet">
-      <!-- 游客权限：管理员可视化调每日次数与单 IP 账号数 -->
+      <!-- 扫码用户权限：管理员可视化调每日加号次数与单 IP 账号数 -->
       <div class="card cfgcard">
         <div class="cfghead">
           <span class="t">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
-            游客权限
+            扫码用户权限
           </span>
           <span class="s" id="cfgState">读取中…</span>
         </div>
-        <p class="cfgdesc">游客免口令进入，可以扫码添加账号。这里限制的是<b>新增</b>，重复扫已有账号只刷新凭证，不占额度；你自己（管理员）不受限制。</p>
+        <p class="cfgdesc">扫码登录的用户可以把自己的账号加入自动签到。这里限制的是<b>加入</b>：扫码确认身份不占额度，重复扫已有账号只刷新凭证，也不占额度；你自己（管理员）不受限制。</p>
 
         <div class="cfgrow">
           <div class="k">
-            <b>每天可新增次数</b>
+            <b>每天可加入次数</b>
             <span>按北京时间零点重置</span>
           </div>
           <div class="stepper">
             <button type="button" id="dailyMinus" aria-label="减少每日次数">−</button>
-            <input id="dailyInput" type="number" min="0" max="50" step="1" value="3" inputmode="numeric" aria-label="每天可新增次数">
+            <input id="dailyInput" type="number" min="0" max="50" step="1" value="3" inputmode="numeric" aria-label="每天可加入次数">
             <button type="button" id="dailyPlus" aria-label="增加每日次数">+</button>
           </div>
         </div>
@@ -642,11 +683,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
       <div class="card listcard" style="margin-top:10px">
         <div class="listhead">
-          <span class="t">已登录账号 <b id="adminTotal">0</b></span>
+          <span class="t">全部账号 <b id="adminTotal">0</b></span>
           <span class="right">
             <span class="time" id="adminTime">—</span>
             <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
             </button>
           </span>
         </div>
@@ -654,7 +695,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       </div>
       <p class="foot" style="display:flex;align-items:center;justify-content:center;gap:6px">
         <span id="adminFoot"></span><span>·</span>
-        <button id="switchAdmin" style="border:none;background:none;color:var(--blueDeep);font-size:11px;padding:0;cursor:pointer">切换口令</button>
+        <button id="switchAdmin" style="border:none;background:none;color:var(--blueDeep);font-size:11px;padding:0;cursor:pointer">切换身份</button>
       </p>
     </div>
   </section>
@@ -667,8 +708,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       <p class="id" id="modalId"></p>
       <p class="warn">删除后该账号的登录凭证会从 USERINFO 移除，需要重新扫码才能恢复；它在网页列表里的签到记录也会一并清除。</p>
       <div class="modalactions">
-        <button id="modalCancel">取消</button>
-        <button class="ok" id="modalOk">确认删除</button>
+        <button id="modalCancel" type="button">取消</button>
+        <button class="ok" id="modalOk" type="button">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 二次确认弹窗 ============ -->
+  <div class="modal" id="confirm" hidden>
+    <div class="modalbox">
+      <h3 id="cfmTitle">确认操作？</h3>
+      <p class="cfmdesc" id="cfmDesc"></p>
+      <div class="modalactions">
+        <button id="cfmCancel" type="button">取消</button>
+        <button class="ok" id="cfmOk" type="button">确认</button>
       </div>
     </div>
   </div>
@@ -677,23 +730,24 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 </div>
 
 <script>
-const LS_KEY = 'kgcheckin_token';
-const LS_ROLE = 'kgcheckin_role';
-// 与 Worker 侧约定的游客身份值：不是机密，本来就允许任何人进入
-const GUEST_TOKEN = 'guest';
+/* ================= 身份 =================
+ * 扫码用户：身份在 Cookie 里（HttpOnly，Worker 下发），页面不持有任何身份令牌。
+ * 管理员：口令只存在本机 localStorage，每次请求带 X-Auth。
+ */
+const LS_ADMIN = 'kgcheckin_admin';
 const QR_TTL = 120;
 const RING_LEN = 197.9; // 2πr, r = 31.5
-let token = localStorage.getItem(LS_KEY) || '';
-let role = localStorage.getItem(LS_ROLE) || '';
+
+let adminToken = localStorage.getItem(LS_ADMIN) || '';
+let role = null;                 // 'admin' | 'user' | null（未登录）
+let claimed = [];                // [{userid, nickname, inList}]：扫码验证过的账号
+let pub = null;                  // 公共统计（只有数字）
 let state = { accounts: [], updatedAt: null };
-// 游客加号配额（管理员为 unlimited）
-let quota = null;
-// 本次成功拉取的时间（点刷新就变），与 Actions 上报时间 updatedAt 分开
+let quota = null;                // 加号配额（管理员为 unlimited）
 let fetchedAt = null;
-let qr = { key: null, deadline: 0, timer: null, polling: false, done: false };
-// 正在删除中的 userid 集合，防止重复点
+let qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+let pendingCommit = null;        // 扫码后待提交的凭证 {sessionId, userid, nickname, inList, needsRelogin}
 const deleting = new Set();
-// 头像渐变：按昵称首字散列，同一个人颜色固定
 const AV_GRAD = [
   'linear-gradient(135deg,#4BB6F4,#1A9DE8)',
   'linear-gradient(135deg,#63A8F3,#2F8BD8)',
@@ -710,9 +764,6 @@ function todayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-
-// 扫码页不再折叠，保留函数名避免调用处报错
-function collapseAddCard() {}
 
 // 相对时间：刚刚 / N 分钟前 / N 小时前
 function fmtAgo(ts) {
@@ -765,11 +816,12 @@ function setLastResult(text, kind = 'ok') {
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: { 'Content-Type': 'application/json', 'X-Auth': token, ...(opts.headers || {}) },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Auth': adminToken, ...(opts.headers || {}) },
   });
   let body = null;
   try { body = await res.json(); } catch { body = null; }
-  if (res.status === 401) { switchToken('身份已失效，请重新进入'); throw new Error('unauthorized'); }
+  if (res.status === 401) { backToGate('登录已失效，请重新扫码'); throw new Error('unauthorized'); }
   if (res.status === 403) throw new Error((body && body.error) || '没有权限');
   if (!res.ok) {
     const err = new Error((body && body.error) || ('HTTP ' + res.status));
@@ -779,11 +831,12 @@ async function api(path, opts = {}) {
   return body;
 }
 
-// 口令校验单独走，不走 api()：登录失败要能显示"还可尝试 N 次 / 已锁定"
+// 管理员口令校验单独走，不走 api()：登录失败要能显示"还可尝试 N 次 / 已锁定"
 async function checkAuth(tok) {
   try {
     const res = await fetch('/api/auth', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Auth': tok || '' },
     });
     let body = null;
@@ -794,41 +847,43 @@ async function checkAuth(tok) {
   }
 }
 
-function showGate(msg) {
+/* ================= 页面切换 ================= */
+
+function stopAll() {
+  clearInterval(qr.timer);
+  clearInterval(checkTimer);
+  clearTimeout(autoTimer);
+  checkTimer = null;
+  autoTimer = null;
+  autoLeft = 0;
+  qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+  pendingCommit = null;
+  deleting.clear();
+  setSpinning(false);
+}
+
+function showGate(msg, openAdmin) {
+  stopAll();
   $('app').hidden = true;
   $('admin').classList.remove('open');
   $('admin').hidden = true;
   $('gate').hidden = false;
   $('gateHint').textContent = msg || '';
-  // 回到登录页时管理员入口重新收起，保持游客入口为唯一焦点
-  $('adminBox').hidden = true;
-  $('adminToggle').setAttribute('aria-expanded', 'false');
+  // 回到登录页时管理员入口默认收起，保持扫码登录为唯一焦点
+  $('adminBox').hidden = !openAdmin;
+  $('adminToggle').setAttribute('aria-expanded', String(Boolean(openAdmin)));
   $('tokenInput').value = '';
+  $('tokenBtn').disabled = false;
+  $('gateLogout').hidden = !claimed.length;
+  renderPublic();
+  if (openAdmin) setTimeout(() => { try { $('tokenInput').focus(); } catch (_) {} }, 30);
 }
 
-function applyRoleUI() {
-  const isAdmin = role === 'admin';
-  // 游客也能扫码加号，只有「账号管理（删除）」是管理员专属
-  $('toAdmin').hidden = !isAdmin;
-  document.body.classList.toggle('is-guest', !isAdmin);
-  $('lockBtn').title = isAdmin ? '退出管理员' : '切换身份';
-  $('lockBtn').setAttribute('aria-label', $('lockBtn').title);
-  renderQuota();
-}
-
-// 游客加号额度条：今日还剩几次、本网络已加几个账号
-function renderQuota() {
-  const bar = $('quotaBar');
-  if (!bar) return;
-  if (role === 'admin' || !quota || quota.unlimited) { bar.hidden = true; return; }
-  const canAdd = quota.left > 0 && quota.acctLeft > 0;
-  bar.hidden = false;
-  bar.className = 'quotabar' + (canAdd ? '' : ' off');
-  let text = `今日还可添加 ${quota.left}/${quota.dailyLimit} 次 · 本网络已加 ${quota.acctUsed}/${quota.acctLimit} 个账号`;
-  if (!canAdd) {
-    text += quota.left <= 0 ? '（今日次数已用完，明天再来）' : '（当前网络无法再加新账号）';
-  }
-  bar.textContent = text;
+function backToGate(msg) {
+  role = null;
+  state = { accounts: [], updatedAt: null };
+  quota = null;
+  showGate(msg);
 }
 
 function showMain() {
@@ -837,6 +892,7 @@ function showMain() {
   setTimeout(() => { if (!$('admin').classList.contains('open')) $('admin').hidden = true; }, 380);
   $('app').hidden = false;
   applyRoleUI();
+  render();
 }
 
 function showAdmin() {
@@ -850,10 +906,76 @@ function showAdmin() {
   loadAccounts({ silent: true });
 }
 
-/* ================= 游客权限面板（仅管理员） ================= */
+function applyRoleUI() {
+  const isAdmin = role === 'admin';
+  const logged = role === 'admin' || role === 'user';
+  $('toAdmin').hidden = !isAdmin;
+  // 未登录：只给扫码页，看板和底部导航都不出现（没有可看的账号）
+  $('tabbar').hidden = !logged;
+  $('p1').hidden = !logged;
+  $('p1Title').textContent = isAdmin ? '全部账号' : '我的账号';
+  $('headLabel').textContent = isAdmin ? '全部账号' : '我的账号';
+  $('switchBtn').title = isAdmin ? '退出管理员' : '切换身份 / 管理员登录';
+  $('switchBtn').setAttribute('aria-label', $('switchBtn').title);
+  document.body.classList.toggle('is-guest', !isAdmin);
+  renderQuota();
+  renderPending();
+  if (!logged) setTab(1, true);
+}
+
+// 登录页的公共统计：只有数字，不含任何账号细节
+function renderPublic() {
+  const bar = $('pubBar');
+  if (!pub) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.textContent = '';
+  const item = (num, label) => {
+    const s = el('span');
+    s.append(el('b', null, String(num)), document.createTextNode(label));
+    return s;
+  };
+  bar.append(item(pub.total, '个账号在签到'), item(pub.done, '今日已签'), item(pub.wait, '待签到'), item(pub.err, '异常'));
+}
+
+// 加号额度条：今日还剩几次、本网络已加几个账号
+function renderQuota() {
+  const bar = $('quotaBar');
+  if (!bar) return;
+  if (role === 'admin' || !quota || quota.unlimited) { bar.hidden = true; return; }
+  const canAdd = quota.left > 0 && quota.acctLeft > 0;
+  bar.hidden = false;
+  bar.className = 'quotabar' + (canAdd ? '' : ' off');
+  let text = `今日还可加入 ${quota.left}/${quota.dailyLimit} 次 · 本网络已加 ${quota.acctUsed}/${quota.acctLimit} 个账号`;
+  if (!canAdd) {
+    text += quota.left <= 0 ? '（今日次数已用完，明天再来）' : '（当前网络无法再加新账号）';
+  }
+  bar.textContent = text;
+}
+
+// 已验证但还没加入签到的账号
+function renderPending() {
+  const card = $('pendingCard');
+  const list = $('pendingList');
+  const pend = role === 'user' ? claimed.filter((c) => !c.inList) : [];
+  if (!pend.length) { card.hidden = true; list.textContent = ''; return; }
+  card.hidden = false;
+  list.textContent = '';
+  pend.forEach((c) => {
+    const row = el('div', 'prow');
+    row.appendChild(el('div', 'pname', (c.nickname || '（未获取昵称）') + ' · ' + maskId(c.userid)));
+    const btn = el('button', 'pbtn', '扫码加入');
+    btn.type = 'button';
+    btn.addEventListener('click', () => { setTab(1, true); });
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+
+/* ================= 扫码用户权限面板（仅管理员） ================= */
 let guestCfg = { dailyLimit: 3, acctLimit: 2, updatedAt: null };
 let cfgMin = 0;
 let cfgMax = 50;
+let cfgClaimLimit = 20;
 let cfgSaving = false;
 
 function setCfgState(text, isErr) {
@@ -891,15 +1013,17 @@ function writeCfgInputs(cfg) {
 function renderCfgNote(cfg) {
   const note = $('cfgNote');
   if (!note) return;
+  const tail = `扫码确认身份不占额度，单 IP 每天最多扫码 ${cfgClaimLimit} 次（防刷，固定值）。`;
   if (cfg.dailyLimit === 0 && cfg.acctLimit === 0) {
-    note.innerHTML = '当前设置下<b>游客无法新增任何账号</b>（仍可查看看板、刷新已有账号凭证）。';
+    note.innerHTML = '当前设置下<b>扫码用户无法加入任何账号</b>（仍可扫码登录、查看自己已加入的账号）。';
   } else if (cfg.dailyLimit === 0) {
-    note.innerHTML = '每日次数为 0：游客<b>无法新增账号</b>，只能刷新已加过的账号凭证。';
+    note.innerHTML = '每日次数为 0：扫码用户<b>无法加入账号</b>，只能刷新已加过的账号凭证。';
   } else if (cfg.acctLimit === 0) {
-    note.innerHTML = '单 IP 账号数为 0：游客<b>无法新增账号</b>，只能刷新已加过的账号凭证。';
+    note.innerHTML = '单 IP 账号数为 0：扫码用户<b>无法加入账号</b>，只能刷新已加过的账号凭证。';
   } else {
-    note.textContent = `游客每天最多新增 ${cfg.dailyLimit} 次，单个 IP 累计最多 ${cfg.acctLimit} 个账号。`;
+    note.textContent = `扫码用户每天最多加入 ${cfg.dailyLimit} 次，单个 IP 累计最多 ${cfg.acctLimit} 个账号。`;
   }
+  note.appendChild(document.createTextNode(tail));
 }
 
 async function loadGuestConfig() {
@@ -911,13 +1035,14 @@ async function loadGuestConfig() {
       guestCfg = res.config;
       cfgMin = res.min ?? 0;
       cfgMax = res.max ?? 50;
+      cfgClaimLimit = res.claimLimit ?? cfgClaimLimit;
       writeCfgInputs(guestCfg);
       setCfgState(guestCfg.updatedAt ? '已生效 · ' + fmtAgo(Date.parse(guestCfg.updatedAt)) : '已生效（默认）', false);
     }
   } catch (e) {
     if (String(e.message) === 'unauthorized') return;
     setCfgState('读取失败', true);
-    toast('读取游客权限失败：' + (e.message || '网络错误'), true);
+    toast('读取权限设置失败：' + (e.message || '网络错误'), true);
   }
 }
 
@@ -931,9 +1056,10 @@ async function saveGuestConfig() {
     const res = await api('/api/guest-config', { method: 'POST', body: JSON.stringify(cfg) });
     if (res && res.config) {
       guestCfg = res.config;
+      cfgClaimLimit = res.claimLimit ?? cfgClaimLimit;
       writeCfgInputs(guestCfg);
       setCfgState('已保存 · 立即生效', false);
-      toast('游客权限已更新');
+      toast('扫码用户权限已更新');
       loadAccounts({ silent: true });
     }
   } catch (e) {
@@ -953,22 +1079,7 @@ function stepCfg(which, delta) {
   writeCfgInputs(readCfgInputs());
 }
 
-// 切换口令：清掉本机存的口令并回到输入页，不动任何账号数据
-function switchToken(msg) {
-  token = '';
-  role = '';
-  localStorage.removeItem(LS_KEY);
-  localStorage.removeItem(LS_ROLE);
-  clearInterval(qr.timer);
-  clearInterval(checkTimer);
-  qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
-  checkTimer = null;
-  deleting.clear();
-  $('tokenInput').value = '';
-  $('tokenBtn').disabled = false;
-  showGate(msg || '');
-  try { $('tokenInput').focus(); } catch (_) {}
-}
+/* ================= 账号状态渲染 ================= */
 
 function maskId(id) {
   const s = String(id || '');
@@ -976,7 +1087,6 @@ function maskId(id) {
   return s.slice(0, 4) + '***' + s.slice(-3);
 }
 
-// VIP 只显示到期日期，不再算剩余天数（按需求 A1）
 function fmtVip(v) {
   if (!v) return 'VIP 到期未知';
   const m = String(v).replace(/-/g, '/').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
@@ -1032,6 +1142,7 @@ function render() {
   const q = $('q').value.trim().toLowerCase();
   const all = state.accounts || [];
   const today = todayStr();
+  const isAdmin = role === 'admin';
 
   const st = new Map(all.map((a) => [String(a.userid), accountStatus(a, today)]));
   const counts = { all: all.length, relogin: 0, failed: 0, wait: 0, done: 0 };
@@ -1055,9 +1166,13 @@ function render() {
   list.textContent = '';
   if (!matched.length) {
     const box = el('div', 'empty');
-    box.textContent = all.length
-      ? '没有匹配的账号，换个昵称或 userid 试试'
-      : '还没有账号数据。添加成功后约 30 秒会同步过来。';
+    if (all.length) {
+      box.textContent = '没有匹配的账号，换个昵称或 userid 试试';
+    } else if (isAdmin) {
+      box.textContent = '还没有账号数据。到「扫码登录」页添加一个。';
+    } else {
+      box.textContent = '你还没有加入签到的账号。到「扫码登录」页扫一次酷狗二维码即可。';
+    }
     list.appendChild(box);
   } else {
     matched.forEach((a, i) => {
@@ -1085,13 +1200,14 @@ function render() {
 
   const upd = state.updatedAt;
   $('headCount').textContent = all.length;
-  $('heroMine').textContent = '已登录 ' + all.length + ' 个';
+  $('heroMine').textContent = '已验证 ' + claimed.length + ' 个';
   $('refreshTime').textContent = fetchedAt ? '刷新于 ' + fmtAgo(fetchedAt) : '—';
-  $('subline').textContent = all.length ? all.length + ' 个账号 · 每日 01:10 自动领取' : '每日 01:10 自动领取';
+  $('subline').textContent = all.length ? all.length + ' 个账号 · 每日自动领取' : '每日自动领取';
   $('foot').textContent = upd
     ? `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据更新于 ${fmtAgo(upd)}`
     : `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据尚未同步`;
 
+  renderPending();
   if (!$('admin').hidden) renderAdmin();
   requestAnimationFrame(syncScrollHint);
 }
@@ -1105,7 +1221,15 @@ function syncScrollHint() {
   card.classList.toggle('hasmore', more);
 }
 
-// 管理页列表：每行一个红色删除按钮
+// 管理页列表：每行一个红色删除按钮，外加来源 / 认领信息
+function srcText(a) {
+  const parts = [];
+  parts.push(a.addedBy === 'admin' ? '管理员添加' : a.addedBy === 'user' ? '扫码用户添加' : '来源未知');
+  if (a.claims) parts.push(`被扫码认领 ${a.claims} 次`);
+  if (a.lastClaimAt) parts.push('最近认领 ' + fmtAgo(a.lastClaimAt));
+  return parts.join(' · ');
+}
+
 function renderAdmin() {
   const list = $('adminList');
   const all = state.accounts || [];
@@ -1118,7 +1242,7 @@ function renderAdmin() {
 
   list.textContent = '';
   if (!all.length) {
-    list.appendChild(el('div', 'empty', '还没有已登录的账号，回主页扫码添加'));
+    list.appendChild(el('div', 'empty', '还没有账号，回主页扫码添加'));
     return;
   }
 
@@ -1131,10 +1255,12 @@ function renderAdmin() {
     const meta = el('div', 'meta');
     meta.textContent = `${maskId(a.userid)} · ${fmtVip(a.vipExpiry)} · ${signStateText(a, today)}`;
     body.appendChild(meta);
+    body.appendChild(el('div', 'detail muted', srcText(a)));
 
     const right = el('div', 'right');
     const userid = String(a.userid);
     const btn = el('button');
+    btn.type = 'button';
     btn.style.cssText = 'border:none;border-radius:9px;padding:6px 10px;font-size:12px;cursor:pointer;background:var(--err-bg);color:var(--err-fg)';
     if (deleting.has(userid)) {
       btn.textContent = '删除中…';
@@ -1163,6 +1289,33 @@ function askDelete(acc) {
 function closeModal() {
   $('modal').hidden = true;
   deletingTarget = null;
+}
+
+/* ================= 通用二次确认 ================= */
+let confirmResolver = null;
+
+/**
+ * 弹一个确认框，返回 Promise<boolean>。
+ * @param {{title:string, desc:string, okText?:string, cancelText?:string, danger?:boolean}} opts
+ */
+function confirmDialog({ title, desc, okText = '确认', cancelText = '取消', danger = true }) {
+  if (confirmResolver) closeConfirm(false);
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+    $('cfmTitle').textContent = title;
+    $('cfmDesc').textContent = desc;
+    $('cfmOk').textContent = okText;
+    $('cfmOk').className = danger ? 'ok' : 'ok primary';
+    $('cfmCancel').textContent = cancelText;
+    $('confirm').hidden = false;
+  });
+}
+
+function closeConfirm(result) {
+  $('confirm').hidden = true;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  if (resolve) resolve(Boolean(result));
 }
 
 async function confirmDelete() {
@@ -1211,6 +1364,8 @@ function pollRemoved(userid) {
   setTimeout(tick, 3000);
 }
 
+/* ================= 拉取账号 ================= */
+
 let refreshing = false;
 let autoLeft = 0;
 let autoTimer = null;
@@ -1245,7 +1400,7 @@ function scheduleAutoRefresh(run) {
 }
 
 /**
- * 拉取账号数据。
+ * 拉取账号数据。服务端已按身份过滤：扫码用户只拿到自己验证过的账号。
  * @param {{manual?: boolean, silent?: boolean}} opts manual=用户点了刷新按钮
  */
 async function loadAccounts({ manual = false, silent = false } = {}) {
@@ -1258,6 +1413,7 @@ async function loadAccounts({ manual = false, silent = false } = {}) {
   try {
     const data = await api('/api/accounts?t=' + Date.now());
     state = { accounts: data.accounts || [], updatedAt: data.updatedAt, latestRun: data.latestRun || null };
+    if (data.claimed) claimed = data.claimed;
     if (data.quota) { quota = data.quota; renderQuota(); }
     fetchedAt = Date.now();
     applyRunChip(data.latestRun);
@@ -1279,6 +1435,8 @@ function manualRefresh() {
   loadAccounts({ manual: true });
 }
 
+/* ================= 扫码 ================= */
+
 function setAddState(kind, title, chipText, desc) {
   $('addTitle').textContent = title;
   const chip = $('addChip');
@@ -1287,13 +1445,34 @@ function setAddState(kind, title, chipText, desc) {
   if (desc) $('addDesc').textContent = desc;
 }
 
+function showResult(title, desc, chipText, chipKind, btnText, onBtn) {
+  $('successTitle').textContent = title;
+  $('successDesc').textContent = desc;
+  setLastResult(chipText, chipKind);
+  const btn = $('successBtn');
+  if (btnText) {
+    btn.hidden = false;
+    btn.textContent = btnText;
+    btn.disabled = false;
+    btn.onclick = onBtn;
+  } else {
+    btn.hidden = true;
+    btn.onclick = null;
+  }
+  $('successCard').classList.add('show');
+  // 结果卡在扫码页最上面：确保它真的露出来（内容变高时页面可能已经往下滚过）
+  const sheet = $('p2').querySelector('.sheet');
+  if (sheet) sheet.scrollTop = 0;
+}
+
 async function newQr() {
   clearInterval(qr.timer);
   qr = { key: null, deadline: 0, timer: null, polling: false, done: true };
+  pendingCommit = null;
   $('qrbox').className = 'qrbox';
   $('qrbox').textContent = '获取中';
   $('successCard').classList.remove('show');
-  setAddState('wait', '添加新账号', '准备中', '用酷狗 APP 扫码并在手机上确认');
+  setAddState('wait', '扫码登录', '准备中', '用酷狗 APP 扫码并在手机上确认');
 
   try {
     const data = await api('/api/qr/new', { method: 'POST' });
@@ -1301,7 +1480,7 @@ async function newQr() {
     qr.deadline = Date.now() + QR_TTL * 1000;
     qr.done = false;
     $('qrbox').innerHTML = data.svg;
-    setAddState('wait', '添加新账号', '等待扫码', '用酷狗 APP 扫码并在手机上确认');
+    setAddState('wait', '扫码登录', '等待扫码', '用酷狗 APP 扫码并在手机上确认');
     tick();
     qr.timer = setInterval(tick, 1000);
     pollStatus();
@@ -1309,7 +1488,7 @@ async function newQr() {
     if (String(e.message) === 'unauthorized') return;
     $('qrbox').className = 'qrbox empty';
     $('qrbox').textContent = '获取失败';
-    setAddState('err', '添加新账号', '二维码获取失败', e.message || '请稍后重试');
+    setAddState('err', '扫码登录', '二维码获取失败', e.message || '请稍后重试');
   }
 }
 
@@ -1322,7 +1501,7 @@ function tick() {
   if (left <= 0) {
     clearInterval(qr.timer);
     qr.done = true;
-    setAddState('err', '二维码已过期', '已过期', '点「换一张」重新获取');
+    setAddState('err', '二维码已过期', '已过期', '点「换一张二维码」重新获取');
     $('qrbox').className = 'qrbox empty';
     $('qrbox').textContent = '已过期';
   }
@@ -1334,23 +1513,17 @@ async function pollStatus() {
   try {
     while (!qr.done) {
       const data = await api('/api/qr/status?key=' + encodeURIComponent(qr.key));
-      if (data.status === 2) setAddState('info', '已在手机上确认?', '待确认', '请在手机上点「确认登录」');
+      if (data.status === 2) setAddState('info', '已在手机上扫码', '待确认', '请在手机上点「确认登录」');
       if (data.status === 4) {
         qr.done = true;
         clearInterval(qr.timer);
-        setAddState(
-          'info',
-          data.existed ? '账号已存在' : '正在写入',
-          '提交中',
-          data.existed ? '该账号已在列表中，正在更新登录凭证并重新签到' : '正在把账号加入签到列表'
-        );
-        await commit(data.sessionId, data.nickname, data.existed);
+        await onVerified(data);
         return;
       }
       if (data.status === 0) {
         qr.done = true;
         clearInterval(qr.timer);
-        setAddState('err', '二维码已过期', '已过期', '点「换一张」重新获取');
+        setAddState('err', '二维码已过期', '已过期', '点「换一张二维码」重新获取');
         return;
       }
       await new Promise((r) => setTimeout(r, 2500));
@@ -1364,28 +1537,116 @@ async function pollStatus() {
   }
 }
 
+/**
+ * 扫码成功：身份已经由服务端确认（Cookie 会话），这里只负责界面。
+ * 认领查看不占额度；只有点「加入自动签到」才走 commit。
+ */
+async function onVerified(data) {
+  $('qrbox').className = 'qrbox empty';
+  $('qrbox').textContent = '已确认';
+
+  // 以服务端的身份为准（管理员口令 + 扫码会话可以并存）
+  let sess = null;
+  try { sess = await api('/api/session'); } catch (_) { sess = null; }
+  if (sess) {
+    role = sess.role;
+    claimed = sess.claimed || [];
+    pub = sess.public || pub;
+  } else {
+    role = 'user';
+  }
+  if (data.quota) quota = data.quota;
+  if (data.claimed) claimed = data.claimed;
+  applyRoleUI();
+  render();
+
+  const who = data.nickname || maskId(data.userid);
+  pendingCommit = {
+    sessionId: data.sessionId,
+    userid: String(data.userid),
+    nickname: data.nickname || '',
+    inList: Boolean(data.inList),
+    needsRelogin: Boolean(data.needsRelogin),
+  };
+
+  if (!data.inList) {
+    setAddState('info', '已确认身份', '待加入', '这个账号还没加入自动签到');
+    showResult(
+      `已确认身份「${who}」`,
+      '该账号尚未加入自动签到。加入后每天自动领取 VIP。',
+      '待加入', 'wait',
+      '加入自动签到', commitPending
+    );
+  } else if (data.needsRelogin) {
+    setAddState('err', '登录凭证已失效', '待更新', '更新后立即重新签到');
+    showResult(
+      `已确认身份「${who}」`,
+      '该账号的登录凭证已失效，更新后立即重新签到。',
+      '需更新', 'err',
+      '更新登录凭证', commitPending
+    );
+  } else {
+    setAddState('ok', '已确认身份', '已登录', '可在签到看板查看该账号');
+    showResult(
+      `已确认身份「${who}」`,
+      '该账号已在签到列表中，可在看板查看签到状态。',
+      '已登录', 'ok',
+      '查看签到看板', () => setTab(0)
+    );
+  }
+
+  await loadAccounts({ silent: true });
+}
+
+/** 用一次性凭证把账号加入签到列表（会触发 Actions） */
+async function commitPending() {
+  const p = pendingCommit;
+  if (!p) return;
+  const btn = $('successBtn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/commit', { method: 'POST', body: JSON.stringify({ sessionId: p.sessionId }) });
+    if (res && res.quota) { quota = res.quota; renderQuota(); }
+    pendingCommit = null;
+    const who = p.nickname || (res && res.nickname) || maskId(p.userid);
+    if (res && res.existed) {
+      setAddState('ok', '登录已更新', '已更新', '已刷新该账号的登录凭证，正在重新签到');
+      showResult(`「${who}」登录凭证已更新`, '未新增账号条目，正在用新凭证重新签到…', '处理中', 'wait', null);
+    } else {
+      setAddState('ok', '加入成功', '已提交', '正在合并并签到该账号');
+      showResult(`已加入「${who}」`, '正在合并进签到列表并签到该账号…', '处理中', 'wait', null);
+    }
+    await loadAccounts({ silent: true });
+    startCheckinPolling(String((res && res.userid) || p.userid));
+  } catch (e) {
+    btn.disabled = false;
+    if (e.body && e.body.quota) { quota = e.body.quota; renderQuota(); }
+    if (String(e.message) === 'unauthorized') return;
+    showResult('加入失败', e.message || '请重试', '失败', 'err', '重试', commitPending);
+  }
+}
+
 let checkTimer = null;
 
-// 扫码成功后：等 Actions 合并 + 只签到这一个账号，页面实时汇报进度
+// 加入成功后：等 Actions 合并 + 只签到这一个账号，页面实时汇报进度
 function startCheckinPolling(userid) {
   clearInterval(checkTimer);
   const t0 = Date.now();
   const tickPoll = async () => {
     const secs = Math.round((Date.now() - t0) / 1000);
     try {
-      const data = await api('/api/accounts');
-      state = { accounts: data.accounts || [], updatedAt: data.updatedAt };
-      render();
-      const acc = state.accounts.find((a) => String(a.userid) === userid);
+      await loadAccounts({ silent: true });
+      const acc = (state.accounts || []).find((a) => String(a.userid) === userid);
       if (acc && acc.lastCheckin === todayStr()) {
         clearInterval(checkTimer); checkTimer = null;
         const ok = acc.ok !== false;
         const label = ok ? (acc.note === 'already' ? '今日已领' : '签到成功') : '签到失败';
-        $('successTitle').textContent = `${acc.nickname || '新账号'} · ${label}`;
-        $('successDesc').textContent = ok
-          ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒`
-          : '该账号签到未成功，其他账号不受影响；原因见 Actions 日志';
-        setLastResult(label, ok ? 'ok' : 'err');
+        showResult(
+          `${acc.nickname || '该账号'} · ${label}`,
+          ok ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒` : '该账号签到未成功，其他账号不受影响；原因见 Actions 日志',
+          label, ok ? 'ok' : 'err',
+          '查看签到看板', () => setTab(0)
+        );
         return;
       }
       $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（领满 8 次约需 4 分钟）`;
@@ -1400,38 +1661,9 @@ function startCheckinPolling(userid) {
   checkTimer = setInterval(tickPoll, 5000);
 }
 
-async function commit(sessionId, nickname, existed) {
-  try {
-    const res = await api('/api/commit', { method: 'POST', body: JSON.stringify({ sessionId }) });
-    if (res && res.quota) { quota = res.quota; renderQuota(); }
-    const userid = res && res.userid ? String(res.userid) : '';
-    // 以提交时刻的判定为准（扫码到提交之间可能已被别人加进去）
-    const dup = res && typeof res.existed === 'boolean' ? res.existed : Boolean(existed);
-    const who = nickname || (res && res.nickname) || '';
+/* ================= 身份切换 ================= */
 
-    if (dup) {
-      // 重复扫码同一个账号：只刷新 token，不新增条目，也不会动其他账号
-      setAddState('ok', '登录已更新', '已更新', '已刷新该账号的登录凭证，正在重新签到');
-      $('successTitle').textContent = who ? `「${who}」已存在，登录凭证已更新` : '该账号已存在，登录凭证已更新';
-      $('successDesc').textContent = '未新增账号条目，正在用新凭证重新签到…';
-    } else {
-      setAddState('ok', '添加成功', '已提交', '正在合并并签到该账号');
-      $('successTitle').textContent = who ? `已添加「${who}」` : '已添加账号';
-      $('successDesc').textContent = '正在合并进签到列表并签到该账号…';
-    }
-    $('qrbox').className = 'qrbox empty';
-    $('qrbox').textContent = '已完成';
-    setLastResult('处理中', 'wait');
-    $('successCard').classList.add('show');
-    await loadAccounts({ silent: true });
-    if (userid) startCheckinPolling(userid);
-  } catch (e) {
-    if (String(e.message) === 'unauthorized') return;
-    if (e.body && e.body.quota) { quota = e.body.quota; renderQuota(); }
-    setAddState('err', '写入失败', '失败', e.message || '请重试');
-  }
-}
-
+// 管理员口令登录
 async function enter() {
   const val = ($('tokenInput').value || '').trim();
   if (!val) return;
@@ -1441,38 +1673,119 @@ async function enter() {
   $('tokenBtn').disabled = false;
 
   if (status === 200 && body && body.ok) {
-    token = val;
-    role = body.role || 'guest';
-    localStorage.setItem(LS_KEY, token);
-    localStorage.setItem(LS_ROLE, role);
+    adminToken = val;
+    localStorage.setItem(LS_ADMIN, val);
+    const sess = await api('/api/session');
+    role = sess.role;
+    claimed = sess.claimed || [];
+    pub = sess.public || pub;
     showMain();
+    setTab(0, true);
     await loadAccounts({ silent: true });
-    await newQr();
     return;
   }
   $('gateHint').textContent = (body && body.error) || '口令不正确';
 }
 
-// 游客进入：无需口令，可看看板、可扫码加号（删除账号仍需管理员）
-async function enterGuest() {
+// 扫码入口：未登录时先进扫码页，扫完才拿到身份
+function enterScan() {
   $('gateHint').textContent = '';
-  token = GUEST_TOKEN;
-  role = 'guest';
-  localStorage.setItem(LS_KEY, token);
-  localStorage.setItem(LS_ROLE, role);
+  role = null;
   showMain();
-  await loadAccounts({ silent: true });
-  await newQr();
 }
 
-/* ================= 底部导航：三页切换 ================= */
+/**
+ * 让服务端真的把这次会话注销掉，并确认已经生效。
+ * 退出后刷新又登录回来，最常见的原因就是"注销请求没成功但界面已经切到登录页"，
+ * 所以这里不信任请求本身，而是再问一次 /api/session。
+ * @returns {Promise<boolean>} true=服务端已确认未登录
+ */
+async function serverLogout() {
+  for (let i = 0; i < 2; i++) {
+    try {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true });
+    } catch (_) { /* 网络异常：靠下面的校验兜底 */ }
+    try {
+      const res = await fetch('/api/session', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Auth': '' },
+      });
+      const body = await res.json();
+      if (!body || !body.role) return true;
+    } catch (_) {
+      // 校验请求本身失败：不能当作已退出，否则刷新就会回到账号页
+      if (i === 1) return false;
+    }
+  }
+  return false;
+}
+
+// 退出扫码登录（服务端注销会话 + 清掉本机管理员口令），带二次确认
+async function logout() {
+  const ok = await confirmDialog({
+    title: '退出登录？',
+    desc: '退出后这台设备上就看不到你的账号了。重新用酷狗扫码即可恢复，账号数据和签到都不受影响。',
+    okText: '退出登录',
+  });
+  if (!ok) return;
+
+  adminToken = '';
+  localStorage.removeItem(LS_ADMIN);
+  const done = await serverLogout();
+  if (!done) {
+    // 保留 claimed：登录页上的「退出当前扫码账号」要留着，用户才能再点一次
+    role = null;
+    state = { accounts: [], updatedAt: null };
+    quota = null;
+    showGate('退出没有生效：服务器仍认为你处于登录状态，请再点一次「退出当前扫码账号」');
+    toast('退出未生效，请重试', true);
+    return;
+  }
+  role = null;
+  claimed = [];
+  state = { accounts: [], updatedAt: null };
+  quota = null;
+  showGate('已退出登录');
+}
+
+// 右上角按钮：管理员 → 退出管理员；扫码用户 → 回登录页改用管理员口令
+async function switchIdentity() {
+  if (role === 'admin') {
+    const ok = await confirmDialog({
+      title: '退出管理员？',
+      desc: '退出后回到扫码身份（或登录页），账号数据和签到都不受影响。',
+      okText: '退出管理员',
+      danger: false,
+    });
+    if (!ok) return;
+    adminToken = '';
+    localStorage.removeItem(LS_ADMIN);
+    try {
+      const sess = await api('/api/session');
+      role = sess.role;
+      claimed = sess.claimed || [];
+    } catch (_) {
+      role = null;
+    }
+    if (!role) { showGate('已退出管理员'); return; }
+    applyRoleUI();
+    render();
+    await loadAccounts({ silent: true });
+    toast('已退出管理员');
+    return;
+  }
+  showGate('', true);
+}
+
+/* ================= 底部导航：两页切换 ================= */
 // 顺序必须与 tabbar 里的按钮一致：0 签到看板 / 1 扫码登录
 let tabIndex = 0;
 const pages = [$('p1'), $('p2')];
 const tabs = Array.from(document.querySelectorAll('.tab'));
 
-function setTab(i) {
-  if (i === tabIndex) return;
+function setTab(i, force) {
+  if (i === tabIndex && !force) return;
   tabIndex = i;
   pages.forEach((p, k) => {
     p.classList.remove('is-cur', 'is-left', 'is-right');
@@ -1487,18 +1800,19 @@ function setTab(i) {
 tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
 
 $('tokenBtn').addEventListener('click', enter);
-$('guestBtn').addEventListener('click', enterGuest);
+$('scanBtn').addEventListener('click', enterScan);
+$('gateLogout').addEventListener('click', logout);
 $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-// 管理员入口默认收起：点一下才展开输入框，游客入口始终是焦点
+// 管理员入口默认收起：点一下才展开输入框，扫码登录始终是焦点
 $('adminToggle').addEventListener('click', () => {
   const box = $('adminBox');
   const open = box.hidden;
   box.hidden = !open;
   $('adminToggle').setAttribute('aria-expanded', String(open));
   $('gateHint').textContent = '';
-  if (open) setTimeout(() => $('tokenInput').focus(), 30);
+  if (open) setTimeout(() => { try { $('tokenInput').focus(); } catch (_) {} }, 30);
 });
-// 游客权限面板
+// 扫码用户权限面板
 $('dailyMinus').addEventListener('click', () => stepCfg('daily', -1));
 $('dailyPlus').addEventListener('click', () => stepCfg('daily', 1));
 $('acctMinus').addEventListener('click', () => stepCfg('acct', -1));
@@ -1521,27 +1835,35 @@ $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
 $('toAdmin').addEventListener('click', showAdmin);
 $('backHome').addEventListener('click', showMain);
-$('lockBtn').addEventListener('click', () => switchToken(''));
-$('switchAdmin').addEventListener('click', () => switchToken(''));
+$('switchBtn').addEventListener('click', switchIdentity);
+$('switchAdmin').addEventListener('click', switchIdentity);
 $('modalCancel').addEventListener('click', closeModal);
 $('modalOk').addEventListener('click', confirmDelete);
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+$('cfmCancel').addEventListener('click', () => closeConfirm(false));
+$('cfmOk').addEventListener('click', () => closeConfirm(true));
+$('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) closeConfirm(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('confirm').hidden) closeConfirm(false);
+  else if (!$('modal').hidden) closeModal();
+});
 $('q').addEventListener('input', render);
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });
 
 (async function boot() {
-  if (!token) { showGate(''); return; }
-  const { status, body } = await checkAuth(token);
-  if (status === 200 && body && body.ok) {
-    role = body.role || 'guest';
-    localStorage.setItem(LS_ROLE, role);
+  try {
+    const sess = await api('/api/session');
+    role = sess.role;
+    claimed = sess.claimed || [];
+    pub = sess.public || null;
+    if (!role) { showGate(''); return; }
     showMain();
+    setTab(0, true);
     await loadAccounts({ silent: true });
-    await newQr();
-    return;
+  } catch (e) {
+    showGate('连接失败：' + (e.message || '网络异常'));
   }
-  if (status === 401) { switchToken('身份已失效，请重新进入'); return; }
-  showGate((body && body.error) || '连接失败');
 })();
 </script>
 </body>
