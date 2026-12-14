@@ -47,22 +47,47 @@ button{font-family:inherit;touch-action:manipulation}
 .gate .gsub{font-size:12.5px;color:var(--muted);text-align:center;margin-top:6px}
 .gcard{padding:16px;margin-top:26px;border-radius:20px;box-shadow:0 14px 34px rgba(22,110,166,.12)}
 .gcard .lb{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
-.gcard input{
-  width:100%;height:46px;padding:0 12px;border-radius:12px;font:inherit;font-size:15px;
+/* 游客主按钮：整个登录页的视觉焦点 */
+.guestbtn{
+  width:100%;border:none;cursor:pointer;border-radius:16px;padding:16px 14px;text-align:left;
+  color:#fff;background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 60%,#68B4F6 100%);
+  box-shadow:0 14px 28px rgba(26,157,232,.34);display:flex;align-items:center;gap:12px;
+}
+.guestbtn:active{transform:translateY(1px)}
+.guestbtn .gi{
+  flex:0 0 42px;width:42px;height:42px;border-radius:13px;background:rgba(255,255,255,.22);
+  display:flex;align-items:center;justify-content:center;
+}
+.guestbtn .gt{min-width:0;flex:1}
+.guestbtn .gt b{display:block;font-size:16.5px;font-weight:600;letter-spacing:.3px}
+.guestbtn .gt span{display:block;font-size:11.5px;opacity:.92;margin-top:3px;line-height:1.45}
+.guestbtn .ga{flex:0 0 auto;opacity:.9}
+/* 管理员入口：默认收起成一行小字，点开才出现输入框 */
+.adminentry{margin-top:14px;text-align:center}
+.adminlink{
+  border:none;background:none;cursor:pointer;color:var(--faint);font-size:11.5px;
+  padding:4px 8px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;
+}
+.adminlink:hover{color:var(--muted);background:rgba(26,157,232,.06)}
+.adminbox{margin-top:10px;text-align:left}
+.adminbox[hidden]{display:none}
+.adminbox .lb{font-size:11.5px;margin-bottom:6px}
+.adminbox input{
+  width:100%;height:38px;padding:0 11px;border-radius:11px;font:inherit;font-size:14px;
   border:1px solid rgba(26,157,232,.20);background:#F5FAFE;color:var(--text);outline:none;letter-spacing:2px;
 }
-.gcard input:focus{border-color:var(--blue);background:#fff}
+.adminbox input:focus{border-color:var(--blue);background:#fff}
+.adminbox .btn{
+  height:38px;margin-top:9px;font-size:13.5px;border-radius:11px;
+  background:linear-gradient(135deg,#4C5C6B,#6C8399);box-shadow:0 8px 16px rgba(60,80,100,.20);
+}
 .btn{
   width:100%;height:46px;border-radius:13px;border:none;margin-top:14px;cursor:pointer;
   color:#fff;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;
   background:linear-gradient(135deg,#1A9DE8,#3EAEF0);box-shadow:0 10px 20px rgba(26,157,232,.30);
 }
 .btn:disabled{opacity:.6}
-.hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:10px;min-height:16px;line-height:1.5}
-.orsep{display:flex;align-items:center;gap:9px;margin:16px 0 12px;color:var(--faint);font-size:11.5px}
-.orsep::before,.orsep::after{content:"";flex:1;height:1px;background:rgba(26,157,232,.16)}
-.orsep span{flex:0 0 auto}
-.gcard .btn+.orsep+.lb{margin-top:0}
+.hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:8px;min-height:16px;line-height:1.5}
 .gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:11.5px;color:var(--faint);
   display:flex;align-items:center;justify-content:center;gap:6px}
 .gfoot i{width:5px;height:5px;border-radius:50%;background:#7FC466;display:block}
@@ -302,6 +327,40 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .overlay .sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .overlay .listcard{flex:1 1 auto}
 
+/* ================= 游客权限面板（管理页） ================= */
+.cfgcard{padding:14px;margin-top:0;flex:0 0 auto}
+.cfghead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.cfghead .t{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.cfghead .t svg{color:var(--blueDeep)}
+.cfghead .s{font-size:11px;color:var(--faint)}
+.cfgdesc{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 12px}
+.cfgrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(26,157,232,.09)}
+.cfgrow:first-of-type{border-top:none;padding-top:2px}
+.cfgrow .k{flex:1;min-width:0}
+.cfgrow .k b{display:block;font-size:12.5px;font-weight:600}
+.cfgrow .k span{display:block;font-size:11px;color:var(--faint);margin-top:2px;line-height:1.45}
+.stepper{display:flex;align-items:center;gap:0;flex:0 0 auto;border:1px solid rgba(26,157,232,.20);
+  border-radius:11px;overflow:hidden;background:#F5FAFE}
+.stepper button{width:34px;height:34px;border:none;background:none;cursor:pointer;color:var(--blueDeep);
+  font-size:17px;font-weight:500;line-height:1;display:flex;align-items:center;justify-content:center}
+.stepper button:active{background:rgba(26,157,232,.14)}
+.stepper button:disabled{opacity:.35;cursor:default}
+.stepper input{width:44px;height:34px;border:none;background:#fff;text-align:center;font:inherit;
+  font-size:14px;font-weight:600;color:var(--text);outline:none;-moz-appearance:textfield}
+.stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.cfgpresets{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.cfgpresets button{flex:1 1 auto;height:30px;padding:0 9px;border-radius:9px;cursor:pointer;font-size:11.5px;
+  border:1px solid rgba(26,157,232,.20);background:#fff;color:var(--muted);white-space:nowrap}
+.cfgpresets button:active{background:var(--soft)}
+.cfgfoot{display:flex;align-items:center;gap:8px;margin-top:12px}
+.cfgsave{flex:1;height:38px;border-radius:11px;border:none;cursor:pointer;color:#fff;font-size:13.5px;font-weight:500;
+  background:linear-gradient(135deg,#1A9DE8,#3EAEF0);box-shadow:0 8px 16px rgba(26,157,232,.24)}
+.cfgsave:disabled{opacity:.55;cursor:default}
+.cfgreset{flex:0 0 auto;height:38px;padding:0 12px;border-radius:11px;cursor:pointer;font-size:12.5px;
+  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--muted)}
+.cfgnote{font-size:11px;color:var(--faint);margin:9px 0 0;line-height:1.5}
+.cfgnote b{color:var(--err-fg);font-weight:600}
+
 /* ================= 弹窗 / 提示 ================= */
 .modal{position:fixed;inset:0;z-index:60;background:rgba(6,40,64,.46);
   display:flex;align-items:center;justify-content:center;padding:24px}
@@ -335,11 +394,30 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       <p class="gsub">每日 01:10 自动领取 VIP</p>
 
       <div class="card gcard">
-        <button class="btn" id="guestBtn">游客进入，查看与添加账号</button>
-        <div class="orsep"><span>或使用管理员口令</span></div>
-        <label class="lb" for="tokenInput">管理员口令</label>
-        <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
-        <button class="btn" id="tokenBtn" style="background:linear-gradient(135deg,#4C5C6B,#6C8399);box-shadow:0 10px 20px rgba(60,80,100,.22)">管理员登录</button>
+        <button class="guestbtn" id="guestBtn">
+          <span class="gi">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.7V6.5a3 3 0 0 1 3-3h2.1M20.5 8.7V6.5a3 3 0 0 0-3-3h-2.1M3.5 15.3v2.2a3 3 0 0 0 3 3h2.1M20.5 15.3v2.2a3 3 0 0 1-3 3h-2.1"/><path d="M3.7 12h16.6"/></svg>
+          </span>
+          <span class="gt">
+            <b>游客进入</b>
+            <span>免口令 · 查看看板、扫码添加账号</span>
+          </span>
+          <span class="ga">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </span>
+        </button>
+
+        <div class="adminentry">
+          <button class="adminlink" id="adminToggle" type="button" aria-expanded="false" aria-controls="adminBox">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/></svg>
+            管理员登录
+          </button>
+          <div class="adminbox" id="adminBox" hidden>
+            <label class="lb" for="tokenInput">管理员口令</label>
+            <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
+            <button class="btn" id="tokenBtn">管理员登录</button>
+          </div>
+        </div>
         <div class="hint" id="gateHint"></div>
       </div>
 
@@ -349,7 +427,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <div>VIP 到期<br>一眼看清</div>
       </div>
     </div>
-    <div class="gfoot"><i></i><span>游客可直接查看；口令只保存在本机浏览器</span></div>
+    <div class="gfoot"><i></i><span>游客无需口令；管理员口令只保存在本机浏览器</span></div>
   </section>
 
   <!-- ============ 主区 ============ -->
@@ -513,7 +591,56 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </header>
 
     <div class="sheet">
-      <div class="card listcard" style="margin-top:0">
+      <!-- 游客权限：管理员可视化调每日次数与单 IP 账号数 -->
+      <div class="card cfgcard">
+        <div class="cfghead">
+          <span class="t">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
+            游客权限
+          </span>
+          <span class="s" id="cfgState">读取中…</span>
+        </div>
+        <p class="cfgdesc">游客免口令进入，可以扫码添加账号。这里限制的是<b>新增</b>，重复扫已有账号只刷新凭证，不占额度；你自己（管理员）不受限制。</p>
+
+        <div class="cfgrow">
+          <div class="k">
+            <b>每天可新增次数</b>
+            <span>按北京时间零点重置</span>
+          </div>
+          <div class="stepper">
+            <button type="button" id="dailyMinus" aria-label="减少每日次数">−</button>
+            <input id="dailyInput" type="number" min="0" max="50" step="1" value="3" inputmode="numeric" aria-label="每天可新增次数">
+            <button type="button" id="dailyPlus" aria-label="增加每日次数">+</button>
+          </div>
+        </div>
+
+        <div class="cfgrow">
+          <div class="k">
+            <b>单个 IP 累计账号数</b>
+            <span>换浏览器、清缓存都不重置</span>
+          </div>
+          <div class="stepper">
+            <button type="button" id="acctMinus" aria-label="减少单 IP 账号数">−</button>
+            <input id="acctInput" type="number" min="0" max="50" step="1" value="2" inputmode="numeric" aria-label="单个 IP 累计账号数">
+            <button type="button" id="acctPlus" aria-label="增加单 IP 账号数">+</button>
+          </div>
+        </div>
+
+        <div class="cfgpresets" id="cfgPresets">
+          <button type="button" data-d="0" data-a="0">完全关闭</button>
+          <button type="button" data-d="1" data-a="1">最严 1/1</button>
+          <button type="button" data-d="3" data-a="2">默认 3/2</button>
+          <button type="button" data-d="10" data-a="5">宽松 10/5</button>
+        </div>
+
+        <div class="cfgfoot">
+          <button class="cfgreset" id="cfgReset" type="button">还原</button>
+          <button class="cfgsave" id="cfgSave" type="button">保存设置</button>
+        </div>
+        <p class="cfgnote" id="cfgNote"></p>
+      </div>
+
+      <div class="card listcard" style="margin-top:10px">
         <div class="listhead">
           <span class="t">已登录账号 <b id="adminTotal">0</b></span>
           <span class="right">
@@ -673,6 +800,10 @@ function showGate(msg) {
   $('admin').hidden = true;
   $('gate').hidden = false;
   $('gateHint').textContent = msg || '';
+  // 回到登录页时管理员入口重新收起，保持游客入口为唯一焦点
+  $('adminBox').hidden = true;
+  $('adminToggle').setAttribute('aria-expanded', 'false');
+  $('tokenInput').value = '';
 }
 
 function applyRoleUI() {
@@ -715,7 +846,111 @@ function showAdmin() {
   $('admin').hidden = false;
   requestAnimationFrame(() => $('admin').classList.add('open'));
   renderAdmin();
+  loadGuestConfig();
   loadAccounts({ silent: true });
+}
+
+/* ================= 游客权限面板（仅管理员） ================= */
+let guestCfg = { dailyLimit: 3, acctLimit: 2, updatedAt: null };
+let cfgMin = 0;
+let cfgMax = 50;
+let cfgSaving = false;
+
+function setCfgState(text, isErr) {
+  const s = $('cfgState');
+  if (!s) return;
+  s.textContent = text;
+  s.style.color = isErr ? 'var(--err-fg)' : '';
+}
+
+function clampCfg(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(cfgMax, Math.max(cfgMin, n));
+}
+
+function readCfgInputs() {
+  return {
+    dailyLimit: clampCfg($('dailyInput').value),
+    acctLimit: clampCfg($('acctInput').value),
+  };
+}
+
+function writeCfgInputs(cfg) {
+  $('dailyInput').value = cfg.dailyLimit;
+  $('acctInput').value = cfg.acctLimit;
+  $('dailyMinus').disabled = cfg.dailyLimit <= cfgMin;
+  $('dailyPlus').disabled = cfg.dailyLimit >= cfgMax;
+  $('acctMinus').disabled = cfg.acctLimit <= cfgMin;
+  $('acctPlus').disabled = cfg.acctLimit >= cfgMax;
+  const dirty = cfg.dailyLimit !== guestCfg.dailyLimit || cfg.acctLimit !== guestCfg.acctLimit;
+  $('cfgSave').disabled = cfgSaving || !dirty;
+  renderCfgNote(cfg);
+}
+
+function renderCfgNote(cfg) {
+  const note = $('cfgNote');
+  if (!note) return;
+  if (cfg.dailyLimit === 0 && cfg.acctLimit === 0) {
+    note.innerHTML = '当前设置下<b>游客无法新增任何账号</b>（仍可查看看板、刷新已有账号凭证）。';
+  } else if (cfg.dailyLimit === 0) {
+    note.innerHTML = '每日次数为 0：游客<b>无法新增账号</b>，只能刷新已加过的账号凭证。';
+  } else if (cfg.acctLimit === 0) {
+    note.innerHTML = '单 IP 账号数为 0：游客<b>无法新增账号</b>，只能刷新已加过的账号凭证。';
+  } else {
+    note.textContent = `游客每天最多新增 ${cfg.dailyLimit} 次，单个 IP 累计最多 ${cfg.acctLimit} 个账号。`;
+  }
+}
+
+async function loadGuestConfig() {
+  if (role !== 'admin') return;
+  setCfgState('读取中…', false);
+  try {
+    const res = await api('/api/guest-config');
+    if (res && res.config) {
+      guestCfg = res.config;
+      cfgMin = res.min ?? 0;
+      cfgMax = res.max ?? 50;
+      writeCfgInputs(guestCfg);
+      setCfgState(guestCfg.updatedAt ? '已生效 · ' + fmtAgo(Date.parse(guestCfg.updatedAt)) : '已生效（默认）', false);
+    }
+  } catch (e) {
+    if (String(e.message) === 'unauthorized') return;
+    setCfgState('读取失败', true);
+    toast('读取游客权限失败：' + (e.message || '网络错误'), true);
+  }
+}
+
+async function saveGuestConfig() {
+  if (cfgSaving) return;
+  const cfg = readCfgInputs();
+  cfgSaving = true;
+  writeCfgInputs(cfg);
+  setCfgState('保存中…', false);
+  try {
+    const res = await api('/api/guest-config', { method: 'POST', body: JSON.stringify(cfg) });
+    if (res && res.config) {
+      guestCfg = res.config;
+      writeCfgInputs(guestCfg);
+      setCfgState('已保存 · 立即生效', false);
+      toast('游客权限已更新');
+      loadAccounts({ silent: true });
+    }
+  } catch (e) {
+    if (String(e.message) === 'unauthorized') return;
+    setCfgState('保存失败', true);
+    toast('保存失败：' + (e.message || '网络错误'), true);
+  } finally {
+    cfgSaving = false;
+    writeCfgInputs(readCfgInputs());
+  }
+}
+
+function stepCfg(which, delta) {
+  const id = which === 'daily' ? 'dailyInput' : 'acctInput';
+  const input = $(id);
+  input.value = clampCfg((Number(input.value) || 0) + delta);
+  writeCfgInputs(readCfgInputs());
 }
 
 // 切换口令：清掉本机存的口令并回到输入页，不动任何账号数据
@@ -1254,6 +1489,33 @@ tabs.forEach((t, i) => t.addEventListener('click', () => setTab(i)));
 $('tokenBtn').addEventListener('click', enter);
 $('guestBtn').addEventListener('click', enterGuest);
 $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
+// 管理员入口默认收起：点一下才展开输入框，游客入口始终是焦点
+$('adminToggle').addEventListener('click', () => {
+  const box = $('adminBox');
+  const open = box.hidden;
+  box.hidden = !open;
+  $('adminToggle').setAttribute('aria-expanded', String(open));
+  $('gateHint').textContent = '';
+  if (open) setTimeout(() => $('tokenInput').focus(), 30);
+});
+// 游客权限面板
+$('dailyMinus').addEventListener('click', () => stepCfg('daily', -1));
+$('dailyPlus').addEventListener('click', () => stepCfg('daily', 1));
+$('acctMinus').addEventListener('click', () => stepCfg('acct', -1));
+$('acctPlus').addEventListener('click', () => stepCfg('acct', 1));
+for (const id of ['dailyInput', 'acctInput']) {
+  $(id).addEventListener('input', () => writeCfgInputs(readCfgInputs()));
+  $(id).addEventListener('blur', () => writeCfgInputs(readCfgInputs()));
+}
+$('cfgPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-d]');
+  if (!b) return;
+  $('dailyInput').value = clampCfg(b.dataset.d);
+  $('acctInput').value = clampCfg(b.dataset.a);
+  writeCfgInputs(readCfgInputs());
+});
+$('cfgReset').addEventListener('click', () => { writeCfgInputs(guestCfg); setCfgState('已还原为已生效的设置', false); });
+$('cfgSave').addEventListener('click', saveGuestConfig);
 $('refreshBtn').addEventListener('click', newQr);
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);

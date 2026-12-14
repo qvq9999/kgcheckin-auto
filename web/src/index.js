@@ -68,10 +68,36 @@ const failKey = (ip) => `authfail:${ip}`
 const lockKey = (ip) => `authlock:${ip}`
 
 /* ---------- 游客加号配额 ---------- */
-// 游客（免口令）每天最多 3 次「新增账号」，同一个 IP 累计最多 2 个不同账号。
+// 游客（免口令）每天最多 N 次「新增账号」，同一个 IP 累计最多 M 个不同账号。
 // 管理员不受限；重复扫已有账号只是更新凭证，不消耗配额。
-const ADD_DAILY_LIMIT = 3
-const ADD_IP_ACCOUNT_LIMIT = 2
+// 数值由管理员在网页「账号管理 → 游客权限」里调，存在 KV 的 guestcfg 键上。
+const DEFAULT_DAILY_LIMIT = 3
+const DEFAULT_ACCT_LIMIT = 2
+const LIMIT_MIN = 0
+const LIMIT_MAX = 50
+const GUEST_CFG_KEY = 'guestcfg'
+
+/** 读管理员配置的游客配额；没配过就用默认值，非法值一律夹回范围内 */
+async function readGuestConfig(env) {
+  const fallback = { dailyLimit: DEFAULT_DAILY_LIMIT, acctLimit: DEFAULT_ACCT_LIMIT, updatedAt: null }
+  const raw = await env.STATE.get(GUEST_CFG_KEY)
+  if (!raw) return fallback
+  try {
+    const parsed = JSON.parse(raw)
+    const clamp = (v, d) => {
+      const n = Number(v)
+      if (!Number.isFinite(n)) return d
+      return Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.floor(n)))
+    }
+    return {
+      dailyLimit: clamp(parsed.dailyLimit, DEFAULT_DAILY_LIMIT),
+      acctLimit: clamp(parsed.acctLimit, DEFAULT_ACCT_LIMIT),
+      updatedAt: parsed.updatedAt || null,
+    }
+  } catch {
+    return fallback
+  }
+}
 
 /** 北京时间的日期串，跨天按国内零点算 */
 function cnDate(ts = Date.now()) {
@@ -94,28 +120,29 @@ async function readAddedAccounts(env, ip) {
 
 /** 当前 IP 的加号配额快照，前端直接拿去显示 */
 async function readAddQuota(env, ip, role) {
+  const cfg = await readGuestConfig(env)
   if (role === 'admin') {
     return {
       unlimited: true,
-      dailyLimit: ADD_DAILY_LIMIT,
+      dailyLimit: cfg.dailyLimit,
       used: 0,
-      left: ADD_DAILY_LIMIT,
-      acctLimit: ADD_IP_ACCOUNT_LIMIT,
+      left: cfg.dailyLimit,
+      acctLimit: cfg.acctLimit,
       acctUsed: 0,
-      acctLeft: ADD_IP_ACCOUNT_LIMIT,
+      acctLeft: cfg.acctLimit,
       canAdd: true,
     }
   }
   const used = Number(await env.STATE.get(addDayKey(ip))) || 0
   const added = await readAddedAccounts(env, ip)
-  const left = Math.max(0, ADD_DAILY_LIMIT - used)
-  const acctLeft = Math.max(0, ADD_IP_ACCOUNT_LIMIT - added.length)
+  const left = Math.max(0, cfg.dailyLimit - used)
+  const acctLeft = Math.max(0, cfg.acctLimit - added.length)
   return {
     unlimited: false,
-    dailyLimit: ADD_DAILY_LIMIT,
+    dailyLimit: cfg.dailyLimit,
     used,
     left,
-    acctLimit: ADD_IP_ACCOUNT_LIMIT,
+    acctLimit: cfg.acctLimit,
     acctUsed: added.length,
     acctLeft,
     canAdd: left > 0 && acctLeft > 0,
@@ -314,13 +341,13 @@ export default {
           const q = await readAddQuota(env, ip, role)
           if (q.left <= 0) {
             return json(
-              { ok: false, error: `今日扫码加号次数已用完（每天 ${ADD_DAILY_LIMIT} 次），明天再来`, quota: q },
+              { ok: false, error: `今日扫码加号次数已用完（每天 ${q.dailyLimit} 次），明天再来`, quota: q },
               429
             )
           }
           if (q.acctLeft <= 0) {
             return json(
-              { ok: false, error: `当前网络已添加过 ${ADD_IP_ACCOUNT_LIMIT} 个账号，无法再加新账号`, quota: q },
+              { ok: false, error: `当前网络已添加过 ${q.acctLimit} 个账号，无法再加新账号`, quota: q },
               429
             )
           }
@@ -371,6 +398,33 @@ export default {
           existed: existedBefore,
           quota: await readAddQuota(env, ip, role),
         })
+      }
+
+      // 管理员调整游客权限：每天可新增次数、单 IP 累计账号数
+      if (path === '/api/guest-config') {
+        const role = accessRole(request, env)
+        if (!role) return bad('口令不正确', 401)
+        if (role !== 'admin') return bad('只有管理员可以调整游客权限', 403)
+
+        if (request.method === 'GET') {
+          return json({ ok: true, config: await readGuestConfig(env), min: LIMIT_MIN, max: LIMIT_MAX })
+        }
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+
+        const body = await request.json().catch(() => null)
+        const pick = (v) => {
+          const n = Number(v)
+          if (!Number.isFinite(n)) return null
+          return Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.floor(n)))
+        }
+        const cur = await readGuestConfig(env)
+        const dailyLimit = body?.dailyLimit === undefined ? cur.dailyLimit : pick(body.dailyLimit)
+        const acctLimit = body?.acctLimit === undefined ? cur.acctLimit : pick(body.acctLimit)
+        if (dailyLimit === null || acctLimit === null) return bad('次数必须是数字')
+
+        const config = { dailyLimit, acctLimit, updatedAt: new Date().toISOString() }
+        await env.STATE.put(GUEST_CFG_KEY, JSON.stringify(config))
+        return json({ ok: true, config, min: LIMIT_MIN, max: LIMIT_MAX })
       }
 
       if (path === '/api/remove') {
