@@ -195,13 +195,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .chip.info{background:var(--info-bg);color:var(--info-fg)}
 .chip.ghost{background:rgba(255,255,255,.20);color:#fff}
 .chip.ghost::before{background:#fff}
-/* 状态筛选条与失败原因 */
-.filters{display:flex;gap:7px;overflow-x:auto;padding:1px 2px 0;scrollbar-width:none}
-.filters::-webkit-scrollbar{display:none}
-.fbtn{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(26,157,232,.18);
-  background:#fff;color:var(--muted);font-size:11.5px;padding:5px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
-.fbtn.on{background:var(--soft);border-color:rgba(26,157,232,.42);color:var(--blueDeep);font-weight:600}
-.fbtn .n{font-size:10.5px;opacity:.8}
+/* 失败或状态原因小字 */
 .item .detail{font-size:10.5px;color:var(--err-fg);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .detail.muted{color:var(--faint)}
 
@@ -397,7 +391,6 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             <input id="q" type="text" placeholder="搜索昵称或 userid" autocomplete="off">
           </div>
 
-                    <div class="filters" id="filters"></div>
           <div class="card listcard">
             <div class="listhead">
               <span class="t">全部账号 <b id="headCount">0</b><span class="chip ok" id="runChip">运行中</span></span>
@@ -553,7 +546,6 @@ let role = localStorage.getItem(LS_ROLE) || '';
 let state = { accounts: [], updatedAt: null };
 // 本次成功拉取的时间（点刷新就变），与 Actions 上报时间 updatedAt 分开
 let fetchedAt = null;
-let listFilter = 'all';
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: false };
 // 正在删除中的 userid 集合，防止重复点
 const deleting = new Set();
@@ -750,26 +742,6 @@ function vipState(v, today) {
   return { text: `VIP 至 ${d}`, level: 'ok' };
 }
 
-function renderFilters(counts) {
-  const box = $('filters');
-  if (!box) return;
-  const defs = [
-    ['all', '全部'],
-    ['relogin', '需重新扫码'],
-    ['failed', '签到失败'],
-    ['wait', '待签到'],
-    ['done', '今日正常'],
-  ];
-  box.textContent = '';
-  for (const [key, label] of defs) {
-    const b = el('button', 'fbtn' + (listFilter === key ? ' on' : ''), null);
-    b.type = 'button';
-    b.appendChild(document.createTextNode(label));
-    b.appendChild(el('span', 'n', String(counts[key] || 0)));
-    b.onclick = () => { listFilter = key; render(); };
-    box.appendChild(b);
-  }
-}
 function avatarOf(name, i) {
   const s = String(name || '?');
   let h = 0;
@@ -788,7 +760,6 @@ function render() {
   for (const s of st.values()) counts[s.key] += 1;
 
   const matched = all.filter((a) => {
-    if (listFilter !== 'all' && st.get(String(a.userid)).key !== listFilter) return false;
     if (!q) return true;
     return String(a.nickname || '').toLowerCase().includes(q) || String(a.userid).includes(q);
   });
@@ -803,13 +774,11 @@ function render() {
   $('ringTxt').textContent = all.length ? signed + '/' + all.length : '—';
   $('ringArc').setAttribute('stroke-dasharray', (all.length ? RING_LEN * signed / all.length : 0).toFixed(1) + ' ' + RING_LEN);
 
-  renderFilters(counts);
-
   list.textContent = '';
   if (!matched.length) {
     const box = el('div', 'empty');
     box.textContent = all.length
-      ? (q || listFilter !== 'all' ? '当前筛选下没有账号' : '没有匹配的账号，换个昵称或 userid 试试')
+      ? '没有匹配的账号，换个昵称或 userid 试试'
       : '还没有账号数据。添加成功后约 30 秒会同步过来。';
     list.appendChild(box);
   } else {
