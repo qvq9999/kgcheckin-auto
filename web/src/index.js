@@ -20,8 +20,6 @@
 //   GET/POST /api/guest-config  扫码用户配额（仅管理员）
 //   POST /internal/import   一次性把旧 USERINFO 里的凭证导入（Bearer SYNC_TOKEN）
 //   POST /internal/sign     手动签到 / 凭证自检 dry=1（Bearer SYNC_TOKEN 或管理员）
-//   POST /internal/sync     （兼容保留）Actions 上报账号状态
-//   POST /internal/remove   （兼容保留）Actions 删除回调
 //
 // 设计要点：
 //   1. 签到完全在 Worker 内完成：Cron 每 5 分钟推进一次，听歌 1 次 + 看广告最多 8 次；
@@ -36,7 +34,8 @@ import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo } from './kugou.js
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
-const SESSION_TTL = 600/** 身份会话有效期：30 天 */
+const SESSION_TTL = 600
+/** 身份会话有效期：30 天 */
 const ID_SESSION_TTL = 30 * 86400
 /** 剩余不足 15 天才续写一次，避免每次访问都产生 KV 写入 */
 const ID_SESSION_RENEW = 15 * 86400
@@ -46,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-16-a'
+const APP_VERSION = '2026-12-16-b'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -508,15 +507,19 @@ function bytesToB64(bytes) {
   return btoa(s)
 }
 
-let acctKeyPromise = null
+let acctKeyCache = null
 /**
  * 加密密钥：优先用 ACCT_KEY（32 字节 base64），没配就用 ADMIN_TOKEN 派生一个。
  * 两种方式都只在 Worker 内部使用，浏览器永远看不到。
+ * 缓存按"原始配置"记账：同一 isolate 里如果密钥变了（改了 ACCT_KEY / 换了环境），
+ * 会重新导入，而不是继续用旧的那把。
  */
 function acctKey(env) {
-  if (acctKeyPromise) return acctKeyPromise
-  acctKeyPromise = (async () => {
-    const raw = String(env.ACCT_KEY || '').trim()
+  const raw = String(env.ACCT_KEY || '').trim()
+  const seedStr = `kg-acct|${env.ADMIN_TOKEN || ''}|${env.SYNC_TOKEN || 'kgcheckin'}`
+  const sig = raw || seedStr
+  if (acctKeyCache && acctKeyCache.sig === sig) return acctKeyCache.promise
+  const promise = (async () => {
     if (raw) {
       try {
         const bytes = b64ToBytes(raw)
@@ -527,13 +530,11 @@ function acctKey(env) {
         // 配错了就退回派生密钥，不让整个站点挂掉
       }
     }
-    const seed = new TextEncoder().encode(
-      `kg-acct|${env.ADMIN_TOKEN || ''}|${env.SYNC_TOKEN || 'kgcheckin'}`
-    )
-    const digest = await crypto.subtle.digest('SHA-256', seed)
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seedStr))
     return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt'])
   })()
-  return acctKeyPromise
+  acctKeyCache = { sig, promise }
+  return promise
 }
 
 async function sealToken(env, token) {
@@ -562,6 +563,34 @@ function emptyCheckin(today) {
   return { date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, lastAt: 0 }
 }
 
+/* ---------- 每日签到时间（一律按北京时间算） ---------- */
+
+/** 没设时间 = 零点第一跳就开始（等于「尽量早」） */
+const DEFAULT_START = '00:00'
+
+/** 'HH:MM' → 当天第几分钟；格式不对返回 null */
+function parseHM(v) {
+  const m = String(v || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/** 现在是北京时间当天第几分钟 */
+function bjMinutes(ts = Date.now()) {
+  const d = new Date(ts + 8 * 3600 * 1000)
+  return d.getUTCHours() * 60 + d.getUTCMinutes()
+}
+
+/** 这个账号今天的开始时间（分钟），没配就是 0 点 */
+function startMinutes(acc) {
+  const m = parseHM(acc && acc.checkinAt)
+  return m === null ? 0 : m
+}
+
+/** 今天到点了吗 */
+function isDue(acc, nowMin = bjMinutes()) {
+  return nowMin >= startMinutes(acc)
+}
+
 /**
  * 推进一个账号的当天领取进度（一次只领 maxClaims 次，默认 1）。
  * 听歌：0 未做 / 1 成功 / 2 今日已领过
@@ -588,21 +617,20 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
 
   const cred = { token, userid: acc.userid }
 
-  // 周日换一次新 token（每天最多一次；失败就算了，老 token 继续用）
+  // 周日换一次新 token（每天最多试一次；失败就用老 token 继续，下周日再来）
   const bj = new Date(Date.now() + 8 * 3600 * 1000)
   if (bj.getUTCDay() === 0 && acc.tokenRefreshedAt !== today) {
     calls++
+    patch.tokenRefreshedAt = today
     try {
       const r = await refreshLoginToken(cred)
-      if (r.ok) {
-        patch.tokenRefreshedAt = today
-        if (r.token && r.token !== token) {
-          cred.token = r.token
-          patch.tokenEnc = await sealToken(env, r.token)
-        }
+      if (r.ok && r.token && r.token !== token) {
+        cred.token = r.token
+        patch.tokenEnc = await sealToken(env, r.token)
+        patch.tokenRefreshOk = true
       }
     } catch {
-      // 忽略：下次再说
+      // 忽略：老 token 还能用，下周日再试
     }
   }
 
@@ -668,7 +696,8 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
   // 3) 收尾：写回当天状态
   const already = ck.listen === 2 && ck.claims === 0
   const gotAny = ck.claims > 0 || ck.quota || already
-  const failed = ck.fails >= FAIL_MAX
+  // 已经领到过就算今天成功（哪怕后面被限流/失败提前收工），失败只在"一次都没领到"时才报
+  const ok = gotAny && !ck.authInvalid
 
   if (ck.done) {
     let vipExpiry = acc.vipExpiry || ''
@@ -681,19 +710,12 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
         // 查不到就沿用旧值
       }
     }
-    const ok = gotAny && !failed && !ck.authInvalid
     Object.assign(patch, {
       lastCheckin: today,
       ok,
       note: ok && already ? 'already' : '',
       vipExpiry,
-      error: ck.authInvalid
-        ? RELOGIN_MSG
-        : ok
-          ? ''
-          : failed
-            ? ck.lastError || '听歌或领取接口异常，今日未领取成功'
-            : '今日未领取成功',
+      error: ck.authInvalid ? RELOGIN_MSG : ok ? '' : ck.lastError || '今日未领取成功',
     })
   } else if (gotAny) {
     // 已经领到至少一次就先记成"今日已签"，后台继续把 8 次领满
@@ -763,15 +785,24 @@ async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
 }
 
 /**
- * 跑一轮签到：默认处理所有今天还没领完的账号，每个账号最多领 maxClaims 次。
+ * 跑一轮签到：默认处理"今天还没领完、而且已经到点"的账号，每个账号最多领 maxClaims 次。
+ * 处理顺序按 lastAt 从旧到新排，账号多了也是轮着来，不会总卡在前几个上。
  * @param {{only?: string, maxClaims?: number, limit?: number}} opts
  */
 async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10 } = {}) {
   const state = await readState(env)
   const today = cnDate()
+  const nowMin = bjMinutes()
   let list = state.accounts
-  if (only) list = list.filter((a) => String(a.userid) === String(only))
-  else list = list.filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
+  if (only) {
+    // 手工指定账号（管理页「立即签到」）不受定时约束
+    list = list.filter((a) => String(a.userid) === String(only))
+  } else {
+    list = list
+      .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
+      .filter((a) => isDue(a, nowMin))
+      .sort((a, b) => Number(a.checkin?.lastAt || 0) - Number(b.checkin?.lastAt || 0))
+  }
 
   const results = []
   let calls = 0
@@ -1135,20 +1166,69 @@ export default {
         })
       }
 
-      /* ---------- Actions 领取待添加凭证 ---------- */
-      if (path === '/internal/pending') {
-        const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-        if (!env.SYNC_TOKEN || !timingSafeEqual(token, env.SYNC_TOKEN)) return bad('forbidden', 403)
+      /* ---------- 每日签到时间：单账号 / 全部账号（仅管理员） ---------- */
+      if (path === '/api/schedule') {
+        if (!isAdmin(request, env)) return bad('只有管理员可以设置签到时间', 403)
+        if (request.method !== 'POST') return bad('method not allowed', 405)
 
-        const id = url.searchParams.get('id')
-        if (!id) return bad('缺少 id')
+        const body = await request.json().catch(() => null)
+        if (!body) return bad('请求体不是合法 JSON')
+        const all = Boolean(body.all)
+        const userid = String(body.userid || '').trim()
+        if (!all && !userid) return bad('需要 userid 或 all=true')
 
-        const raw = await env.STATE.get(`pending:${id}`)
-        if (!raw) return bad('待添加凭证不存在或已过期', 404)
+        // at 传空串 / null = 清除定时（回到默认 00:00 起）
+        const rawAt = body.at === undefined ? undefined : String(body.at ?? '').trim()
+        if (rawAt === undefined) return bad('缺少 at（HH:MM，传空表示恢复默认）')
+        let at = ''
+        if (rawAt) {
+          const m = parseHM(rawAt)
+          if (m === null) return bad('时间格式应为 HH:MM（00:00–23:59）')
+          at = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+        }
 
-        // 一次性领取：先删再返回，避免重复添加
-        await env.STATE.delete(`pending:${id}`)
-        return json({ ok: true, ...JSON.parse(raw) })
+        const state = await readState(env)
+        let updated = 0
+        const accounts = state.accounts.map((a) => {
+          if (!all && String(a.userid) !== userid) return a
+          updated += 1
+          const next = { ...a }
+          if (at) next.checkinAt = at
+          else delete next.checkinAt
+          return next
+        })
+        if (!updated) return bad('该账号不在列表中', 404)
+
+        await env.STATE.put(
+          'accounts',
+          JSON.stringify({ accounts, updatedAt: state.updatedAt, source: state.source })
+        )
+
+        // 立刻签一次：到点前也能手动补（和「立即签到」同一个入口）
+        let tick = null
+        if (body.runNow && !all && userid) {
+          try {
+            tick = await runSigninTick(env, { only: userid, maxClaims: 2 })
+          } catch {
+            // 签到失败不影响时间设置的结果
+          }
+        }
+
+        return json({
+          ok: true,
+          checkinAt: at || null,
+          updated,
+          runNow: Boolean(body.runNow),
+          tick,
+          accounts: accounts.map((a) => {
+            const s = stripSecret(a)
+            return {
+              userid: s.userid,
+              nickname: s.nickname,
+              checkinAt: s.checkinAt || null,
+            }
+          }),
+        })
       }
 
       /* ---------- 账号列表 ---------- */
@@ -1282,43 +1362,7 @@ export default {
         })
       }
 
-      /* ---------- Actions 上报账号状态 ---------- */
-      if (path === '/internal/sync') {
-        const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-        if (!env.SYNC_TOKEN || !timingSafeEqual(token, env.SYNC_TOKEN)) return bad('forbidden', 403)
-
-        const body = await request.json().catch(() => null)
-        if (!body || !Array.isArray(body.accounts)) return bad('accounts 必须是数组')
-
-        const state = await mergeAccounts(env, body.accounts, { touch: true, source: body.source })
-        return json({ ok: true, total: state.accounts.length, updatedAt: state.updatedAt })
-      }
-
-      /* ---------- Actions 删除完成回调 ---------- */
-      if (path === '/internal/remove') {
-        const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-        if (!env.SYNC_TOKEN || !timingSafeEqual(token, env.SYNC_TOKEN)) return bad('forbidden', 403)
-
-        const body = await request.json().catch(() => null)
-        const userid = String(body?.userid || '').trim()
-        if (!userid) return bad('缺少 userid')
-
-        const state = await readState(env)
-        const accounts = state.accounts.filter((a) => String(a.userid) !== userid)
-        const removed = state.accounts.length - accounts.length
-
-        await env.STATE.put(
-          'accounts',
-          JSON.stringify({
-            accounts,
-            updatedAt: new Date().toISOString(),
-            source: 'remove',
-          })
-        )
-        return json({ ok: true, removed, total: accounts.length })
-      }
-
-      if (path.startsWith('/api/')) return bad('not found', 404)
+      if (path.startsWith('/api/') || path.startsWith('/internal/')) return bad('not found', 404)
 
       if (env.ASSETS) return env.ASSETS.fetch(request)
       return new Response('Not Found', { status: 404 })
@@ -1344,39 +1388,8 @@ async function readState(env) {
 }
 
 /**
- * 按 userid 合并账号元数据。
- * 只存昵称 / 签到状态 / VIP 到期时间，绝不存 token。
- * 未知的旧字段一律保留（addedBy / lastClaimAt / claims 等靠这个不被覆盖）。
+ * 只改某一条账号的元数据，不动 updatedAt（避免把"数据更新时间"刷成管理操作时间）
  */
-async function mergeAccounts(env, incoming, { touch = true, source = 'add' } = {}) {
-  const state = await readState(env)
-  const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
-
-  for (const item of incoming) {
-    const userid = String(item.userid ?? '').trim()
-    if (!userid) continue
-    const prev = byId.get(userid) || { userid, addedAt: new Date().toISOString() }
-    const next = { ...prev }
-    if (item.nickname) next.nickname = String(item.nickname)
-    if (item.lastCheckin) next.lastCheckin = String(item.lastCheckin)
-    if (typeof item.ok === 'boolean') next.ok = item.ok
-    if (item.note !== undefined) next.note = String(item.note)
-    if (item.vipExpiry) next.vipExpiry = String(item.vipExpiry)
-    if (item.error) next.error = String(item.error)
-    else if (item.ok === true) next.error = ''
-    byId.set(userid, next)
-  }
-
-  const merged = {
-    accounts: [...byId.values()].sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))),
-    updatedAt: touch ? new Date().toISOString() : state.updatedAt,
-    source,
-  }
-  await env.STATE.put('accounts', JSON.stringify(merged))
-  return merged
-}
-
-/** 只改某一条账号的元数据，不动 updatedAt（避免把"数据更新时间"刷成管理操作时间） */
 async function patchAccountMeta(env, userid, patch) {
   const state = await readState(env)
   const idx = state.accounts.findIndex((a) => String(a.userid) === String(userid))

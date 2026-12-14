@@ -297,6 +297,30 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   border:1px solid rgba(208,50,58,.22);background:var(--err-bg);color:var(--err-fg)}
 .adel:active{background:#FBE3E4}
 .adel:disabled{opacity:.5;cursor:default}
+/* 管理页：每日签到时间按钮 + 时间设置弹窗 */
+.item .right{display:flex;align-items:center;gap:6px}
+.asched{flex:0 0 auto;height:30px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:11.5px;
+  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:#1878BC}
+.asched:active{background:#E4F2FC}
+.asched:disabled{opacity:.5;cursor:default}
+.headsched{flex:0 0 auto;height:26px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:11px;
+  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blue)}
+.headsched:active{background:#F0F8FE}
+.schedrow{display:flex;align-items:center;gap:10px;margin-top:12px}
+.schedrow input[type=time]{flex:1;height:44px;border-radius:11px;border:1px solid rgba(26,157,232,.25);
+  background:#fff;color:var(--text);font-size:17px;font-family:inherit;padding:0 12px;letter-spacing:.5px}
+.schedpresets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.schedpresets button{flex:0 0 auto;height:28px;padding:0 11px;border-radius:999px;font-size:11.5px;cursor:pointer;
+  border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blue);font-family:inherit}
+.schedpresets button:active{background:#F0F8FE}
+.schedall{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin-top:12px;cursor:pointer}
+.schedall input{width:15px;height:15px;accent-color:var(--blue)}
+.schednote{font-size:11.5px;color:var(--faint);line-height:1.6;margin:10px 0 0}
+.schedfoot{display:flex;gap:8px;margin-top:9px}
+.schedfoot button{flex:1;height:36px;border-radius:10px;font-size:12.5px;cursor:pointer;font-family:inherit;
+  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--blue)}
+.schedfoot button:active{background:#F0F8FE}
+.schedfoot button:disabled{opacity:.45;cursor:default}
 .myrow .right{display:flex;align-items:center;gap:6px}
 .myrow .act{
   flex:0 0 auto;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue);
@@ -862,6 +886,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <div class="listhead">
                 <span class="t">全部账号 <b id="adminTotal">0</b></span>
                 <span class="right">
+                  <button class="headsched" id="adminSched" type="button">统一时间</button>
                   <span class="time" id="adminTime">—</span>
                   <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
@@ -1004,6 +1029,35 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </div>
   </div>
 
+  <!-- ============ 每日签到时间 ============ -->
+  <div class="modal" id="schedModal" hidden>
+    <div class="modalbox">
+      <h3>每日签到时间</h3>
+      <p class="who" id="schedWho"></p>
+      <p class="id">按北京时间。到点后每 5 分钟领一次，8 次约 40 分钟领满。</p>
+      <div class="schedrow">
+        <input type="time" id="schedTime" step="300" aria-label="每日签到时间">
+      </div>
+      <div class="schedpresets" id="schedPresets">
+        <button type="button" data-t="00:05">00:05</button>
+        <button type="button" data-t="06:00">06:00</button>
+        <button type="button" data-t="08:00">08:00</button>
+        <button type="button" data-t="12:00">12:00</button>
+        <button type="button" data-t="20:00">20:00</button>
+      </div>
+      <label class="schedall" id="schedAllWrap"><input type="checkbox" id="schedAll"> 同时应用到全部账号</label>
+      <p class="schednote">点「恢复默认」= 每天 00:00 起自动开始。别晚于 23:00，否则最后几次可能跨到第二天。</p>
+      <div class="modalactions">
+        <button id="schedCancel" type="button">取消</button>
+        <button class="ok primary" id="schedSave" type="button">保存</button>
+      </div>
+      <div class="schedfoot">
+        <button id="schedNow" type="button">立即签到</button>
+        <button id="schedClear" type="button">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ 二次确认弹窗 ============ -->
   <div class="modal" id="confirm" hidden>
     <div class="modalbox">
@@ -1025,7 +1079,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
  * 管理员：口令只存在本机 localStorage，每次请求带 X-Auth。
  */
 const LS_ADMIN = 'kgcheckin_admin';
-const QR_TTL = 120;
+const QR_TTL = 300;          // 二维码倒计时（真实过期以接口返回 status=0 为准）
 const RING_LEN = 197.9; // 2πr, r = 31.5
 
 let adminToken = localStorage.getItem(LS_ADMIN) || '';
@@ -1049,11 +1103,11 @@ const AV_GRAD = [
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
-// 本地日期（北京时间由设备决定）。不能用 toISOString，那是 UTC，
-// 凌晨 0-8 点会算成前一天，导致"今日已签"判断错误。
+// 今天（北京日期）。不能直接用本地时区/UTC：服务端按北京时间切日，
+// 设备时区不是 +8 或系统时钟有偏差时，"今日已签"判断会和后端错开一天。
 function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
 // 相对时间：刚刚 / N 分钟前 / N 小时前
@@ -1600,6 +1654,17 @@ function claimText(a, today) {
   return '';
 }
 
+/** 现在北京时间是当天第几分钟 */
+function bjNowMin() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+function hhmmToMin(v) {
+  const m = String(v || '').match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
 function accountStatus(a, today) {
   const err = String(a.error || '');
   if (/token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i.test(err)) {
@@ -1612,6 +1677,16 @@ function accountStatus(a, today) {
   }
   if (a.ok === false) {
     return { key: 'failed', level: 'err', label: '签到失败', detail: err || '今日未签到成功，等下一次自动任务即可' };
+  }
+  // 定了今天的时间还没到：如实说"几点开始"，别让人以为漏签了
+  const start = hhmmToMin(a.checkinAt);
+  if (start !== null && bjNowMin() < start) {
+    return {
+      key: 'wait',
+      level: 'wait',
+      label: '待签到',
+      detail: `今天 ${a.checkinAt} 开始自动领取` + (a.lastCheckin ? ` · 上次 ${a.lastCheckin}` : ''),
+    };
   }
   if (!a.lastCheckin) {
     return { key: 'wait', level: 'wait', label: '待首次签到', detail: '账号已添加，尚未执行签到' };
@@ -1770,6 +1845,12 @@ function renderAdmin() {
 
     const right = el('div', 'right');
     const userid = String(a.userid);
+    // 每日签到时间：没设过就显示默认
+    const sched = el('button', 'asched', a.checkinAt ? '每日 ' + a.checkinAt : '默认 00:00');
+    sched.type = 'button';
+    sched.title = '设置这个账号的每日签到时间';
+    sched.addEventListener('click', () => openSchedule(a));
+    right.appendChild(sched);
     const btn = el('button', 'adel');
     btn.type = 'button';
     if (deleting.has(userid)) {
@@ -1784,6 +1865,80 @@ function renderAdmin() {
     item.append(av, body, right);
     list.appendChild(item);
   });
+}
+
+/* ================= 每日签到时间 ================= */
+
+/** 当前正在设置的账号；'all' 表示批量 */
+let schedTarget = null;
+
+function openSchedule(acc) {
+  schedTarget = acc ? acc : 'all';
+  const batch = schedTarget === 'all';
+  $('schedWho').textContent = batch ? '应用到全部账号' : '账号：' + (acc.nickname || '（未获取昵称）');
+  const cur = batch ? '' : String(acc.checkinAt || '');
+  $('schedTime').value = cur || '00:00';
+  $('schedAllWrap').hidden = batch;
+  $('schedAll').checked = false;
+  $('schedNow').disabled = batch;
+  $('schedNow').title = batch ? '批量设置下不支持立即签到' : '';
+  $('schedClear').disabled = false;
+  $('schedModal').hidden = false;
+  setTimeout(() => { try { $('schedTime').focus(); } catch (_) {} }, 30);
+}
+
+function closeSchedule() {
+  $('schedModal').hidden = true;
+  schedTarget = null;
+}
+
+/**
+ * 保存 / 立即签到 / 恢复默认，三个动作共用一次请求。
+ * @param {{runNow?: boolean, clear?: boolean}} opts
+ */
+async function saveSchedule(opts = {}) {
+  if (!schedTarget) return;
+  const batch = schedTarget === 'all';
+  const at = opts.clear ? '' : ($('schedTime').value || '').trim();
+  if (!opts.clear && !/^\d{2}:\d{2}$/.test(at)) { toast('请选择时间', true); return; }
+
+  const toAll = batch || (!batch && !$('schedAllWrap').hidden && $('schedAll').checked);
+  const body = toAll
+    ? { all: true, at }
+    : { userid: String(schedTarget.userid), at, runNow: Boolean(opts.runNow) };
+
+  $('schedSave').disabled = true;
+  $('schedNow').disabled = true;
+  $('schedClear').disabled = true;
+  try {
+    const res = await api('/api/schedule', { method: 'POST', body: JSON.stringify(body) });
+    // 本地先改，省一次全量拉取
+    if (toAll) {
+      for (const a of state.accounts || []) {
+        if (res.checkinAt) a.checkinAt = res.checkinAt;
+        else delete a.checkinAt;
+      }
+    } else {
+      const a = (state.accounts || []).find((x) => String(x.userid) === String(body.userid));
+      if (a) { if (res.checkinAt) a.checkinAt = res.checkinAt; else delete a.checkinAt; }
+    }
+    closeSchedule();
+    renderAdmin();
+    render();
+    toast(opts.clear
+      ? '已恢复默认时间（每天 00:00 起）'
+      : (toAll ? `全部账号已设为每天 ${at}` : `已设为每天 ${at} 起`));
+    if (opts.runNow) {
+      startCheckinPolling(String(body.userid));
+      loadAccounts({ silent: true });
+    }
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('保存失败：' + (e.message || '网络错误'), true);
+  } finally {
+    $('schedSave').disabled = false;
+    $('schedNow').disabled = batch || $('schedAll').checked;
+    $('schedClear').disabled = false;
+  }
 }
 
 let deletingTarget = null;
@@ -1875,9 +2030,9 @@ function applyRunChip(run) {
   const chip = $('runChip');
   if (!run) return;
   if (run.status === 'in_progress' || run.status === 'queued') {
-    chip.className = 'chip wait'; chip.textContent = '同步中';
+    chip.className = 'chip wait'; chip.textContent = '领取中';
   } else if (run.conclusion === 'success') {
-    chip.className = 'chip ok'; chip.textContent = '运行中';
+    chip.className = 'chip ok'; chip.textContent = '自动领取';
   } else if (run.conclusion) {
     chip.className = 'chip err'; chip.textContent = '上次失败';
   }
@@ -2389,6 +2544,21 @@ $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
 $('modalCancel').addEventListener('click', closeModal);
 $('modalOk').addEventListener('click', confirmDelete);
+$('adminSched').addEventListener('click', () => openSchedule(null));
+$('schedCancel').addEventListener('click', closeSchedule);
+$('schedSave').addEventListener('click', () => saveSchedule({}));
+$('schedNow').addEventListener('click', () => saveSchedule({ runNow: true }));
+$('schedClear').addEventListener('click', () => saveSchedule({ clear: true }));
+$('schedPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-t]');
+  if (!b) return;
+  $('schedTime').value = b.dataset.t;
+});
+// 勾了"应用到全部账号"就不能点"立即签到"（批量只改时间，不触发签到）
+$('schedAll').addEventListener('change', () => {
+  $('schedNow').disabled = schedTarget === 'all' || $('schedAll').checked;
+});
+$('schedModal').addEventListener('click', (e) => { if (e.target === $('schedModal')) closeSchedule(); });
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
 $('cfmCancel').addEventListener('click', () => closeConfirm(false));
 $('cfmOk').addEventListener('click', () => closeConfirm(true));
@@ -2398,6 +2568,7 @@ document.addEventListener('keydown', (e) => {
   // 扫码窗口不响应 Esc（只允许点 × 关闭）
   if (!$('confirm').hidden) closeConfirm(false);
   else if (!$('modal').hidden) closeModal();
+  else if (!$('schedModal').hidden) closeSchedule();
 });
 $('q').addEventListener('input', render);
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });

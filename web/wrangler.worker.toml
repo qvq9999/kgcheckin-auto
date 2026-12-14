@@ -21,14 +21,8 @@ binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 [vars]
-# worker = 由 Worker 自己签到（默认）；dispatch = 退回旧 GitHub Actions 通道（应急用）
-SIGNIN_MODE = "worker"
 # 每跳每个账号最多领几次（1 次 = 5 分钟一轮，8 次约 40 分钟）
 SIGNIN_CLAIMS = "1"
-# 下面几项只在 SIGNIN_MODE=dispatch 的应急通道里用到，平时可忽略
-GH_REPO = "qvq9999/kgcheckin-auto"
-CHECKIN_WORKFLOW = "签到.yml"
-GH_REF = "main"
 
 # 密钥用 wrangler secret put 设置：
 #   ADMIN_TOKEN   管理员口令（可删除账号、进管理页、调配额）

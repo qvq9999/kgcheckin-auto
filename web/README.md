@@ -53,6 +53,19 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 凭证失效会写 `登录凭证已失效，重新扫码即可恢复`，前端据此显示「需重新扫码」。
 
+### 每个账号的每日开始时间（`checkinAt`）
+
+账号记录可以带一个 `checkinAt: "HH:MM"`（北京时间）。规则：
+
+- 没配 = 默认 `00:00`，Cron 每跳都会推进它；
+- 配了 = 只有北京时间的「当天第几分钟 ≥ 该时间」时 Cron 才会推进，`isDue()` 过滤；
+- 非 `only` 路径的处理顺序：先滤掉当天 `done` 的 → 再滤掉没到点的 → 按 `checkin.lastAt` 升序（0 优先）→ 取前 `limit` 个。这样账号多时是轮转，不会总有账号排在队尾吃不到；
+- `only` 路径（管理页「立即签到」、`/internal/sign`）**不受时间门控**，随时可以手动补；
+- 当天已经 `done` 的账号改时间当天不生效，次日生效；
+- 设在 23:00 之后等于跨天：那一跳要等次日 00:00 之后的第一个 Cron。
+
+前端只做展示和编辑（`POST /api/schedule`），真正的门控在 Worker 的 `scheduled()` 里。
+
 ## 身份与权限
 
 - **游客**：点一下就进（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），会话只存已验证的 userid 列表、昵称与资料，**不存 token**。
@@ -144,10 +157,15 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/commit` | 凭证加密入库 + 当场签一次，返回 `existed` 与配额快照 |
 | GET | `/api/accounts` | 账号元数据：管理员全部，游客只看自己验证过的（未登录 401） |
 | POST | `/api/remove` | 删除账号（仅 admin），直接删 KV |
+| POST | `/api/schedule` | 设置账号每日开始时间（仅 admin）。`{userid \| all:true, at:'HH:MM' \| '' , runNow?}` |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额（仅 admin） |
 | POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或管理员 |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
+
+`POST /api/schedule` 的约定：`at` 必须是 `HH:MM`（否则 400）；传空串表示清除、回到默认 00:00；
+`all:true` 应用到全部账号；`runNow:true` 表示顺手对这个账号立刻跑一轮（批量时不支持）。
+返回里带 `checkinAt` 与最新的账号时间表，前端据此重绘。
 
 ## 加号与删号
 
