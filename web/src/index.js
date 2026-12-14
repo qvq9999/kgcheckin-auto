@@ -41,11 +41,11 @@ const ID_SESSION_TTL = 30 * 86400
 const ID_SESSION_RENEW = 15 * 86400
 const COOKIE_NAME = 'kg_sess'
 /**
- * 前端版本号：每次发新版都改一下。
- * 页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
+ * 前端版本号：**用改代码那天的真实日期**，同一天改多次依次加 a、b、c…
+ * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-16-d'
+const APP_VERSION = '2026-12-14-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 

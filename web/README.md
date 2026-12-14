@@ -41,7 +41,7 @@ Cloudflare Cron(*/5) ──> scheduled() ──> runSigninTick() ──> 酷狗�
 Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 次。账号记录里的 `checkin` 保存当天进度：
 
 ```json
-{ "date": "2026-12-16", "listen": 1, "claims": 5, "quota": false,
+{ "date": "2026-12-14", "listen": 1, "claims": 5, "quota": false,
   "done": false, "fails": 0, "lastAt": 1734336000000 }
 ```
 
@@ -136,7 +136,7 @@ npx wrangler pages deploy --branch main --commit-dirty=true
 ```
 
 > Pages 改密钥要重新 deploy 才生效；Worker 改密钥即时生效。
-> 每次发版改一下 `src/index.js` 的 `APP_VERSION`，`/api/session` 会下发它，页面据此带 `?v=` 重载绕开缓存。
+> 每次发版改一下 `src/index.js` 的 `APP_VERSION`：**用改代码当天的真实日期 + 当天序号**（如 `2026-12-14-a`，同一天第二次改动写 `-b`），不要用计划日期。`/api/session` 会下发它，页面据此带 `?v=` 重载绕开缓存。
 
 本地调试：
 

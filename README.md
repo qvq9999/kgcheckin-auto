@@ -3,7 +3,7 @@
 酷狗概念版 VIP 的每日自动签到（听歌 + 看广告领取），**整条链路只跑在 Cloudflare 上**：Worker 自己定时、自己持有加密后的登录凭证、自己签到，外加一个手机和电脑都能用的网页控制台。
 
 - 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-console.pages.dev`、`https://kgcheckin-web.your-subdomain.workers.dev`）
-- 当前版本：`2026-12-16-c`
+- 当前版本：`2026-12-14-a`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
 - 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、两份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
 
 ## 界面预览
