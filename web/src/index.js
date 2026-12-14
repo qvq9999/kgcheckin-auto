@@ -15,7 +15,7 @@
 //   GET  /api/qr/status     查询扫码状态；status=4 时写身份会话（下发 Cookie）+ 一次性凭证
 //   POST /api/commit        用一次性凭证把账号加入签到列表（凭证加密入库，Worker 自己签）
 //   GET  /api/accounts      账号元数据：管理员全部，扫码用户只看自己验证过的
-//   POST /api/remove        删除账号（仅管理员）→ 直接从 KV 删除
+//   POST /api/remove        删除账号（管理员任意账号 / 扫码用户自己的账号）→ 直接从 KV 删除
 //   POST /api/logout        退出扫码登录（写注销标记 + 清 Cookie）
 //   GET/POST /api/guest-config  扫码用户配额（仅管理员）
 //   POST /internal/import   一次性把旧 USERINFO 里的凭证导入（Bearer SYNC_TOKEN）
@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-14-f'
+const APP_VERSION = '2026-12-14-g'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -531,6 +531,80 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
   if (info.error) profile.infoError = info.error
   if (grade.error) profile.gradeError = grade.error
   return profile
+}
+
+/** 「我的」页账号资料后台自动刷新的最小间隔（毫秒） */
+const PROFILE_REFRESH_MS = 5 * 60 * 1000
+const PROFILE_REFRESH_CONCURRENCY = 4
+
+/**
+ * 登录态下自动刷新「我的」页账号资料：
+ * 用账号入库的加密凭证（tokenEnc）重新拉取头像 / 等级 / 听歌时长，
+ * 只覆盖本会话已验证过、且在签到列表里的账号。
+ * - 资料未过期（默认 5 分钟）时直接跳过，避免每次请求都打上游；
+ * - 单个账号失败保留旧资料，下次再试；
+ * - 写回会话时按原有过期时间计算 TTL，不延长会话有效期。
+ * @returns {Promise<number>} 成功刷新几个账号
+ */
+async function refreshSessionProfiles(env, session, state, { force = false } = {}) {
+  if (!session || !Array.isArray(session.userids) || !session.userids.length) return 0
+  const now = Date.now()
+  const targets = []
+  for (const id of session.userids) {
+    const acc = state.accounts.find((a) => String(a.userid) === String(id))
+    if (!acc || !acc.tokenEnc) continue
+    const prev = session.profiles[id]
+    const fresh = prev && now - Number(prev.fetchedAt || 0) < PROFILE_REFRESH_MS
+    if (!force && fresh) continue
+    const token = await openToken(env, acc.tokenEnc)
+    if (!token) continue
+    targets.push({ id, token, acc })
+  }
+  if (!targets.length) return 0
+
+  let refreshed = 0
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < targets.length) {
+      const t = targets[cursor++]
+      try {
+        const profile = await fetchProfile({
+          token: t.token,
+          userid: t.id,
+          nickname: t.acc.nickname || '',
+        })
+        if (!profile || !profile.ok) continue
+        session.profiles[t.id] = profile
+        if (profile.nickname) session.nicks[t.id] = profile.nickname
+        refreshed += 1
+      } catch {
+        // 单账号资料失败不影响其他账号
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(PROFILE_REFRESH_CONCURRENCY, targets.length) }, worker)
+  )
+  if (refreshed > 0 && Number(session.exp) > now) {
+    const ttl = Math.max(60, Math.ceil((Number(session.exp) - now) / 1000))
+    try {
+      await env.STATE.put(
+        idSessionKey(session.id),
+        JSON.stringify({
+          userids: session.userids,
+          nicks: session.nicks,
+          profiles: session.profiles,
+          last: session.last,
+          createdAt: session.createdAt,
+          exp: session.exp,
+        }),
+        { expirationTtl: ttl }
+      )
+    } catch {
+      // 写失败只影响下次刷新，不影响本次返回
+    }
+  }
+  return refreshed
 }
 
 /* =====================================================================
@@ -1594,6 +1668,15 @@ export default {
           env.STATE.get('cron:last').catch(() => null),
           readAddQuota(env, clientIp(request), me.role),
         ])
+        const cookie = await maybeRenewSession(request, env, me.session)
+        // 登录状态下自动刷新「我的」页资料（超过间隔才真正请求上游）
+        if (me.role === 'user' && me.session) {
+          try {
+            await refreshSessionProfiles(env, me.session, state)
+          } catch {
+            // 资料刷新失败不影响账号列表
+          }
+        }
         // 签到在 Worker 内就地推进，这里只需要告诉页面"有没有正在跑的批次"
         const now = Date.now()
         const active = state.accounts.some(
@@ -1613,7 +1696,6 @@ export default {
           accounts = accounts.filter((a) => mine.has(String(a.userid))).map(stripAdminFields)
         }
 
-        const cookie = await maybeRenewSession(request, env, me.session)
         return json(
           {
             ok: true,

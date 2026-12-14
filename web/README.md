@@ -7,8 +7,8 @@
 
 页面、接口与 Cron 签到只跑在同一个 Worker 上（`wrangler.worker.toml` 的 `[triggers]`）。
 
-手机打开 → 游客登录 → 「我的」页扫码 → 加入签到，只看到自己账号的状态；
-管理员口令登录后「我的」页变成「管理」页，看全部账号、删号、调游客配额。
+手机打开 → 「用酷狗 APP 扫码」登录 → 「我的」页继续添加账号 → 加入签到，只看到自己账号的状态；
+管理员口令登录后第二页显示为「管理」页，看全部账号、删号、调游客配额。
 
 电脑和手机是同一份页面，靠媒体查询切换版式：≤999px 底部胶囊导航的单列版式；
 ≥1000px 整高左侧栏 + 顶部蓝色状态条 + 宽内容区，1000–1199px 双栏自动落成单栏。
@@ -33,7 +33,7 @@ Cloudflare Cron(*/5) ──> scheduled() ──> runSigninTick() ──> 酷狗�
 - 扫码拿到 token 后立刻 `AES-GCM` 加密（密钥 `ACCT_KEY`，32 字节 base64），存在账号记录的 `tokenEnc` 字段；
 - 只有签到那一刻才解密，用完即弃；
 - `/api/accounts` 在返回前统一剔除 `tokenEnc` / `tokenRefreshedAt`，管理员也拿不到；
-- `ACCT_KEY` 没配时会用 `SHA-256('kg-acct|'+ADMIN_TOKEN+'|'+SYNC_TOKEN)` 派生，能跑，但换 `ADMIN_TOKEN` 就会让已有凭证全部解不开。
+- `ACCT_KEY` 没配时会用 `SHA-256('kg-acct|'+ADMIN_TOKEN+'|'+SYNC_TOKEN)` 派生，能跑，但换 `ADMIN_TOKEN` / `SYNC_TOKEN` 就会让已有凭证全部解不开。
 
 ## 签到节奏与状态字段
 
@@ -67,7 +67,8 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 ## 身份与权限
 
-- **游客**：点一下就进（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
+- **扫码用户**：点「用酷狗 APP 扫码」登录（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
+- **资料自动更新**：登录状态下打开/切到「我的」页或每 10 分钟刷新时，`/api/accounts` 会用账号已入库的加密凭证重新拉取头像、等级、听歌时长（单账号 5 分钟内不重复请求），失败保留旧资料，写回时沿用会话原有过期时间。
 - **管理员**：口令登录（`ADMIN_TOKEN`），看全部账号、删号、调游客配额；也可以扫码。
 - **未登录**：只看不含账号细节的公共统计。
 
@@ -97,6 +98,8 @@ KV 键：
 | `sess:<id>` | 一次性扫码凭证（含加密后的 `tokenEnc`），只用于「加入签到」 | 10 分钟 |
 | `guestcfg` | 管理员配置的配额 | 长期 |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
+| `authfail:<ip>` / `authlock:<ip>` | 管理员口令失败计数 / 锁定标记 | 10 分钟 / 10 分钟 |
+| `cron:lock` | Cron 防重入锁（当前时间 + 270 秒），每跳读写删 | 270 秒 |
 | `cron:last` | 最近一次有实际推进的 Cron 摘要 | 长期 |
 | `cron:beat` | 定时任务心跳（每小时最多写一次） | 长期 |
 | `oplog` | 运行日志环形数组，只留最近 120 条 | 长期 |
@@ -118,9 +121,9 @@ npx wrangler kv namespace create STATE      # 仅首次，id 填进 wrangler.wor
 **Worker（网页入口 + 签到引擎）**
 
 ```bash
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler secret put SYNC_TOKEN
-npx wrangler secret put ACCT_KEY
+npx wrangler secret put ADMIN_TOKEN -c wrangler.worker.toml
+npx wrangler secret put SYNC_TOKEN -c wrangler.worker.toml
+npx wrangler secret put ACCT_KEY -c wrangler.worker.toml
 npx wrangler deploy -c wrangler.worker.toml
 ```
 
@@ -146,8 +149,8 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/qr/new` | 生成二维码（key + SVG） |
 | GET | `/api/qr/status` | 查扫码状态；成功时下发会话 Cookie，返回一次性 `sessionId`、`inList`、`needsRelogin`、`profile` |
 | POST | `/api/commit` | 凭证加密入库 + 当场签一次，返回 `existed` 与配额快照 |
-| GET | `/api/accounts` | 账号元数据：管理员全部，游客只看自己验证过的（未登录 401） |
-| POST | `/api/remove` | 删除账号（仅 admin），直接删 KV |
+| GET | `/api/accounts` | 账号元数据：管理员全部，扫码用户只看自己验证过的（未登录 401） |
+| POST | `/api/remove` | 删除账号：admin 可删任意账号，扫码用户可删自己验证过的账号，直接从 KV 删除 |
 | POST | `/api/schedule` | 设置账号每日开始时间（仅 admin）。`{userid \| all:true, at:'HH:MM' \| '' , runNow?}` |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额（仅 admin） |
@@ -187,7 +190,7 @@ KV 没有原子追加，并发时可能丢最新几条——日志只用于观�
 
 **加号**：`/api/commit` 校验配额 → 加密凭证写 `accounts` → 立刻 `runSigninTick({only})` 走听歌 + 最多 2 次领取 → 页面轮到「今日已签」即停。
 
-**删号**：`/api/remove` 直接从 `accounts` 里删掉那一条，签到结束回写时按 userid 匹配，删掉的账号不会被写回来。
+**删号**：`/api/remove` 直接从 `accounts` 里删掉那一条，签到结束回写时按 userid 匹配，删掉的账号不会被写回来；扫码用户只能删自己会话里验证过的账号，并会从会话里同步摘除。
 
 ## 重复扫码同一个账号
 

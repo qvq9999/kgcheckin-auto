@@ -3,7 +3,7 @@
 酷狗概念版 VIP 的每日自动签到（听歌 + 看广告领取），**整条链路只跑在 Cloudflare 上**：Worker 自己定时、自己持有加密后的登录凭证、自己签到，外加一个手机和电脑都能用的网页控制台。
 
 - 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-web.your-subdomain.workers.dev`）
-- 当前版本：`2026-12-14-f`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
+- 当前版本：`2026-12-14-g`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
 - 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、一份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
 
 ## 界面预览
@@ -30,8 +30,9 @@ PC 端管理页（管理员）：逐账号设置每日签到时间、一键删�
 
 - **全自动领取**：Worker Cron 每 5 分钟一跳，账号到点就自动跑「听歌领取 1 次 + 看广告最多 8 次」，通常 40 分钟内领满。
 - **扫一次就托管**：网页里扫码登录酷狗账号，凭证用 AES-GCM 加密存进 KV，之后不需要你开着浏览器。
-- **只属于你的账号**：扫码即身份。游客只看到自己扫码验证过的账号，管理员看全部。
+- **只属于你的账号**：扫码即身份。扫码用户只看到自己扫码验证过的账号，管理员看全部。
 - **逐账号定时**：可以给每个账号单独设每日开始时间（比如 08:30），到点才推进，没到点显示「今日待签」而不是漏签。
+- **资料自动更新**：登录状态下「我的」页会自动刷新头像、等级和听歌时长，不用重新扫码。
 - **状态可信**：`今日已签` / `今日待签` / `签到失败` / `需重新扫码`，失败原因直接写在行内。
 - **运行日志**：管理页一个窗口看完签到流水、设置变更、定时任务是否还在跳。
 - **自适应界面**：≥1000px 双栏桌面版式，≤999px 手机单列版式，同一份代码。
@@ -55,13 +56,13 @@ Cloudflare Cron（*/5 分钟）
 
 ## 快速上手
 
-1. 打开 <https://your-worker.example.com>，点 **游客登录**（不需要口令）；
-2. 在「我的」页点 **继续添加账号**，弹窗里用酷狗音乐 APP 扫码确认；
+1. 打开 <https://your-worker.example.com>，点 **用酷狗 APP 扫码**（不需要口令）；
+2. 在「我的」页扫码确认身份后，点 **继续添加账号**，弹窗里继续用酷狗音乐 APP 扫码；
 3. 扫码成功后点 **加入签到** —— 凭证加密入库，并**当场先签一次**，几秒内就能看到结果。
 
 之后每天由 Worker 自动领。同一账号重复扫码是幂等的：只更新凭证，不新增条目，也**不占加号额度**；换设备、清缓存后重新扫一次自己的账号即可恢复。
 
-管理员用口令登录后，页面直接进入 **管理** 页（看全部账号、删号、调游客配额、看日志），不再有「我的」页。
+管理员用口令登录后先进入 **签到看板**，切到第二页是 **管理** 页（看全部账号、删号、调游客配额、看日志），没有普通用户的「我的」页。
 
 ## 每日签到规则
 
@@ -94,12 +95,12 @@ Cloudflare Cron（*/5 分钟）
 
 ## 登录、身份与权限
 
-| | 游客 | 管理员 |
+| | 扫码用户 | 管理员 |
 |---|---|---|
-| 进入方式 | 点「游客登录」，直接进 | 口令登录（`ADMIN_TOKEN`，部署时通过 `wrangler secret put` 设置，不要使用示例弱口令） |
+| 进入方式 | 点「用酷狗 APP 扫码」登录 | 口令登录（`ADMIN_TOKEN`，部署时通过 `wrangler secret put -c wrangler.worker.toml` 设置，不要使用示例弱口令） |
 | 能看到 | 自己扫码验证过的账号 | 全部账号 |
 | 能加号 | 可以，受配额限制 | 可以，不受限 |
-| 能删号 | 不能 | 可以 |
+| 能删号 | 可以移除自己验证过的账号 | 可以删除任意账号 |
 | 能改配额 / 签到时间 / 看日志 | 不能 | 可以 |
 
 **身份怎么认**：不靠 IP、不靠设备，靠酷狗账号本身。扫码成功后 Worker 下发 HttpOnly Cookie，会话里只存「已验证过的 userid 列表」，`userid` 由酷狗接口返回、前端无法伪造。会话 30 天，剩余不足 15 天自动续期。
@@ -118,9 +119,9 @@ npm install
 npx wrangler login
 npx wrangler kv namespace create STATE        # 把返回的 id 填进 wrangler.worker.toml
 
-npx wrangler secret put ADMIN_TOKEN           # 管理员口令
-npx wrangler secret put SYNC_TOKEN            # 内部接口令牌
-npx wrangler secret put ACCT_KEY              # 32 字节 base64，加密账号 token
+npx wrangler secret put ADMIN_TOKEN -c wrangler.worker.toml           # 管理员口令
+npx wrangler secret put SYNC_TOKEN -c wrangler.worker.toml            # 内部接口令牌
+npx wrangler secret put ACCT_KEY -c wrangler.worker.toml              # 32 字节 base64，加密账号 token
 
 npx wrangler deploy -c wrangler.worker.toml                          # Worker + 5 分钟 Cron
 ```
@@ -154,8 +155,8 @@ docs/                   本文档用的界面截图
 | POST | `/api/qr/new` | 生成登录二维码（返回 key + SVG） |
 | GET | `/api/qr/status` | 轮询扫码状态；成功时下发 Cookie + 一次性凭证 |
 | POST | `/api/commit` | 用一次性凭证把账号加入签到（加密入库并先签一次） |
-| GET | `/api/accounts` | 账号元数据：管理员全部，游客仅自己验证过的 |
-| POST | `/api/remove` | 删除账号（仅管理员） |
+| GET | `/api/accounts` | 账号元数据：管理员全部，扫码用户仅自己验证过的 |
+| POST | `/api/remove` | 删除账号（管理员任意账号，扫码用户自己的账号） |
 | POST | `/api/logout` | 退出登录（写注销标记 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额读写（仅管理员） |
 | POST | `/api/schedule` | 设置每日签到时间（单账号 / 全部） |
@@ -169,7 +170,7 @@ docs/                   本文档用的界面截图
 
 Cloudflare 免费版 Worker 每天 10 万请求、每请求 10ms CPU、单请求 50 个子请求，KV 每天 10 万读 / 1000 写，Cron 最多 5 个触发器/账号。
 
-本项目每轮「有活」的一跳写 3 次 KV（`accounts`、`oplog`、`cron:last`），加上每小时心跳，理论上限约 **300 个账号**；日常用 **100 个以内**很宽松。真正先撞的通常是 KV 每天 1000 次写入，而不是请求数。
+本项目每轮「有活」的一跳写 3 次 KV（`accounts`、`oplog`、`cron:last`），另外每跳有 `cron:lock` 锁的读/写/删 2 次写，加上每小时心跳，按 1000 次写/天估算上限约 **160 个账号**；日常用 **100 个以内**较稳妥。真正先撞的通常是 KV 每天 1000 次写入，而不是请求数。
 
 ## 常见问题
 
