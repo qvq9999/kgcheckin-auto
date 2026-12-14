@@ -67,6 +67,73 @@ function clientIp(request) {
 const failKey = (ip) => `authfail:${ip}`
 const lockKey = (ip) => `authlock:${ip}`
 
+/* ---------- 游客加号配额 ---------- */
+// 游客（免口令）每天最多 3 次「新增账号」，同一个 IP 累计最多 2 个不同账号。
+// 管理员不受限；重复扫已有账号只是更新凭证，不消耗配额。
+const ADD_DAILY_LIMIT = 3
+const ADD_IP_ACCOUNT_LIMIT = 2
+
+/** 北京时间的日期串，跨天按国内零点算 */
+function cnDate(ts = Date.now()) {
+  return new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
+const addDayKey = (ip, d = cnDate()) => `addday:${ip}:${d}`
+const addAcctKey = (ip) => `addacct:${ip}`
+
+async function readAddedAccounts(env, ip) {
+  const raw = await env.STATE.get(addAcctKey(ip))
+  if (!raw) return []
+  try {
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr.map(String) : []
+  } catch {
+    return []
+  }
+}
+
+/** 当前 IP 的加号配额快照，前端直接拿去显示 */
+async function readAddQuota(env, ip, role) {
+  if (role === 'admin') {
+    return {
+      unlimited: true,
+      dailyLimit: ADD_DAILY_LIMIT,
+      used: 0,
+      left: ADD_DAILY_LIMIT,
+      acctLimit: ADD_IP_ACCOUNT_LIMIT,
+      acctUsed: 0,
+      acctLeft: ADD_IP_ACCOUNT_LIMIT,
+      canAdd: true,
+    }
+  }
+  const used = Number(await env.STATE.get(addDayKey(ip))) || 0
+  const added = await readAddedAccounts(env, ip)
+  const left = Math.max(0, ADD_DAILY_LIMIT - used)
+  const acctLeft = Math.max(0, ADD_IP_ACCOUNT_LIMIT - added.length)
+  return {
+    unlimited: false,
+    dailyLimit: ADD_DAILY_LIMIT,
+    used,
+    left,
+    acctLimit: ADD_IP_ACCOUNT_LIMIT,
+    acctUsed: added.length,
+    acctLeft,
+    canAdd: left > 0 && acctLeft > 0,
+  }
+}
+
+/** 记一次新增：当日计数 +1（保留两天），并登记到该 IP 的账号集合 */
+async function noteAdd(env, ip, userid) {
+  const key = addDayKey(ip)
+  const used = Number(await env.STATE.get(key)) || 0
+  await env.STATE.put(key, String(used + 1), { expirationTtl: 172800 })
+  const added = await readAddedAccounts(env, ip)
+  if (!added.includes(String(userid))) {
+    added.push(String(userid))
+    await env.STATE.put(addAcctKey(ip), JSON.stringify(added))
+  }
+}
+
 async function lockedSeconds(env, ip) {
   const raw = await env.STATE.get(lockKey(ip))
   if (!raw) return 0
@@ -225,7 +292,8 @@ export default {
 
       if (path === '/api/commit') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        if (!accessRole(request, env)) return bad('口令不正确', 401)
+        const role = accessRole(request, env)
+        if (!role) return bad('口令不正确', 401)
 
         const { sessionId } = await request.json().catch(() => ({}))
         if (!sessionId) return bad('缺少 sessionId')
@@ -237,6 +305,27 @@ export default {
         // 在合并前判断：这个账号是不是本来就在列表里（决定页面显示"新增"还是"更新登录"）
         const prevState = await readState(env)
         const existedBefore = prevState.accounts.some((a) => String(a.userid) === String(cred.userid))
+
+        // 游客配额：重复扫已有账号（全局已存在或本 IP 已加过）只算更新，不占额度
+        const ip = clientIp(request)
+        const addedByIp = role === 'admin' ? [] : await readAddedAccounts(env, ip)
+        const isRepeat = existedBefore || addedByIp.includes(String(cred.userid))
+        if (role !== 'admin' && !isRepeat) {
+          const q = await readAddQuota(env, ip, role)
+          if (q.left <= 0) {
+            return json(
+              { ok: false, error: `今日扫码加号次数已用完（每天 ${ADD_DAILY_LIMIT} 次），明天再来`, quota: q },
+              429
+            )
+          }
+          if (q.acctLeft <= 0) {
+            return json(
+              { ok: false, error: `当前网络已添加过 ${ADD_IP_ACCOUNT_LIMIT} 个账号，无法再加新账号`, quota: q },
+              429
+            )
+          }
+        }
+
         // 凭证放进一次性队列，由 Actions 主动领取：
         // 这样页面侧不写任何仓库配置（Secret / workflow 文件都不碰）
         const pendingId = crypto.randomUUID()
@@ -264,6 +353,15 @@ export default {
         // 立刻把新账号写进本地元数据，页面不用等 Actions 就能看到（昵称为空时后续同步会补）
         await mergeAccounts(env, [{ userid: cred.userid, nickname: cred.nickname }], { touch: false })
 
+        // 新增才扣额度；更新凭证不扣
+        if (role !== 'admin' && !isRepeat) {
+          try {
+            await noteAdd(env, ip, cred.userid)
+          } catch {
+            // 计数写失败不影响本次添加
+          }
+        }
+
         // existed=true 表示这个账号本来就在 USERINFO 里，Actions 那边只会更新 token
         return json({
           ok: true,
@@ -271,6 +369,7 @@ export default {
           nickname: cred.nickname,
           pendingId,
           existed: existedBefore,
+          quota: await readAddQuota(env, ip, role),
         })
       }
 
@@ -343,6 +442,7 @@ export default {
           runError,
           hasPat: Boolean(env.GH_PAT),
           cronLast,
+          quota: await readAddQuota(env, clientIp(request), accessRole(request, env)),
         })
       }
 
