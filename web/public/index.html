@@ -10,13 +10,17 @@
 <title>酷狗概念版签到</title>
 <style>
 :root{
-  --blue:#1A9DE8; --blue2:#63A8F3; --blueDeep:#0B7FC0; --soft:#E9F5FD;
+  /* 蓝色主题沿用线上版本：主色 #1A9DE8、浅蓝渐变底 */
+  --blue:#1A9DE8; --blue2:#63A8F3; --blueDeep:#0A72AE; --soft:#E9F5FD;
+  --grad-main:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 55%,#68B4F6 100%);
+  --grad-btn:linear-gradient(135deg,#1A9DE8 0%,#3EAEF0 100%);
+  --grad-danger:linear-gradient(135deg,#D0323A 0%,#E2454C 100%);
   --bg:#F1F7FC; --card:#fff;
-  --text:#0E2233; --muted:#5B7689; --faint:#95AABB;
-  --ok-bg:#E4F3FD; --ok-fg:#0E7CBE;
-  --wait-bg:#FDF3E2; --wait-fg:#B9791A;
-  --err-bg:#FDECEC; --err-fg:#D0323A;
-  --info-bg:#E4F3FD; --info-fg:#0E7CBE;
+  --text:#0E2233; --muted:#4F687B; --faint:#556E80;
+  --ok-bg:#E4F3FD; --ok-fg:#0A6396;
+  --wait-bg:#FDF3E2; --wait-fg:#8A5A0E;
+  --err-bg:#FDECEC; --err-fg:#B3222B;
+  --info-bg:#E4F3FD; --info-fg:#0A6396;
   --line:rgba(26,157,232,.12);
   --r:18px;
   --sh:0 10px 28px rgba(22,110,166,.10);
@@ -24,13 +28,17 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
+button{font-family:inherit;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blueDeep);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
 html,body{height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
 body{
   position:fixed;inset:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
 }
-button{font-family:inherit;touch-action:manipulation}
 .shell{position:relative;height:100%;max-width:440px;margin:0 auto;overflow:hidden;background:var(--bg)}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh)}
 
@@ -51,7 +59,7 @@ button{font-family:inherit;touch-action:manipulation}
 /* 扫码登录主按钮：整个登录页的视觉焦点 */
 .guestbtn{
   width:100%;border:none;cursor:pointer;border-radius:16px;padding:16px 14px;text-align:left;
-  color:#fff;background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 60%,#68B4F6 100%);
+  color:#fff;background:var(--grad-main);
   box-shadow:0 14px 28px rgba(26,157,232,.34);display:flex;align-items:center;gap:12px;
 }
 .guestbtn:active{transform:translateY(1px)}
@@ -61,57 +69,58 @@ button{font-family:inherit;touch-action:manipulation}
 }
 .guestbtn .gt{min-width:0;flex:1}
 .guestbtn .gt b{display:block;font-size:16.5px;font-weight:600;letter-spacing:.3px}
-.guestbtn .gt span{display:block;font-size:11.5px;opacity:.92;margin-top:3px;line-height:1.45}
+.guestbtn .gt span{display:block;font-size:12.5px;opacity:.95;margin-top:3px;line-height:1.45}
 .guestbtn .ga{flex:0 0 auto;opacity:.9}
 /* 公共统计：只有数字，没有任何账号细节 */
 .pubbar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:13px;
-  font-size:11.5px;color:var(--muted)}
+  font-size:12.5px;color:var(--muted)}
 .pubbar b{color:var(--text);font-weight:600;margin-right:5px}
 /* 管理员入口：默认收起成一行小字，点开才出现输入框 */
 .adminentry{margin-top:12px;text-align:center}
 .adminlink{
-  border:none;background:none;cursor:pointer;color:var(--faint);font-size:11.5px;
-  padding:4px 8px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;
+  border:none;background:none;cursor:pointer;color:var(--faint);font-size:12.5px;
+  min-height:44px;padding:0 12px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;
 }
 .adminlink:hover{color:var(--muted);background:rgba(26,157,232,.06)}
 .adminbox{margin-top:10px;text-align:left}
 .adminbox[hidden]{display:none}
-.adminbox .lb{font-size:11.5px;margin-bottom:6px}
-.adminnote{font-size:11px;color:var(--faint);text-align:center;margin-top:9px;line-height:1.4}
+.adminbox .lb{font-size:12.5px;margin-bottom:6px}
+.adminnote{font-size:12px;color:var(--faint);text-align:center;margin-top:9px;line-height:1.4}
 .adminbox input{
-  width:100%;height:38px;padding:0 11px;border-radius:11px;font:inherit;font-size:14px;
+  width:100%;height:44px;padding:0 11px;border-radius:11px;font:inherit;font-size:14px;
   border:1px solid rgba(26,157,232,.20);background:#F5FAFE;color:var(--text);outline:none;letter-spacing:2px;
 }
-.adminbox input:focus{border-color:var(--blue);background:#fff}
+.adminbox input:focus{border-color:var(--blueDeep);background:#fff;outline:none;box-shadow:0 0 0 3px rgba(26,157,232,.28)}
 .adminbox .btn{
-  height:38px;margin-top:9px;font-size:13.5px;border-radius:11px;
+  height:44px;margin-top:9px;font-size:13.5px;border-radius:11px;
   background:linear-gradient(135deg,#4C5C6B,#6C8399);box-shadow:0 8px 16px rgba(60,80,100,.20);
 }
 .btn{
   width:100%;height:46px;border-radius:13px;border:none;margin-top:14px;cursor:pointer;
   color:#fff;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;
-  background:linear-gradient(135deg,#1A9DE8,#3EAEF0);box-shadow:0 10px 20px rgba(26,157,232,.30);
+  background:var(--grad-btn);box-shadow:0 10px 20px rgba(26,157,232,.30);
 }
 .btn:disabled{opacity:.6}
 .hint{font-size:12px;color:var(--err-fg);text-align:center;margin-top:8px;min-height:16px;line-height:1.5}
-.logoutlink{display:block;margin:8px auto 0;border:none;background:none;cursor:pointer;
-  color:var(--faint);font-size:11.5px;padding:4px 8px;border-radius:8px}
+.logoutlink{display:flex;align-items:center;justify-content:center;width:max-content;
+  min-height:44px;margin:6px auto 0;border:none;background:none;cursor:pointer;
+  color:var(--faint);font-size:12.5px;padding:0 14px;border-radius:8px}
 .logoutlink:hover{color:var(--err-fg);background:rgba(208,50,58,.06)}
-.gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:11.5px;color:var(--faint);
+.gfoot{margin-top:auto;padding-top:20px;text-align:center;font-size:12.5px;color:var(--faint);
   display:flex;align-items:center;justify-content:center;gap:6px}
 .gfoot i{width:5px;height:5px;border-radius:50%;background:#7FC466;display:block}
 /* 开源地址：登录页 / 我的页底部 */
 .ghlink{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:5px 10px 5px 8px;
-  border-radius:10px;text-decoration:none;color:var(--faint);font-size:11.5px;line-height:1;
+  border-radius:10px;text-decoration:none;color:var(--faint);font-size:12.5px;line-height:1;
   transition:color .18s,background .18s}
 .ghlink svg{flex:0 0 auto;opacity:.85}
-.ghlink:hover{color:#1A9DE8;background:rgba(26,157,232,.08)}
+.ghlink:hover{color:var(--blueDeep);background:rgba(26,157,232,.08)}
 .ghlink:hover svg{opacity:1}
 .ghfoot{flex:0 0 auto;margin-top:auto;padding:16px 0 4px;text-align:center}
 .gate .ghlink{align-self:center;margin:8px auto 0}
-.gfeat{display:flex;gap:8px;margin-top:18px}
-.gfeat div{flex:1;text-align:center;padding:11px 4px;border-radius:14px;background:rgba(255,255,255,.72);
-  border:1px solid rgba(26,157,232,.12);font-size:11px;color:var(--muted);line-height:1.35}
+.gfeat{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;margin-top:14px}
+.gfeat div{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);line-height:1.35}
+.gfeat div::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--blueDeep);flex:0 0 6px}
 
 /* ================= 分页容器 ================= */
 .app{position:absolute;inset:0}
@@ -137,7 +146,7 @@ button{font-family:inherit;touch-action:manipulation}
 .hero{
   position:relative;flex:0 0 auto;overflow:hidden;
   padding:calc(14px + env(safe-area-inset-top,0px)) 16px 42px;
-  background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 55%,#68B4F6 100%);
+  background:var(--grad-main);
   border-radius:0 0 26px 26px;
 }
 .hero::after{
@@ -154,23 +163,23 @@ button{font-family:inherit;touch-action:manipulation}
   box-shadow:0 4px 12px rgba(6,70,110,.26)}
 .brandmark img{display:block;width:100%;height:100%}
 h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.35}
-.heroSub{font-size:12px;color:rgba(255,255,255,.84);margin-top:2px;
+.heroSub{font-size:12px;color:rgba(255,255,255,.92);margin-top:2px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .heroActs{display:flex;align-items:center;gap:8px;padding-top:3px;flex:0 0 auto}
 .rbtn{
-  width:32px;height:32px;flex:0 0 32px;border-radius:50%;border:none;cursor:pointer;
+  width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:none;cursor:pointer;
   display:flex;align-items:center;justify-content:center;
   background:rgba(255,255,255,.20);color:#fff;
 }
 .rbtn:active{background:rgba(255,255,255,.34)}
 .rbtn svg{display:block}
 /* 扫码用户：右上角是「退出」按钮，带文字更好认 */
-.rbtn.txt{width:auto;flex:0 0 auto;padding:0 11px 0 9px;gap:5px;border-radius:16px;font-size:12px}
+.rbtn.txt{width:auto;flex:0 0 auto;padding:0 14px 0 12px;gap:6px;border-radius:22px;font-size:13px}
 .rbtn.txt span{line-height:1;letter-spacing:.2px}
 
 /* ================= 内容层 ================= */
 .sheet{
-  position:relative;z-index:3;margin-top:-32px;
+  position:relative;z-index:3;margin-top:-24px;
   padding:0 14px calc(84px + env(safe-area-inset-bottom,0px));
   display:flex;flex-direction:column;flex:1;min-height:0;
 }
@@ -181,9 +190,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .ring svg{transform:rotate(-90deg);display:block}
 .ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .num b{font-size:17px;font-weight:600;letter-spacing:-.3px;line-height:1;color:var(--text)}
-.ring .num span{font-size:10px;color:var(--faint);margin-top:3px}
+.ring .num span{font-size:12px;color:var(--faint);margin-top:3px}
 .mgrid{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:9px 6px}
-.mgrid .cell .k{font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mgrid .cell .k{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
 .mgrid .cell .k em{width:6px;height:6px;border-radius:2px;background:var(--blue);display:block;flex:0 0 6px}
 .mgrid .cell.w .k em{background:#E8A93A}
 .mgrid .cell.e .k em{background:var(--err-fg)}
@@ -193,11 +202,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .pendingcard{padding:12px 13px;margin-top:10px;flex:0 0 auto}
 .pendingcard .pt{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .pendingcard .pt svg{color:var(--blueDeep);flex:0 0 auto}
-.pendingcard .pd{font-size:11px;color:var(--faint);margin-top:3px;line-height:1.5}
+.pendingcard .pd{font-size:12px;color:var(--faint);margin-top:3px;line-height:1.5}
 .prow{display:flex;align-items:center;gap:10px;margin-top:9px;padding-top:9px;
   border-top:1px solid rgba(26,157,232,.09)}
 .prow .pname{flex:1;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prow .pbtn{flex:0 0 auto;height:30px;padding:0 12px;border-radius:9px;cursor:pointer;font-size:12px;
+.prow .pbtn{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:9px;cursor:pointer;font-size:12px;
   border:1px solid rgba(26,157,232,.25);background:#fff;color:var(--blueDeep)}
 .prow .pbtn:active{background:var(--soft)}
 
@@ -209,6 +218,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   border:none;background:#fff;color:var(--text);outline:none;box-shadow:var(--sh);
 }
 .searchrow input::placeholder{color:var(--faint)}
+.searchrow input:focus{outline:none;box-shadow:0 0 0 3px rgba(26,157,232,.28),var(--sh)}
 
 /* 手机端搜索框与列表仍直接排在 sheet 里；PC 端用 .listcol 把它们合成右栏 */
 .listcol{display:contents}
@@ -229,7 +239,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .listhead .t{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;min-width:0}
 .listhead .t b{color:var(--text);font-weight:600;font-size:12.5px}
 .listhead .right{display:flex;align-items:center;gap:7px;flex:0 0 auto}
-.listhead .time{font-size:10.5px;color:var(--faint);white-space:nowrap}
+.listhead .time{font-size:12px;color:var(--faint);white-space:nowrap}
 .list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch}
 .list::-webkit-scrollbar{width:3px}
@@ -240,17 +250,17 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .item:last-child{border-bottom:none}
 .item.hit{background:#F3FAFF}
 .avatar{
-  width:34px;height:34px;flex:0 0 34px;border-radius:50%;color:#fff;font-size:13px;font-weight:600;
+  width:34px;height:34px;flex:0 0 34px;border-radius:50%;font-size:13px;font-weight:600;
   display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#4BB6F4,#1A9DE8)
 }
 .item .body{flex:1;min-width:0}
 .item .name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .meta{font-size:11px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta{font-size:12px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .right{flex:0 0 auto}
 
 .chip{
   display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
-  font-size:11px;font-weight:500;white-space:nowrap;line-height:1.45
+  font-size:12px;font-weight:500;white-space:nowrap;line-height:1.45
 }
 .chip::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 5px;opacity:.95}
 .chip.ok{background:var(--ok-bg);color:var(--ok-fg)}
@@ -260,37 +270,37 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .chip.ghost{background:rgba(255,255,255,.20);color:#fff}
 .chip.ghost::before{background:#fff}
 /* 失败或状态原因小字 */
-.item .detail{font-size:10.5px;color:var(--err-fg);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .detail{font-size:12px;color:var(--err-fg);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .detail.muted{color:var(--faint)}
 
 /* ---------- 「我的」页：当前账号卡 ---------- */
-.avatar{position:relative;overflow:hidden}
+.avatar{position:relative;overflow:hidden;color:#062B45}
 .avatar.lg{width:52px;height:52px;flex-basis:52px;font-size:20px;padding:0}
 .avatar img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .mecard{padding:14px}
 .mehead{display:flex;align-items:center;gap:12px}
 .meinfo{flex:1;min-width:0}
 .mename{font-size:16px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meid{font-size:11px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mesig{font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meid{font-size:12px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mesig{font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mestats{display:flex;gap:6px;margin-top:12px}
 .mestats .st{flex:1 1 0;min-width:0;background:#F5FAFE;border-radius:10px;padding:8px 4px;text-align:center}
 .mestats .st b{display:block;font-size:14px;line-height:1.35;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mestats .st span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px}
+.mestats .st span{display:block;font-size:12px;color:var(--faint);margin-top:2px}
 /* VIP 到期是日期，比"34 小时 55 分"长，单独用小一号字，避免窄屏被截断 */
 #meVip{font-size:12.5px;letter-spacing:-.2px}
 .meprogress{margin-top:10px}
 .meprogress .bar{height:5px;border-radius:999px;background:#E8F3FB;overflow:hidden}
 .meprogress .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#4BB6F4,#1A9DE8)}
-.meprogress .pt{font-size:10.5px;color:var(--faint);margin-top:4px;text-align:center}
-.mehint{font-size:11px;color:var(--faint);margin:10px 0 0;line-height:1.6}
+.meprogress .pt{font-size:12px;color:var(--faint);margin-top:4px;text-align:center}
+.mehint{font-size:12px;color:var(--faint);margin:10px 0 0;line-height:1.6}
 .meempty{padding:18px 14px;text-align:center}
 .meempty .big{font-size:14px;font-weight:600;color:var(--text)}
 .meempty .small{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
 .addbtn{
   display:flex;align-items:center;justify-content:center;gap:6px;width:100%;
   padding:11px 14px;border-radius:12px;border:1px solid rgba(26,157,232,.28);
-  background:#fff;color:var(--blue);font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit
+  background:#fff;color:var(--blueDeep);font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit
 }
 .addbtn:active{background:#F0F8FE}
 
@@ -302,31 +312,31 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .adm{flex:0 0 auto;max-height:none;overflow:visible;margin-top:10px}
 .adm::after{display:none}
 .adm .list{flex:0 0 auto;overflow:visible;max-height:none}
-.admfoot{font-size:10.5px;color:var(--faint);text-align:center;margin:8px 0 0;line-height:1.5}
-.adel{flex:0 0 auto;height:30px;padding:0 11px;border-radius:9px;cursor:pointer;font-size:12px;font-family:inherit;
+.admfoot{font-size:12px;color:var(--faint);text-align:center;margin:8px 0 0;line-height:1.5}
+.adel{flex:0 0 auto;min-height:44px;padding:0 11px;border-radius:9px;cursor:pointer;font-size:12px;font-family:inherit;
   border:1px solid rgba(208,50,58,.22);background:var(--err-bg);color:var(--err-fg)}
 .adel:active{background:#FBE3E4}
 .adel:disabled{opacity:.5;cursor:default}
 /* 我的页：图标版移除按钮，省横向空间 */
 .adel.icon{
-  width:32px;height:32px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  width:44px;height:44px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
   border:1px solid rgba(26,157,232,.18);background:#F5FAFE;color:var(--muted);
   transition:background .18s,color .18s,border-color .18s
 }
 .adel.icon svg{display:block}
-.adel.icon:hover,.adel.icon:focus-visible{border-color:rgba(208,50,58,.28);background:var(--err-bg);color:var(--err-fg);outline:none}
+.adel.icon:hover,.adel.icon:focus-visible{border-color:rgba(208,50,58,.28);background:var(--err-bg);color:var(--err-fg)}
 .adel.icon:active{background:#FBE3E4;color:var(--err-fg)}
 /* 管理页：每日签到时间按钮 + 时间设置弹窗 */
 .item .right{display:flex;align-items:center;gap:6px}
-.asched{flex:0 0 auto;height:30px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:11.5px;
-  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:#1878BC}
+.asched{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:12.5px;
+  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:var(--blueDeep)}
 .asched:active{background:#E4F2FC}
 .asched:disabled{opacity:.5;cursor:default}
-.headsched{flex:0 0 auto;height:26px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:11px;
-  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blue)}
+.headsched{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:12px;
+  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep)}
 .headsched:active{background:#F0F8FE}
-.headlog{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:999px;
-  cursor:pointer;font-size:11px;font-family:inherit;white-space:nowrap;
+.headlog{flex:0 0 auto;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;border-radius:999px;
+  cursor:pointer;font-size:12px;font-family:inherit;white-space:nowrap;
   border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep)}
 .headlog svg{flex:0 0 auto;opacity:.75}
 .headlog:active{background:#F0F8FE}
@@ -336,31 +346,31 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .schedrow input[type=time]{flex:1;height:44px;border-radius:11px;border:1px solid rgba(26,157,232,.25);
   background:#fff;color:var(--text);font-size:17px;font-family:inherit;padding:0 12px;letter-spacing:.5px}
 .schedpresets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.schedpresets button{flex:0 0 auto;height:28px;padding:0 11px;border-radius:999px;font-size:11.5px;cursor:pointer;
-  border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blue);font-family:inherit}
+.schedpresets button{flex:0 0 auto;min-height:44px;padding:0 11px;border-radius:999px;font-size:12.5px;cursor:pointer;
+  border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep);font-family:inherit}
 .schedpresets button:active{background:#F0F8FE}
 .schedall{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin-top:12px;cursor:pointer}
 .schedall input{width:15px;height:15px;accent-color:var(--blue)}
-.schednote{font-size:11.5px;color:var(--faint);line-height:1.6;margin:10px 0 0}
+.schednote{font-size:12.5px;color:var(--faint);line-height:1.6;margin:10px 0 0}
 .schedfoot{display:flex;gap:8px;margin-top:9px}
-.schedfoot button{flex:1;height:36px;border-radius:10px;font-size:12.5px;cursor:pointer;font-family:inherit;
-  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--blue)}
+.schedfoot button{flex:1;min-height:44px;border-radius:10px;font-size:12.5px;cursor:pointer;font-family:inherit;
+  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--blueDeep)}
 .schedfoot button:active{background:#F0F8FE}
 .schedfoot button:disabled{opacity:.45;cursor:default}
 .myrow .right{display:flex;align-items:center;gap:6px}
 .myrow .act{
-  flex:0 0 auto;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue);
-  font-size:11.5px;font-weight:500;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit
+  flex:0 0 auto;min-height:44px;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blueDeep);
+  font-size:12.5px;font-weight:500;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit
 }
 .myrow .act:active{background:#F0F8FE}
 
 .empty{padding:26px 16px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
-.foot{flex:0 0 auto;margin-top:auto;font-size:10.5px;color:var(--faint);text-align:center;
+.foot{flex:0 0 auto;margin-top:auto;font-size:12px;color:var(--faint);text-align:center;
   padding:8px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 圆形图标按钮 */
 .iconbtn{
-  width:30px;height:30px;flex:0 0 auto;padding:0;border-radius:50%;cursor:pointer;
+  width:44px;height:44px;flex:0 0 auto;padding:0;border-radius:50%;cursor:pointer;
   display:flex;align-items:center;justify-content:center;
   border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--blueDeep);
 }
@@ -390,12 +400,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .c2{right:-2px;top:-2px;border-left:none;border-bottom:none;border-radius:0 6px 0 0}
 .c3{left:-2px;bottom:-2px;border-right:none;border-top:none;border-radius:0 0 0 6px}
 .c4{right:-2px;bottom:-2px;border-left:none;border-top:none;border-radius:0 0 6px 0}
-.qrdesc{font-size:11.5px;color:var(--faint);margin-top:12px;text-align:center;line-height:1.5}
+.qrdesc{font-size:12.5px;color:var(--faint);margin-top:12px;text-align:center;line-height:1.5}
 .steps{width:100%;display:flex;gap:4px;margin-top:14px;padding-top:13px;border-top:1px solid rgba(26,157,232,.10)}
 .step{flex:1;text-align:center}
 .step .n{width:19px;height:19px;border-radius:50%;background:var(--soft);color:var(--blueDeep);
-  font-size:10.5px;font-weight:600;display:flex;align-items:center;justify-content:center;margin:0 auto 5px}
-.step .d{font-size:10px;color:var(--muted);line-height:1.35}
+  font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;margin:0 auto 5px}
+.step .d{font-size:12px;color:var(--muted);line-height:1.35}
 .ghostbtn{
   width:100%;height:46px;border-radius:13px;margin-top:12px;cursor:pointer;flex:0 0 auto;
   border:1px solid rgba(26,157,232,.30);background:#fff;color:var(--blueDeep);
@@ -405,13 +415,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .ghostbtn svg{display:block}
 .quotabar{
   margin-top:10px;padding:9px 12px;border-radius:12px;background:#EAF6FE;
-  font-size:11.5px;color:#2C6285;line-height:1.5;text-align:center;flex:0 0 auto;
+  font-size:12.5px;color:#2C6285;line-height:1.5;text-align:center;flex:0 0 auto;
 }
 .quotabar.off{background:#FDEEEC;color:var(--err-fg)}
 .note{display:flex;gap:9px;padding:12px 13px;border-radius:14px;background:#E8F4FD;
   margin-top:auto;flex:0 0 auto}
 .note svg{flex:0 0 auto;color:var(--blueDeep);margin-top:1px}
-.note p{font-size:11px;color:#2C6285;line-height:1.55}
+.note p{font-size:12px;color:#2C6285;line-height:1.55}
 .success{
   margin-top:10px;padding:12px 14px;flex:0 0 auto;display:none;
   border-radius:14px;background:#fff;box-shadow:var(--sh);border-left:3px solid var(--blue)
@@ -420,10 +430,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 /* 结果卡总是放在当前页最上面（第一个），不需要上间距 */
 .sheet > .success:first-child{margin-top:0}
 .success .big{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.success .small{font-size:11.5px;color:var(--faint);margin-top:3px;line-height:1.5}
+.success .small{font-size:12.5px;color:var(--faint);margin-top:3px;line-height:1.5}
 .success .resbtn{
-  width:100%;height:40px;margin-top:10px;border-radius:11px;border:none;cursor:pointer;color:#fff;
-  font-size:13.5px;font-weight:500;background:linear-gradient(135deg,#1A9DE8,#3EAEF0);
+  width:100%;height:44px;margin-top:10px;border-radius:11px;border:none;cursor:pointer;color:#fff;
+  font-size:13.5px;font-weight:500;background:var(--grad-btn);
   box-shadow:0 8px 16px rgba(26,157,232,.24);
 }
 .success .resbtn:disabled{opacity:.6;cursor:default}
@@ -446,7 +456,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .tab{
   position:relative;z-index:2;flex:1;height:46px;border:none;background:none;cursor:pointer;
   display:flex;align-items:center;justify-content:center;gap:7px;
-  font-size:13.5px;font-weight:500;color:#6C8798;letter-spacing:.2px;
+  font-size:13.5px;font-weight:500;color:#4F6A7D;letter-spacing:.2px;
   transition:color .3s linear;
 }
 .tab.on{color:var(--blueDeep);font-weight:600}
@@ -470,34 +480,51 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .cfghead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .cfghead .t{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .cfghead .t svg{color:var(--blueDeep)}
-.cfghead .s{font-size:11px;color:var(--faint)}
-.cfgdesc{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 12px}
+.cfghead .s{font-size:12px;color:var(--faint)}
+.cfgdesc{font-size:12.5px;color:var(--muted);line-height:1.55;margin:0 0 12px}
 .cfgrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(26,157,232,.09)}
 .cfgrow:first-of-type{border-top:none;padding-top:2px}
 .cfgrow .k{flex:1;min-width:0}
 .cfgrow .k b{display:block;font-size:12.5px;font-weight:600}
-.cfgrow .k span{display:block;font-size:11px;color:var(--faint);margin-top:2px;line-height:1.45}
+.cfgrow .k span{display:block;font-size:12px;color:var(--faint);margin-top:2px;line-height:1.45}
 .stepper{display:flex;align-items:center;gap:0;flex:0 0 auto;border:1px solid rgba(26,157,232,.20);
   border-radius:11px;overflow:hidden;background:#F5FAFE}
-.stepper button{width:34px;height:34px;border:none;background:none;cursor:pointer;color:var(--blueDeep);
+.stepper button{width:44px;height:44px;border:none;background:none;cursor:pointer;color:var(--blueDeep);
   font-size:17px;font-weight:500;line-height:1;display:flex;align-items:center;justify-content:center}
 .stepper button:active{background:rgba(26,157,232,.14)}
 .stepper button:disabled{opacity:.35;cursor:default}
-.stepper input{width:44px;height:34px;border:none;background:#fff;text-align:center;font:inherit;
+.stepper input{width:48px;height:44px;border:none;background:#fff;text-align:center;font:inherit;
   font-size:14px;font-weight:600;color:var(--text);outline:none;-moz-appearance:textfield}
 .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.stepper input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--blueDeep)}
 .cfgpresets{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.cfgpresets button{flex:1 1 auto;height:30px;padding:0 9px;border-radius:9px;cursor:pointer;font-size:11.5px;
+.cfgpresets button{flex:1 1 auto;min-height:44px;padding:0 9px;border-radius:9px;cursor:pointer;font-size:12.5px;
   border:1px solid rgba(26,157,232,.20);background:#fff;color:var(--muted);white-space:nowrap}
 .cfgpresets button:active{background:var(--soft)}
 .cfgfoot{display:flex;align-items:center;gap:8px;margin-top:12px}
-.cfgsave{flex:1;height:38px;border-radius:11px;border:none;cursor:pointer;color:#fff;font-size:13.5px;font-weight:500;
-  background:linear-gradient(135deg,#1A9DE8,#3EAEF0);box-shadow:0 8px 16px rgba(26,157,232,.24)}
+.cfgsave{flex:1;height:44px;border-radius:11px;border:none;cursor:pointer;color:#fff;font-size:13.5px;font-weight:500;
+  background:var(--grad-btn);box-shadow:0 8px 16px rgba(26,157,232,.24)}
 .cfgsave:disabled{opacity:.55;cursor:default}
-.cfgreset{flex:0 0 auto;height:38px;padding:0 12px;border-radius:11px;cursor:pointer;font-size:12.5px;
+.cfgreset{flex:0 0 auto;height:44px;padding:0 12px;border-radius:11px;cursor:pointer;font-size:12.5px;
   border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--muted)}
-.cfgnote{font-size:11px;color:var(--faint);margin:9px 0 0;line-height:1.5}
+.cfgnote{font-size:12px;color:var(--faint);margin:9px 0 0;line-height:1.5}
 .cfgnote b{color:var(--err-fg);font-weight:600}
+
+/* ---------- 交互状态：hover / active / disabled ---------- */
+.btn,.guestbtn,.addbtn,.ghostbtn,.resbtn,.cfgsave,.cfgreset,.rbtn,.iconbtn,.modalx,
+.modalactions button,.adminlink,.logoutlink,.headlog,.headsched,.asched,.schedpresets button,
+.schedfoot button,.logfilters button,.logfoot button,.cfgpresets button,.myrow .act,.adel{
+  transition:background .18s,color .18s,filter .18s,transform .12s,border-color .18s,box-shadow .18s;
+}
+.btn:hover:not(:disabled),.guestbtn:hover,.resbtn:hover:not(:disabled),.cfgsave:hover:not(:disabled),.modalactions .ok:hover:not(:disabled){filter:brightness(1.07)}
+.btn:active:not(:disabled),.guestbtn:active,.resbtn:active:not(:disabled),.cfgsave:active:not(:disabled){transform:translateY(1px)}
+.addbtn:hover,.ghostbtn:hover,.cfgreset:hover,.modalactions button:not(.ok):hover{background:#F5FAFE}
+.iconbtn:hover,.modalx:hover{background:#F0F8FE}
+.rbtn:hover{background:rgba(255,255,255,.30)}
+.headlog:hover,.headsched:hover,.asched:hover,.schedpresets button:hover,.schedfoot button:hover,
+.logfilters button:hover,.logfoot button:hover,.cfgpresets button:hover,.myrow .act:hover{background:#F2F9FE}
+.btn:disabled,.guestbtn:disabled,.addbtn:disabled,.ghostbtn:disabled,.rbtn:disabled,.cfgreset:disabled,
+.modalactions button:disabled,.logfilters button:disabled,.logfoot button:disabled{opacity:.55;cursor:not-allowed}
 
 /* ================= 弹窗 / 提示 ================= */
 .modal{position:fixed;inset:0;z-index:60;background:rgba(6,40,64,.46);
@@ -509,10 +536,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .modalbox .id{font-size:12px;color:var(--faint);margin:2px 0 0}
 .modalbox .warn{font-size:12px;color:var(--err-fg);margin:12px 0 0;line-height:1.55}
 .modalactions{display:flex;gap:8px;margin-top:16px}
-.modalactions button{flex:1;height:42px;border-radius:11px;font-size:14px;cursor:pointer;
+.modalactions button{flex:1;height:44px;border-radius:11px;font-size:14px;cursor:pointer;
   border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--text)}
 .modalactions .ok{background:var(--err-fg);color:#fff;border-color:var(--err-fg)}
-.modalactions .ok.primary{background:var(--blue);border-color:var(--blue)}
+.modalactions .ok.primary{background:var(--grad-btn);border-color:var(--blueDeep)}
 .modalbox .cfmdesc{font-size:12.5px;color:var(--muted);margin:0;line-height:1.6}
 /* 退出登录确认：与整站蓝色主题一致 */
 #confirm .modalbox{
@@ -523,28 +550,28 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 #confirm .cfmdesc{font-size:12.5px;line-height:1.75;color:var(--muted)}
 #confirm .modalactions{gap:10px;margin-top:18px}
 #confirm .modalactions button{
-  height:42px;border-radius:13px;font-size:14px;font-weight:500;font-family:inherit;
+  height:44px;border-radius:13px;font-size:14px;font-weight:500;font-family:inherit;
   border:1px solid rgba(26,157,232,.22);background:#F5FAFE;color:var(--muted);
   transition:background .18s,border-color .18s,box-shadow .18s
 }
 #confirm .modalactions button:active{background:var(--soft)}
 #confirm .modalactions .ok{
   border-color:transparent;color:#fff;
-  background:linear-gradient(135deg,#D0323A 0%,#E2454C 100%);
+  background:var(--grad-danger);
   box-shadow:0 8px 18px rgba(208,50,58,.24)
 }
 #confirm .modalactions .ok.primary{
-  background:linear-gradient(135deg,var(--blue) 0%,#3EAEF0 100%);
+  background:var(--grad-btn);
   box-shadow:0 8px 18px rgba(26,157,232,.28)
 }
 #confirm .modalactions .ok:active{filter:brightness(.97)}
 /* 扫码窗口：二维码统一在弹窗里展示 */
 .qrmodal{position:relative;max-width:340px;padding:16px}
 .qrmodal .qrcard{padding:0;margin-top:0}
-.qrmodal .qctop{padding-right:36px}
+.qrmodal .qctop{padding-right:46px}
 .qrmodal .note{margin-top:12px}
 .modalx{
-  position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border:none;border-radius:50%;
+  position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0;border:none;border-radius:50%;
   background:#F1F7FC;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer
 }
 .modalx:active{background:#E3EFF8}
@@ -556,23 +583,23 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .logtop{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px 12px}
 .logtop h3{margin:0;font-size:15.5px;font-weight:600}
-.logtop .sub{font-size:11px;color:var(--faint);margin-top:3px}
+.logtop .sub{font-size:12px;color:var(--faint);margin-top:3px}
 .logtop .modalx{position:static;flex:0 0 30px}
 .logov{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
   padding:12px 18px;background:linear-gradient(180deg,#F5FAFE,#FBFDFF)}
 .logov .c{min-width:0}
 .logov .c b{display:block;font-size:17px;font-weight:600;letter-spacing:-.3px;line-height:1.2}
-.logov .c b i{font-style:normal;font-size:10.5px;font-weight:500;color:var(--faint);margin-left:2px}
-.logov .c span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px;
+.logov .c b i{font-style:normal;font-size:12px;font-weight:500;color:var(--faint);margin-left:2px}
+.logov .c span{display:block;font-size:12px;color:var(--faint);margin-top:2px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .logchips{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px;background:#FBFDFF;
   border-bottom:1px solid rgba(26,157,232,.10)}
-.logchips .t{font-size:10.5px;color:var(--muted);background:#EAF4FC;border-radius:999px;padding:3px 9px}
+.logchips .t{font-size:12px;color:var(--muted);background:#EAF4FC;border-radius:999px;padding:3px 9px}
 .logchips .t.warn{background:var(--wait-bg);color:var(--wait-fg)}
 .logchips .t.err{background:var(--err-bg);color:var(--err-fg)}
 .logfilters{display:flex;gap:6px;padding:10px 18px;background:#fff}
-.logfilters button{flex:0 0 auto;height:27px;padding:0 11px;border-radius:999px;cursor:pointer;
-  font-family:inherit;font-size:11.5px;border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--muted)}
+.logfilters button{flex:0 0 auto;min-height:44px;padding:0 11px;border-radius:999px;cursor:pointer;
+  font-family:inherit;font-size:12.5px;border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--muted)}
 .logfilters button.on{background:var(--soft);border-color:rgba(26,157,232,.38);color:var(--blueDeep);font-weight:500}
 .loglist{flex:1 1 auto;min-height:130px;overflow-y:auto;overscroll-behavior:contain;
   padding:2px 8px 8px 18px;background:#fff;border-top:1px solid rgba(26,157,232,.08)}
@@ -583,18 +610,18 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .logrow .dot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;margin-top:6px;background:var(--blue)}
 .logrow.lv-warn .dot{background:var(--wait-fg)}
 .logrow.lv-err .dot{background:var(--err-fg)}
-.logrow .tm{flex:0 0 42px;font-size:10.5px;color:var(--faint);padding-top:2px;font-variant-numeric:tabular-nums}
+.logrow .tm{flex:0 0 42px;font-size:12px;color:var(--faint);padding-top:2px;font-variant-numeric:tabular-nums}
 .logrow .bd{flex:1;min-width:0}
 .logrow .tx{font-size:12.5px;line-height:1.5;color:var(--text);word-break:break-word}
-.logrow .ms{font-size:11px;color:var(--faint);margin-top:3px;line-height:1.5;word-break:break-word}
-.logrow .kd{flex:0 0 auto;font-size:10px;color:var(--muted);background:#F2F8FD;border-radius:6px;
+.logrow .ms{font-size:12px;color:var(--faint);margin-top:3px;line-height:1.5;word-break:break-word}
+.logrow .kd{flex:0 0 auto;font-size:12px;color:var(--muted);background:#F2F8FD;border-radius:6px;
   padding:2px 6px;height:17px;line-height:13px;margin-top:1px}
 .logempty{padding:40px 10px;text-align:center;font-size:12px;color:var(--faint);line-height:1.7}
 .logfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:10px 18px 14px;border-top:1px solid rgba(26,157,232,.10);background:#FBFDFF}
-.logfoot .n{font-size:10.5px;color:var(--faint);line-height:1.5}
-.logfoot button{flex:0 0 auto;height:30px;padding:0 14px;border-radius:9px;cursor:pointer;
-  font-family:inherit;font-size:12px;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blue)}
+.logfoot .n{font-size:12px;color:var(--faint);line-height:1.5}
+.logfoot button{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:9px;cursor:pointer;
+  font-family:inherit;font-size:12px;border:1px solid rgba(26,157,232,.28);background:#fff;color:var(--blueDeep)}
 .logfoot button:active{background:var(--soft)}
 .logfoot button:disabled{opacity:.5;cursor:default}
 @media (max-width:520px){
@@ -608,6 +635,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .toast.show{opacity:1}
 .toast.err{background:var(--err-fg)}
+
+/* 480–999px：平板 / 小笔记本用更宽的单栏，避免 440px 窄条居中 */
+@media (min-width:480px) and (max-width:999px){
+  .shell{max-width:760px}
+  .gwrap{max-width:420px}
+  .sheet{padding-left:20px;padding-right:20px}
+}
 
 /* ==================================================================
    PC 宽屏（≥1000px）：整高左侧栏 + 顶部状态条 + 宽内容区
@@ -634,19 +668,19 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .sidenav-brand{
     display:flex;align-items:center;gap:11px;padding:16px 14px;margin:0 0 16px;border:none;
     border-radius:18px;color:#fff;
-    background:linear-gradient(135deg,#1A9DE8 0%,#3FB0F0 55%,#68B4F6 100%);
+    background:var(--grad-main);
     box-shadow:0 12px 26px rgba(26,157,232,.26);
   }
   .sidenav-brand img{flex:0 0 34px;width:34px;height:34px;border-radius:11px;background:#fff;
     box-shadow:0 4px 10px rgba(6,70,110,.20)}
   .sidenav-brand b{display:block;font-size:14px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3}
-  .sidenav-brand span{display:block;font-size:10.5px;color:rgba(255,255,255,.88);margin-top:1px}
+  .sidenav-brand span{display:block;font-size:12px;color:rgba(255,255,255,.92);margin-top:1px}
   .tab{flex:0 0 auto;height:46px;justify-content:flex-start;gap:11px;padding:0 14px;
     border-radius:13px;font-size:14px;transition:background .18s linear,color .18s linear}
   .tab.on{background:linear-gradient(135deg,rgba(26,157,232,.14),rgba(99,168,243,.10));
     box-shadow:inset 0 0 0 1px rgba(26,157,232,.16);color:var(--blueDeep)}
   .tab:not(.on):hover{background:rgba(26,157,232,.06);color:var(--blueDeep)}
-  .sidenav-foot{display:block;margin-top:auto;padding:14px 10px 4px;font-size:10.5px;color:var(--faint);
+  .sidenav-foot{display:block;margin-top:auto;padding:14px 10px 4px;font-size:12px;color:var(--faint);
     line-height:1.7;border-top:1px solid rgba(26,157,232,.12)}
 
   /* ---------- 内容区：横向淡入 ---------- */
@@ -658,13 +692,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .page::after{display:none}
   .page.is-cur{opacity:1;visibility:visible}
   #p2{box-shadow:none}
-  .hero{width:100%;max-width:1180px;border-radius:20px;padding:18px 24px 44px}
+  .hero{width:100%;max-width:1040px;border-radius:20px;padding:18px 24px 44px}
   .hero::after{width:260px;height:260px;right:-60px;top:-92px}
   .hero::before{left:auto;right:170px;bottom:-124px;width:220px;height:220px}
   .brandmark{display:none}
   h1{font-size:20px}
   .heroSub{font-size:12.5px;margin-top:2px}
-  .sheet{width:100%;max-width:1180px;padding:0 0 8px;margin-top:-30px;gap:14px}
+  .sheet{width:100%;max-width:1040px;padding:0 0 8px;margin-top:-24px;gap:14px}
 
   /* 概览卡：环形在左，四格指标横向铺开 */
   .metrics{padding:16px 20px;gap:22px}
@@ -674,7 +708,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .mgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
   .mgrid .cell{padding:2px 16px;border-left:1px solid rgba(26,157,232,.12)}
   .mgrid .cell:first-child{border-left:none;padding-left:0}
-  .mgrid .cell .k{font-size:11px}
+  .mgrid .cell .k{font-size:12px}
   .mgrid .cell .v{font-size:22px;margin-top:2px}
 
   /* ---------- 签到看板 ---------- */
@@ -693,7 +727,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .item:hover{background:#F7FBFF}
   .avatar{width:38px;height:38px;flex:0 0 38px;font-size:14px}
   .item .name{font-size:14.5px}
-  .item .meta{font-size:11.5px}
+  .item .meta{font-size:12.5px}
   .empty{padding:40px 16px}
 
   /* ---------- 「我的 / 管理」：左右双栏 ---------- */
@@ -715,7 +749,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .mestats{margin-top:16px;gap:10px}
   .mestats .st{padding:12px 6px}
   .mestats .st b{font-size:16px}
-  .mestats .st span{font-size:11px}
+  .mestats .st span{font-size:12px}
   #meVip{font-size:13.5px}
   .meempty{padding:34px 20px}
   .addbtn{height:44px;font-size:14px}
@@ -744,7 +778,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   }
   /* 左半部分整块蓝底（含品牌文案 + 三个特性块），右半是白色登录表单 */
   .gwrap::before{content:"";position:absolute;left:0;top:0;bottom:0;width:52%;z-index:0;
-    background:linear-gradient(150deg,#1A9DE8 0%,#3FB0F0 58%,#6EB8F7 100%)}
+    background:var(--grad-main)}
   .gwrap::after{content:"";position:absolute;left:14%;top:-92px;width:250px;height:250px;
     border-radius:50%;z-index:0;pointer-events:none;
     background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.26),rgba(255,255,255,0) 68%)}
@@ -754,12 +788,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     box-shadow:0 16px 32px rgba(6,70,110,.28)}
   .gate h2{position:relative;z-index:2;text-align:left;color:#fff;font-size:27px;margin-top:18px;
     letter-spacing:.3px;line-height:1.3}
-  .gate .gsub{position:relative;z-index:2;text-align:left;color:rgba(255,255,255,.88);
+  .gate .gsub{position:relative;z-index:2;text-align:left;color:rgba(255,255,255,.94);
     font-size:13px;margin-top:8px}
   .gfeat{grid-column:1;grid-row:2;position:relative;z-index:2;
-    margin:18px 42px 42px;gap:8px;align-items:flex-start}
-  .gfeat div{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);
-    color:#fff;padding:12px 6px;font-size:11px}
+    margin:16px 42px 42px;gap:8px 18px;align-items:flex-start;justify-content:flex-start}
+  .gfeat div{color:rgba(255,255,255,.96);padding:0;font-size:12.5px}
+  .gfeat div::before{background:rgba(255,255,255,.92)}
   .gcard{grid-column:2;grid-row:1 / span 2;border-radius:0;box-shadow:none;margin:0;padding:46px 42px;
     display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2}
   .gcard .lb{font-size:12px}
@@ -825,12 +859,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
           </button>
           <div class="adminbox" id="adminBox" hidden>
             <label class="lb" for="tokenInput">管理员口令</label>
-            <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password" inputmode="numeric">
+            <input id="tokenInput" type="password" placeholder="请输入管理员口令" autocomplete="current-password">
             <button class="btn" id="tokenBtn" type="button">管理员登录</button>
             <p class="adminnote">口令只保存在本机浏览器</p>
           </div>
         </div>
-        <div class="hint" id="gateHint"></div>
+        <div class="hint" id="gateHint" role="status" aria-live="polite"></div>
         <button class="logoutlink" id="gateLogout" type="button" hidden>退出当前扫码账号</button>
       </div>
 
@@ -970,7 +1004,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             </button>
           </div>
 
-          <div class="card success" id="successCard">
+          <div class="card success" id="successCard" role="status" aria-live="polite">
             <div class="big"><span id="successTitle">已确认身份</span><span class="chip ok" id="lastResult" hidden></span></div>
             <div class="small" id="successDesc"></div>
             <button class="resbtn" id="successBtn" type="button" hidden></button>
@@ -1019,7 +1053,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               </div>
               <div class="list" id="adminList"></div>
             </div>
-            <p class="admfoot" id="adminFoot"></p>
+            <p class="admfoot" id="adminFoot" aria-live="polite"></p>
 
             <!-- 扫码用户权限：管理员可视化调每日加号次数与单 IP 账号数 -->
             <div class="card cfgcard">
@@ -1028,7 +1062,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
                   扫码用户权限
                 </span>
-                <span class="s" id="cfgState">读取中…</span>
+                <span class="s" id="cfgState" aria-live="polite">读取中…</span>
               </div>
               <p class="cfgdesc">限制的是<b>加入签到</b>：扫码确认身份不占额度，重复扫已有账号只刷新凭证；你自己（管理员）不受限制。</p>
 
@@ -1067,7 +1101,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                 <button class="cfgreset" id="cfgReset" type="button">还原</button>
                 <button class="cfgsave" id="cfgSave" type="button">保存设置</button>
               </div>
-              <p class="cfgnote" id="cfgNote"></p>
+              <p class="cfgnote" id="cfgNote" aria-live="polite"></p>
             </div>
           </div><!-- /adminPane -->
         </div>
@@ -1081,7 +1115,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <img src="/icon.png" alt="">
         <div><b>酷狗概念版</b><span>自动签到控制台</span></div>
       </div>
-      <button class="tab on" data-i="0" aria-label="签到看板">
+      <button class="tab on" data-i="0" aria-label="签到看板" aria-current="page">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3.2" y="5" width="17.6" height="15.4" rx="3.6"/>
           <path d="M3.2 9.7h17.6M8 3.1v3.7M16 3.1v3.7"/>
@@ -1089,7 +1123,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         </svg>
         <span>签到看板</span>
       </button>
-      <button class="tab" data-i="1" aria-label="我的">
+      <button class="tab" data-i="1" aria-label="我的" aria-current="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="8.2" r="3.9"/>
           <path d="M4.6 20.2c1.2-3.6 4.1-5.5 7.4-5.5s6.2 1.9 7.4 5.5"/>
@@ -1101,7 +1135,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 弹窗 / 提示 ============ -->
-  <div class="modal" id="modal" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
     <div class="modalbox">
       <h3 id="modalTitle">删除这个账号？</h3>
       <p class="who" id="modalWho"></p>
@@ -1115,7 +1149,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 扫码窗口（所有登录二维码都在这里展示） ============ -->
-  <div class="modal" id="qrModal" hidden>
+  <div class="modal" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
     <div class="modalbox qrmodal">
       <button class="modalx" id="qrClose" type="button" aria-label="关闭扫码窗口">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
@@ -1154,9 +1188,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 每日签到时间 ============ -->
-  <div class="modal" id="schedModal" hidden>
+  <div class="modal" id="schedModal" role="dialog" aria-modal="true" aria-labelledby="schedTitle" hidden>
     <div class="modalbox">
-      <h3>每日签到时间</h3>
+      <h3 id="schedTitle">每日签到时间</h3>
       <p class="who" id="schedWho"></p>
       <p class="id">按北京时间。到点后每 5 分钟领一次，8 次约 40 分钟领满。</p>
       <div class="schedrow">
@@ -1183,11 +1217,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 运行日志窗口 ============ -->
-  <div class="modal" id="logModal" hidden>
+  <div class="modal" id="logModal" role="dialog" aria-modal="true" aria-labelledby="logTitle" hidden>
     <div class="modalbox logmodal">
       <div class="logtop">
         <div>
-          <h3>运行日志</h3>
+          <h3 id="logTitle">运行日志</h3>
           <div class="sub" id="logSub">签到、设置与系统事件都在这里</div>
         </div>
         <button class="modalx" id="logClose" type="button" title="关闭" aria-label="关闭运行日志">
@@ -1215,7 +1249,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 二次确认弹窗 ============ -->
-  <div class="modal" id="confirm" hidden>
+  <div class="modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="cfmTitle" hidden>
     <div class="modalbox">
       <h3 id="cfmTitle">确认操作？</h3>
       <p class="cfmdesc" id="cfmDesc"></p>
@@ -1226,7 +1260,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </div>
 
 <script>
@@ -1287,6 +1321,31 @@ function toast(text, isErr = false) {
   box.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.remove('show'), isErr ? 2600 : 1500);
+}
+
+/* ================= 弹窗焦点管理 ================= */
+const MODAL_IDS = ['confirm', 'logModal', 'modal', 'schedModal', 'qrModal'];
+let modalReturnFocus = null;
+
+function anyModalOpen() {
+  return MODAL_IDS.some((id) => !$(id).hidden);
+}
+function rememberModalFocus() {
+  if (!anyModalOpen()) {
+    modalReturnFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  }
+}
+function restoreModalFocus() {
+  if (anyModalOpen()) return;
+  const back = modalReturnFocus;
+  modalReturnFocus = null;
+  if (back && document.contains(back) && back.getClientRects().length > 0 && typeof back.focus === 'function') {
+    try { back.focus(); } catch (_) {}
+  }
+}
+function focusables(root) {
+  return Array.from(root.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'))
+    .filter((n) => !n.disabled && !n.hidden && n.getClientRects().length > 0);
 }
 
 /* 刷新按钮：按下立刻转，最短转 600ms 再停，避免请求太快看不到动画 */
@@ -1365,6 +1424,7 @@ function stopAll() {
   qrOpen = false;
   scanFromGate = false;
   $('qrModal').hidden = true;
+  modalReturnFocus = null;
   pendingCommit = null;
   deleting.clear();
   setSpinning(false);
@@ -1412,8 +1472,9 @@ function applyRoleUI() {
   // 退出入口只在「我的 / 管理」页头右上角，签到看板不放退出
   $('meTitle').textContent = isAdmin ? '管理' : '我的';
   $('meSub').textContent = isAdmin ? '全部账号 · 删号需重新扫码' : '当前登录的酷狗账号';
-  $('meExit').title = '退出登录';
-  $('meExit').setAttribute('aria-label', '退出登录');
+  const exitLabel = isAdmin ? '退出管理' : '退出登录';
+  $('meExit').title = exitLabel;
+  $('meExit').setAttribute('aria-label', exitLabel);
   $('meExitText').textContent = '退出';
   $('mePane').hidden = isAdmin;
   $('adminPane').hidden = !isAdmin;
@@ -1536,10 +1597,12 @@ function stopQr() {
 
 /** 二维码统一在弹窗里展示：openQr 弹窗并换一张新码，closeQr 关窗并停掉轮询 */
 function openQr() {
+  rememberModalFocus();
   qrOpen = true;
   $('qrModal').hidden = false;
   renderMe();
   newQr();
+  setTimeout(() => { try { $('qrClose').focus(); } catch (_) {} }, 30);
 }
 
 /** 只关窗口、停轮询，不决定去哪一页（扫码成功时也用它） */
@@ -1552,8 +1615,14 @@ function hideQr() {
 /** 点 × 关闭：未登录就留在登录页，已登录回到「我的」页 */
 function closeQr() {
   hideQr();
-  if (!role) { showGate(''); return; }
+  if (!role) {
+    showGate('');
+    const back = $('scanBtn');
+    if (back) setTimeout(() => { try { back.focus(); } catch (_) {} }, 30);
+    return;
+  }
   renderMe();
+  restoreModalFocus();
 }
 
 function renderMe() {
@@ -1767,6 +1836,7 @@ async function saveGuestConfig() {
   const cfg = readCfgInputs();
   cfgSaving = true;
   writeCfgInputs(cfg);
+  $('cfgSave').textContent = '保存中…';
   setCfgState('保存中…', false);
   try {
     const res = await api('/api/guest-config', { method: 'POST', body: JSON.stringify(cfg) });
@@ -1784,6 +1854,7 @@ async function saveGuestConfig() {
     toast('保存失败：' + (e.message || '网络错误'), true);
   } finally {
     cfgSaving = false;
+    $('cfgSave').textContent = '保存设置';
     writeCfgInputs(readCfgInputs());
   }
 }
@@ -2056,6 +2127,7 @@ function openSchedule(acc) {
   $('schedNow').disabled = batch;
   $('schedNow').title = batch ? '批量设置下不支持立即签到' : '';
   $('schedClear').disabled = false;
+  rememberModalFocus();
   $('schedModal').hidden = false;
   setTimeout(() => { try { $('schedTime').focus(); } catch (_) {} }, 30);
 }
@@ -2063,6 +2135,7 @@ function openSchedule(acc) {
 function closeSchedule() {
   $('schedModal').hidden = true;
   schedTarget = null;
+  restoreModalFocus();
 }
 
 /**
@@ -2270,9 +2343,11 @@ async function loadLogs() {
 }
 
 function openLogs() {
+  rememberModalFocus();
   $('logModal').hidden = false;
   renderLogs();
   loadLogs();
+  setTimeout(() => { try { $('logClose').focus(); } catch (_) {} }, 30);
   // 开着窗口就每 30 秒自己刷一次，看自动领取的进度不用手点
   clearInterval(logTimer);
   logTimer = setInterval(() => {
@@ -2284,6 +2359,7 @@ function closeLogs() {
   $('logModal').hidden = true;
   clearInterval(logTimer);
   logTimer = null;
+  restoreModalFocus();
 }
 
 function askDelete(acc) {
@@ -2296,13 +2372,16 @@ function askDelete(acc) {
     ? '移除后这个账号的登录凭证和签到记录会从服务器删除，不再自动签到，网页里也不再显示。要恢复重新扫码即可。'
     : '删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。';
   $('modalOk').textContent = deletingSelf ? '确认移除' : '确认删除';
+  rememberModalFocus();
   $('modal').hidden = false;
+  setTimeout(() => { try { $('modalCancel').focus(); } catch (_) {} }, 30);
 }
 
 function closeModal() {
   $('modal').hidden = true;
   deletingTarget = null;
   deletingSelf = false;
+  restoreModalFocus();
 }
 
 /* ================= 通用二次确认 ================= */
@@ -2321,7 +2400,9 @@ function confirmDialog({ title, desc, okText = '确认', cancelText = '取消', 
     $('cfmOk').textContent = okText;
     $('cfmOk').className = danger ? 'ok' : 'ok primary';
     $('cfmCancel').textContent = cancelText;
+    rememberModalFocus();
     $('confirm').hidden = false;
+    setTimeout(() => { try { (danger ? $('cfmCancel') : $('cfmOk')).focus(); } catch (_) {} }, 30);
   });
 }
 
@@ -2329,6 +2410,7 @@ function closeConfirm(result) {
   $('confirm').hidden = true;
   const resolve = confirmResolver;
   confirmResolver = null;
+  restoreModalFocus();
   if (resolve) resolve(Boolean(result));
 }
 
@@ -2740,10 +2822,13 @@ function startCheckinPolling(userid) {
 async function enter() {
   const val = ($('tokenInput').value || '').trim();
   if (!val) return;
-  $('tokenBtn').disabled = true;
+  const btn = $('tokenBtn');
+  btn.disabled = true;
+  btn.textContent = '验证中…';
   $('gateHint').textContent = '';
   const { status, body } = await checkAuth(val);
-  $('tokenBtn').disabled = false;
+  btn.disabled = false;
+  btn.textContent = '管理员登录';
 
   if (status === 200 && body && body.ok) {
     adminToken = val;
@@ -2890,7 +2975,10 @@ function setTab(i, force) {
     p.classList.add(k === tabIndex ? 'is-cur' : (k < tabIndex ? 'is-left' : 'is-right'));
   });
   $('ind').style.transform = 'translateX(' + tabIndex * 100 + '%)';
-  tabs.forEach((t, k) => t.classList.toggle('on', k === tabIndex));
+  tabs.forEach((t, k) => {
+    t.classList.toggle('on', k === tabIndex);
+    t.setAttribute('aria-current', k === tabIndex ? 'page' : 'false');
+  });
   // 管理员的第 2 页是管理面板：进来就刷新列表与权限设置
   if (tabIndex === 1 && role === 'admin') {
     renderAdmin();
@@ -2946,7 +3034,7 @@ $('refreshBtn').addEventListener('click', newQr);
 $('addMoreBtn').addEventListener('click', openQr);
 $('openQrBtn').addEventListener('click', openQr);
 $('qrClose').addEventListener('click', closeQr);
-// 扫码窗口只能点 × 关闭：点空白处、按 Esc 都不关，避免扫码途中误触
+// 扫码窗口点空白处不关闭（避免扫码途中误触）；右上角 × 与 Esc 可关闭
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
 $('modalCancel').addEventListener('click', closeModal);
@@ -2982,12 +3070,28 @@ $('cfmCancel').addEventListener('click', () => closeConfirm(false));
 $('cfmOk').addEventListener('click', () => closeConfirm(true));
 $('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) closeConfirm(false); });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    const openId = MODAL_IDS.find((id) => !$(id).hidden);
+    if (!openId) return;
+    const box = $(openId);
+    const list = focusables(box);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !box.contains(active)) { e.preventDefault(); last.focus(); }
+    } else if (active === last || !box.contains(active)) {
+      e.preventDefault(); first.focus();
+    }
+    return;
+  }
   if (e.key !== 'Escape') return;
-  // 扫码窗口不响应 Esc（只允许点 × 关闭）
   if (!$('confirm').hidden) closeConfirm(false);
   else if (!$('logModal').hidden) closeLogs();
   else if (!$('modal').hidden) closeModal();
   else if (!$('schedModal').hidden) closeSchedule();
+  else if (!$('qrModal').hidden) closeQr();
 });
 $('q').addEventListener('input', render);
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });
