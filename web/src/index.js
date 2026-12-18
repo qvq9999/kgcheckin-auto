@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-18-c'
+const APP_VERSION = '2026-12-18-d'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -297,7 +297,7 @@ const DEFAULT_DAILY_LIMIT = 3
 const DEFAULT_ACCT_LIMIT = 2
 const LIMIT_MIN = 0
 const LIMIT_MAX = 50
-const DEFAULT_TOTAL_LIMIT = 50
+const DEFAULT_TOTAL_LIMIT = 300
 const TOTAL_LIMIT_MIN = 0
 const TOTAL_LIMIT_MAX = 1000
 const TOTAL_LIMIT_MSG = '当前服务人数已达上限，请自行部署该项目继续使用。'
@@ -667,6 +667,12 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
 /** 「我的」页账号资料后台自动刷新的最小间隔（毫秒） */
 const PROFILE_REFRESH_MS = 5 * 60 * 1000
 const PROFILE_REFRESH_CONCURRENCY = 4
+/**
+ * 资料刷新的进程内节流表：sessionId -> 上次真正拉取上游的时间。
+ * 资料只随本次响应返回、不再写回 KV（免费版 KV 写入是签到额度的瓶颈），
+ * 同一 isolate 内用内存时间戳避免频繁请求反复打上游；换 isolate 最多少节流一次，无害。
+ */
+const profileRefreshMemo = new Map()
 
 /** 只取头像（签到面板用）：账号记录里没有头像时补一次，避免连带请求等级接口 */
 async function fetchAccountAvatar(env, acc) {
@@ -684,7 +690,7 @@ async function fetchAccountAvatar(env, acc) {
 }
 
 /** 头像补拉最小间隔：拿不到头像（资料接口失败/没给）也要隔一段时间再试 */
-const AVATAR_RETRY_MS = 6 * 3600 * 1000
+const AVATAR_RETRY_MS = 24 * 3600 * 1000
 
 /**
  * 给签到面板里缺头像的账号补真实头像，写回账号记录。
@@ -692,7 +698,7 @@ const AVATAR_RETRY_MS = 6 * 3600 * 1000
  * 成功写入 avatar，失败/没拿到也写一个时间戳避免每次刷新都打上游。
  * @returns {Promise<Map<string,string>>} userid -> avatar
  */
-async function refreshAccountAvatars(env, state, { limit = 4, skip = null } = {}) {
+async function refreshAccountAvatars(env, state, { limit = 2, skip = null } = {}) {
   const now = Date.now()
   const found = new Map()
   const targets = []
@@ -721,7 +727,7 @@ async function refreshAccountAvatars(env, state, { limit = 4, skip = null } = {}
   )
   if (patches.length) {
     try {
-      await applyAccountPatches(env, patches, state)
+      await applyAccountPatches(env, patches)
       // 同步内存里的 state，后面的账号列表直接用上新头像
       const byId = new Map(patches.map((p) => [p.userid, p.patch]))
       for (const acc of state.accounts) {
@@ -741,12 +747,17 @@ async function refreshAccountAvatars(env, state, { limit = 4, skip = null } = {}
  * 只覆盖本会话已验证过、且在签到列表里的账号。
  * - 资料未过期（默认 5 分钟）时直接跳过，避免每次请求都打上游；
  * - 单个账号失败保留旧资料，下次再试；
- * - 写回会话时按原有过期时间计算 TTL，不延长会话有效期。
+ * - 不再写回会话 KV：新资料只随本次响应返回（省掉免费版最紧张的 KV 写入）。
  * @returns {Promise<number>} 成功刷新几个账号
  */
 async function refreshSessionProfiles(env, session, state, { force = false } = {}) {
   if (!session || !Array.isArray(session.userids) || !session.userids.length) return 0
   const now = Date.now()
+  // 进程内节流：同一 isolate 上每个会话 5 分钟内最多真正拉一次上游。
+  const memoAt = profileRefreshMemo.get(session.id) || 0
+  if (!force && now - memoAt < PROFILE_REFRESH_MS) return 0
+  profileRefreshMemo.set(session.id, now)
+  if (profileRefreshMemo.size > 2000) profileRefreshMemo.clear()
   const targets = []
   for (const id of session.userids) {
     const acc = state.accounts.find((a) => String(a.userid) === String(id))
@@ -783,25 +794,8 @@ async function refreshSessionProfiles(env, session, state, { force = false } = {
   await Promise.all(
     Array.from({ length: Math.min(PROFILE_REFRESH_CONCURRENCY, targets.length) }, worker)
   )
-  if (refreshed > 0 && Number(session.exp) > now) {
-    const ttl = Math.max(60, Math.ceil((Number(session.exp) - now) / 1000))
-    try {
-      await env.STATE.put(
-        idSessionKey(session.id),
-        JSON.stringify({
-          userids: session.userids,
-          nicks: session.nicks,
-          profiles: session.profiles,
-          last: session.last,
-          createdAt: session.createdAt,
-          exp: session.exp,
-        }),
-        { expirationTtl: ttl }
-      )
-    } catch {
-      // 写失败只影响下次刷新，不影响本次返回
-    }
-  }
+  // 不再 env.STATE.put 回会话：刷新后的 profiles 已在内存里，
+  // /api/accounts 的 claimedList(session) / sessionProfiles 会把新资料带给前端。
   return refreshed
 }
 
@@ -1162,10 +1156,15 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
   return { patch, checkin: ck, calls, gained: got }
 }
 
-/** 按 userid 打补丁；账号期间被删掉就跳过，不会被签到写回来 */
-async function applyAccountPatches(env, items, baseState = null) {
+/**
+ * 按 userid 打补丁；账号期间被删掉就跳过，不会被签到写回来。
+ * 写之前重新读一次最新 accounts：一轮 tick 要跑好几秒，期间网页可能加号/删号/改时间，
+ * 用 tick 开头读的旧快照整数组回写会把那些改动覆盖掉（KV 没有 CAS）。
+ * 多花 1 次 KV 读换更小的丢更新窗口，读额度（10 万/天）远比写宽裕。
+ */
+async function applyAccountPatches(env, items) {
   if (!items.length) return
-  const state = baseState || (await readState(env))
+  const state = await readState(env)
   assertStateWritable(state)
   const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
   let touched = false
@@ -1246,9 +1245,10 @@ async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy 
 /**
  * 跑一轮签到：默认处理"今天还没领完、而且已经到点"的账号，每个账号最多领 maxClaims 次。
  * 处理顺序按 lastAt 从旧到新排，账号多了也是轮着来，不会总卡在前几个上。
- * @param {{only?: string, maxClaims?: number, limit?: number, src?: string}} opts
+ * @param {{only?: string, maxClaims?: number, limit?: number, src?: string, silent?: boolean}} opts
+ *        silent=true 时只在有账号失败时才写运行日志（定时任务走这条，省掉每跳的 oplog 读写）
  */
-async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron' } = {}, preloadedState = null) {
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron', silent = false } = {}, preloadedState = null) {
   const state = preloadedState || (await readState(env))
   assertStateWritable(state)
   const today = cnDate()
@@ -1318,8 +1318,16 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
       })
     }
   }
-  if (results.length) await applyAccountPatches(env, results, state)
-  if (details.length) await logSignin(env, details, src)
+  if (results.length) await applyAccountPatches(env, results)
+  if (details.length) {
+    if (!silent) {
+      await logSignin(env, details, src)
+    } else {
+      // 定时任务只在有失败时才写运行日志：正常推进不再每跳读+写整个 oplog（省 KV 写与 CPU）。
+      const bad = details.filter((d) => !d.ok)
+      if (bad.length) await logSignin(env, bad, src)
+    }
+  }
   return { ticked: results.length, calls, claimed: totalGained }
 }
 
@@ -1331,6 +1339,24 @@ const LOG_KEY = 'oplog'
 const LOG_MAX = 120
 const CRON_LOCK_KEY = 'cron:lock'
 const CRON_LOCK_TTL = 270 // 秒；Cron 间隔 300 秒，锁略短于间隔避免死锁
+
+/**
+ * cron:beat 现在存 JSON：{ at: 心跳毫秒时间戳, work: 最近一轮摘要 | null }。
+ * 兼容旧格式（纯数字时间戳字符串）。
+ */
+function parseCronBeat(raw) {
+  if (!raw) return { at: 0, work: null }
+  if (/^\d+$/.test(raw)) return { at: Number(raw) || 0, work: null }
+  try {
+    const o = JSON.parse(raw)
+    return {
+      at: Number(o && o.at) || 0,
+      work: o && o.work && typeof o.work === 'object' ? o.work : null,
+    }
+  } catch {
+    return { at: 0, work: null }
+  }
+}
 
 async function readLog(env) {
   try {
@@ -1377,54 +1403,62 @@ async function logSignin(env, details, src) {
 export default {
   /**
    * Cron Trigger 入口：每 5 分钟推进一次签到。
-   * 一个账号一天要领 8 次（听歌 1 次 + 看广告最多 8 次），每跳领 1 次，
-   * 靠 Cron 的间隔天然错开，不需要在一个请求里 sleep 30 秒 × 8。
+   * 免费版每天只有 1000 次 KV 写、每次调用 50 个子请求 / 10ms CPU，所以：
+   *   - 只有真的有账号到点未完成时才拿锁、跑签到，空跳只读不写；
+   *   - 正常推进不写 oplog / cron:last，只在有失败时写日志；
+   *   - 心跳与最近一轮摘要合并成一个 cron:beat，每小时最多写一次；
+   *   - 锁不主动删除，靠 270 秒 TTL 自然过期（小于 5 分钟间隔）。
+   * 每账号每跳领取次数 / 每跳处理账号数由 SIGNIN_CLAIMS / SIGNIN_LIMIT 控制。
    */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
         const at = new Date().toISOString()
-        // 避免上一轮仍在处理（上游变慢）时重叠执行，导致重复领取与状态互相覆盖。
-        // KV 无 CAS，这里用带 TTL 的锁做 best-effort 防重入。
-        const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
-        const lockedUntil = Number(lockRaw) || 0
-        if (lockedUntil > Date.now()) return
-        await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
-          expirationTtl: CRON_LOCK_TTL,
-        }).catch(() => {})
-        // 心跳：证明 Cron 还在跳，给运行日志窗口看"多久没动静"用。
-        // 每小时最多写一次，避免 5 分钟一跳把 KV 写额度吃满。
+        const today = cnDate()
+        const nowMin = bjMinutes()
+        let work = null
+        let failure = null
         try {
-          const beatRaw = await env.STATE.get('cron:beat')
-          const beat = Number(beatRaw) || 0
-          if (!beat || Date.now() - beat > 3600 * 1000) {
-            await env.STATE.put('cron:beat', String(Date.now()))
-          }
-        } catch {
-          // 心跳写失败不影响签到
-        }
-        try {
-          const r = await runSigninTick(env, { maxClaims: Number(env.SIGNIN_CLAIMS || 1) })
-          // 没有账号需要推进时就不写 KV，省写入次数
-          if (r.ticked > 0) {
-            await env.STATE.put(
-              'cron:last',
-              JSON.stringify({ at, cron: event.cron, ok: true, ...r })
-            )
+          const state = await readState(env)
+          assertStateWritable(state)
+          const due = state.accounts.some(
+            (a) => !(a.checkin && a.checkin.date === today && a.checkin.done) && isDue(a, nowMin, today)
+          )
+          if (due) {
+            // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
+            // 一轮可能跑超过 5 分钟，靠它避免两轮重叠、互相覆盖进度。
+            const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
+            const lockedUntil = Number(lockRaw) || 0
+            if (!(lockedUntil > Date.now())) {
+              await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
+                expirationTtl: CRON_LOCK_TTL,
+              }).catch(() => {})
+              const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(env.SIGNIN_CLAIMS) || 1))
+              // 上限 8：免费版每次调用 50 个子请求，再高在周日/异常重试时会撞线。
+              const limit = Math.max(1, Math.min(8, Number(env.SIGNIN_LIMIT) || 8))
+              const r = await runSigninTick(env, { maxClaims, limit, src: 'cron', silent: true }, state)
+              if (r.ticked > 0) {
+                work = { at, ok: true, ticked: r.ticked, calls: r.calls, claimed: r.claimed }
+              }
+            }
           }
         } catch (e) {
-          await env.STATE.put(
-            'cron:last',
-            JSON.stringify({ at, cron: event.cron, ok: false, error: e.message })
-          )
+          failure = e
+          work = { at, ok: false, error: (e && e.message) || String(e) }
           await appendLog(env, {
             kind: 'sys',
             level: 'err',
             text: `定时任务出错：${(e && e.message) || e}`,
           })
-        } finally {
-          // 释放锁（失败也无所谓，TTL 会自动过期）
-          await env.STATE.delete(CRON_LOCK_KEY).catch(() => {})
+        }
+        // 心跳 + 最近一轮摘要：每小时最多写一次（读一次判断是否已满一小时）。
+        try {
+          const beat = parseCronBeat(await env.STATE.get('cron:beat'))
+          if (failure || !beat.at || Date.now() - beat.at > 3600 * 1000) {
+            await env.STATE.put('cron:beat', JSON.stringify({ at: Date.now(), work }))
+          }
+        } catch {
+          // 心跳写失败不影响签到
         }
       })()
     )
@@ -2109,11 +2143,10 @@ export default {
         const gate = await adminGuard(request, env)
         if (!gate.admin) return adminDenied(gate, '只有管理员可以查看运行日志')
 
-        const [state, cfg, beatRaw, cronRaw, events] = await Promise.all([
+        const [state, cfg, beatRaw, events] = await Promise.all([
           readState(env),
           readGuestConfig(env),
           env.STATE.get('cron:beat').catch(() => null),
-          env.STATE.get('cron:last').catch(() => null),
           readLog(env),
         ])
         const today = cnDate()
@@ -2130,21 +2163,14 @@ export default {
           }
         }
         // Cron 状态分两件事：心跳（还在跳）和最近一次真正干了活。
-        // 只保留 48 小时内的记录，避免旧架构留下的过期状态一直显示"出错"。
+        // 两者都来自每小时最多写一次的 cron:beat（{at, work}），只保留 48 小时内的记录。
         let cronBeatAt = null
         let cronWork = null
-        try {
-          const beat = Number(beatRaw) || 0
-          if (beat && Date.now() - beat < 48 * 3600 * 1000) cronBeatAt = new Date(beat).toISOString()
-        } catch {
-          cronBeatAt = null
-        }
-        try {
-          const parsed = cronRaw ? JSON.parse(cronRaw) : null
-          const t = parsed && parsed.at ? Date.parse(parsed.at) : 0
-          if (t && Date.now() - t < 48 * 3600 * 1000) cronWork = parsed
-        } catch {
-          cronWork = null
+        const beat = parseCronBeat(beatRaw)
+        if (beat.at && Date.now() - beat.at < 48 * 3600 * 1000) cronBeatAt = new Date(beat.at).toISOString()
+        if (beat.work && beat.work.at) {
+          const t = Date.parse(beat.work.at)
+          if (t && Date.now() - t < 48 * 3600 * 1000) cronWork = beat.work
         }
         return json({
           ok: true,
@@ -2189,9 +2215,9 @@ export default {
         const me = await whoami(request, env)
         if (!me.role) return bad('请先扫码登录', 401)
 
-        const [state, cronRaw] = await Promise.all([
+        const [state, beatRaw] = await Promise.all([
           readState(env),
-          env.STATE.get('cron:last').catch(() => null),
+          env.STATE.get('cron:beat').catch(() => null),
         ])
         const quota = await readAddQuota(env, clientIp(request), me.role, state)
         const cookie = await maybeRenewSession(request, env, me.session)
@@ -2203,13 +2229,13 @@ export default {
             // 资料刷新失败不影响账号列表
           }
         }
-        // 签到面板要显示真实头像：给缺头像的账号补拉一次（最多 4 个，失败隔 6 小时再试）
+        // 签到面板要显示真实头像：给缺头像的账号补拉一次（最多 2 个，失败隔 24 小时再试）
         // 扫码用户只补自己名下账号，不替别人的账号打上游
         try {
           const skip = me.role === 'user' && me.session
             ? new Set(state.accounts.map((a) => String(a.userid)).filter((id) => !me.session.userids.includes(id)))
             : null
-          await refreshAccountAvatars(env, state, { limit: 4, skip })
+          await refreshAccountAvatars(env, state, { limit: 2, skip })
         } catch {
           // 头像补拉失败不影响账号列表
         }
@@ -2219,12 +2245,8 @@ export default {
           (a) => a.checkin && a.checkin.lastAt && now - a.checkin.lastAt < 120000 && !a.checkin.done
         )
         const run = active ? { status: 'in_progress' } : { status: 'completed', conclusion: 'success' }
-        let cronLast = null
-        try {
-          cronLast = cronRaw ? JSON.parse(cronRaw) : null
-        } catch {
-          cronLast = { raw: cronRaw }
-        }
+        // 最近一轮定时签到摘要（来自每小时一次的 cron:beat；没有就是 null）
+        const cronLast = parseCronBeat(beatRaw).work
 
         // 签到面板头像：优先用账号记录里存的头像，旧数据没有就借用会话资料里的头像
         const sessionProfiles = (me.session && me.session.profiles) || {}

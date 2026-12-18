@@ -1231,7 +1231,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     <div class="modalbox">
       <h3 id="schedTitle">每日签到时间</h3>
       <p class="who" id="schedWho"></p>
-      <p class="id">按北京时间。到点后每 5 分钟领一次，8 次约 40 分钟领满。</p>
+      <p class="id">按北京时间。到点后每 5 分钟自动领取，每轮最多领 2 次，约 20 分钟领满。</p>
       <div class="schedmodes" id="schedModes" role="radiogroup" aria-label="签到时间模式">
         <label><input type="radio" name="schedMode" value="fixed" checked><span>固定时间</span></label>
         <label><input type="radio" name="schedMode" value="random"><span>每日随机时段</span></label>
@@ -1891,7 +1891,7 @@ function renderMe() {
 }
 
 /* ================= 扫码用户权限面板（仅管理员） ================= */
-let guestCfg = { dailyLimit: 3, acctLimit: 2, totalLimit: 50, updatedAt: null };
+let guestCfg = { dailyLimit: 3, acctLimit: 2, totalLimit: 300, updatedAt: null };
 let cfgMin = 0;
 let cfgMax = 50;
 let cfgTotalMin = 0;
@@ -2568,7 +2568,7 @@ function renderLogs() {
   }
   addChip('版本 ' + (logState.version || '—'));
   if (rt.todayVipHours != null) addChip('今日到账 ' + fmtVipHours(rt.todayVipHours));
-  if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP · 总上限 ${rt.guest.totalLimit ?? 50} 人`);
+  if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP · 总上限 ${rt.guest.totalLimit ?? 300} 人`);
   addChip(rt.customSchedule ? `${rt.customSchedule} 个账号定了时间` : '全部默认 00:00');
   addChip(rt.acctKeySet ? '凭证加密：独立密钥' : '凭证加密：口令派生');
 
@@ -2584,7 +2584,7 @@ function renderLogs() {
         'logempty',
         all
           ? '这个分类下还没有记录，切到「全部」看其他事件'
-          : '还没有日志。等下一次自动领取，或者改一次设置之后就有了。'
+          : '还没有日志。定时签到正常推进时不再逐跳记日志（只有失败才记）；加号、改设置等事件会出现在这里。'
       )
     );
   } else {
