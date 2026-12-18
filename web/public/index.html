@@ -863,7 +863,6 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 /* ================= 手机端管理页：精简布局（2026-12-18） ================= */
 @media (min-width:1000px){
   .admOnlyM{display:none!important}
-  .admSheetModal{display:none!important}
 }
 @media (max-width:999px){
   .admOnlyD{display:none!important}
@@ -1088,6 +1087,111 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .admRunStrip b{color:#2d556f;font-weight:600}
 .admMFoot{margin-top:9px;text-align:center;font-size:10px;color:#9aafc0;line-height:1.5}
 
+/* 手机端管理工作台：待处理提示 + 独立账号管理卡 */
+.admConsole{margin-top:2px}
+.admWorkBanner{display:flex;align-items:center;gap:10px;padding:12px 13px;border:1px solid var(--line);
+  border-radius:16px;background:#fff;box-shadow:0 8px 24px rgba(15,70,110,.07)}
+.admWorkBanner.ok{background:#f1fbf6;border-color:#cdeede}
+.admWorkBanner.warn{background:#fff9ee;border-color:#f4e2bd}
+.admWorkBanner.err{background:#fff4f4;border-color:#f1d4d4}
+.admWorkIco{width:32px;height:32px;flex:0 0 32px;border-radius:11px;display:flex;align-items:center;
+  justify-content:center;background:#e8f2fa;color:#50718b;font-size:17px;font-weight:800}
+.admWorkBanner.ok .admWorkIco{background:#dff5e9;color:#0e8f63}
+.admWorkBanner.warn .admWorkIco{background:#fae8c6;color:#96600b}
+.admWorkBanner.err .admWorkIco{background:#f9dada;color:var(--err-fg)}
+.admWorkText{flex:1;min-width:0}
+.admWorkText b{display:block;font-size:13px;font-weight:800;line-height:1.25}
+.admWorkText span{display:block;margin-top:3px;font-size:10.5px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admWorkGo{flex:0 0 auto;height:32px;padding:0 11px;border:0;border-radius:999px;background:#fff;
+  color:var(--blueDeep);font-size:10.5px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(15,70,110,.08)}
+.admWorkBar{display:flex;align-items:center;justify-content:space-between;margin:14px 2px 0}
+.admWorkHeading{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.admWorkHeading b{color:var(--blueDeep)}
+.admWorkLink{border:0;background:none;color:var(--blueDeep);font-size:11px;font-weight:600;padding:4px 0;cursor:pointer}
+.admConsoleSearch{margin-top:9px}
+.admSegTabs{display:flex;margin-top:9px;border-bottom:1px solid var(--line)}
+.admSegTabs button{flex:1;position:relative;padding:9px 0 10px;border:0;background:none;color:var(--muted);
+  font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.admSegTabs button b{font-weight:700;margin-left:2px}
+.admSegTabs button.on{color:var(--blueDeep)}
+.admSegTabs button.on::after{content:"";position:absolute;left:24%;right:24%;bottom:-1px;height:3px;
+  border-radius:2px;background:var(--blue)}
+.admConsoleList{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.admCCard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 13px 10px;
+  box-shadow:0 8px 24px rgba(15,70,110,.06)}
+.admCCardHead{display:flex;align-items:center;gap:10px}
+.admCCard .admMAv{width:40px;height:40px;flex-basis:40px;font-size:14px}
+.admCCardWho{flex:1;min-width:0}
+.admCCard .admMName{font-size:15px}
+.admCCard .admMChip{font-size:10px;padding:2px 7px}
+.admCCardSub{font-size:10.5px;color:var(--faint);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admCCardNum{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums;color:var(--text)}
+.admCCardNum b{font-size:23px;font-weight:800;line-height:1}
+.admCCardNum span{font-size:11px;color:var(--faint);font-weight:600}
+.admCBar{height:4px;border-radius:2px;background:#e2edf5;margin-top:8px;overflow:hidden}
+.admCBar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#52bdf7,#1b95dd)}
+.admCCardFacts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:7px;font-size:10px;color:var(--faint)}
+.admCCardDetail{margin-top:4px;font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admCCardDetail.err{color:var(--err-fg)}
+.admCDetailBtn{margin-left:auto;border:0;background:none;color:var(--blueDeep);font-size:10px;font-weight:600;
+  padding:0;cursor:pointer}
+.admCCardActs{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:9px;
+  border-top:1px solid rgba(26,157,232,.08)}
+.admCBtn{min-height:32px;padding:0 12px;border-radius:10px;border:1px solid rgba(26,157,232,.22);
+  background:#f6fbff;color:var(--blueDeep);font-size:11px;font-weight:600;cursor:pointer}
+.admCBtn.primary{border-color:transparent;background:var(--grad-btn);color:#fff;font-weight:700}
+.admCBtn.danger{margin-left:auto;border-color:rgba(208,50,58,.20);background:#fff8f8;color:var(--err-fg)}
+.admCBtn:disabled{opacity:.5;cursor:default}
+.admConsoleFoot{margin-top:12px}
+
+/* 账号操作面板：手机端底部抽屉，桌面端居中弹窗 */
+.admSheetModal{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.admSheetBack{position:absolute;inset:0;background:rgba(5,19,32,.54)}
+.admSheet{position:relative;z-index:1;width:100%;max-width:480px;background:#fff;
+  border-radius:28px 28px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 -18px 50px rgba(3,20,36,.28);max-height:calc(100vh - 40px);overflow-y:auto}
+.admSheetGrab{width:36px;height:4px;border-radius:2px;background:#d4e2ee;margin:0 auto 12px}
+.admSheetGrab i{display:block;width:100%;height:100%}
+.admSheetX{flex:0 0 30px;width:30px;height:30px;border:0;border-radius:50%;background:#eff6fc;color:#66839b;
+  font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.admAcctHead{display:flex;align-items:center;gap:11px}
+#acctSheetAvatar .avatar{width:44px;height:44px;flex-basis:44px;font-size:15px}
+.admAcctWho{flex:1;min-width:0}
+.admAcctNameRow{display:flex;align-items:center;gap:7px}
+.admAcctName{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admAcctId{font-size:10.5px;color:var(--faint);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admAcctBar{margin-top:15px}
+.admAcctBarLab{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:11px;color:var(--muted)}
+.admAcctBarLab b{font-size:14px;font-weight:800;color:var(--text)}
+.admPrimary{width:100%;margin-top:14px;padding:11px 15px;border:0;border-radius:16px;
+  display:flex;align-items:center;gap:11px;text-align:left;color:#fff;
+  background:linear-gradient(135deg,#22a7f3 0%,#0875c3 100%);
+  box-shadow:0 10px 22px rgba(14,132,210,.28);cursor:pointer}
+.admPrimary:disabled{opacity:.55;cursor:default;box-shadow:none}
+.admPrimaryIcon{width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.17);
+  display:flex;align-items:center;justify-content:center;flex:0 0 30px}
+.admPrimaryText b{display:block;font-size:15px;font-weight:800;line-height:1.2}
+.admPrimaryText small{display:block;margin-top:3px;font-size:10px;opacity:.82}
+.admPrimaryArrow{margin-left:auto;font-size:20px;opacity:.8}
+.admAcctActs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.admAcctAct{display:flex;align-items:center;gap:8px;text-align:left;padding:10px 11px;
+  border:1px solid var(--line);border-radius:13px;background:#fbfdff;cursor:pointer}
+.admAcctAct b{display:block;font-size:11.5px;font-weight:700}
+.admAcctAct small{display:block;margin-top:2px;font-size:9.5px;color:var(--faint)}
+.admAcctAct.danger{border-color:#f5dada;background:#fffafa}
+.admAcctAct.danger b{color:var(--err-fg)}
+.admAcctAct.danger .admActIcon{background:#fdeeee;color:var(--err-fg)}
+.admActIcon{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;
+  background:#eaf5fd;color:var(--blueDeep);flex:0 0 22px}
+.admAcctKvs{margin-top:11px;border-top:1px solid rgba(26,157,232,.08);padding-top:5px}
+.admAcctKvs > div{display:flex;justify-content:space-between;align-items:baseline;padding:5px 1px;
+  font-size:10.5px;color:var(--muted)}
+.admAcctKvs b{font-size:11px;font-weight:600;color:var(--text)}
+.admAcctNote{margin-top:8px;font-size:9.5px;color:#9bb0c2;line-height:1.5}
+.admSeg.big{gap:4px}
+.admSeg.big i{height:6px;border-radius:3px}
+
 .admMItem{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 13px;cursor:pointer}
 .admMItem + .admMItem{border-top:1px solid rgba(26,157,232,.08)}
 .admMItem:active{background:#f7fbff}
@@ -1171,6 +1275,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   #admHeroActs:not([hidden]){display:flex!important}
   #admHeroActs{margin-left:auto}
   #adminSettingsBtn{display:none!important}
+  .admSheetModal{align-items:center;padding:24px}
+  .admSheet{max-width:460px;border-radius:24px;padding:22px 22px 18px;max-height:90vh;
+    box-shadow:0 24px 60px rgba(3,20,36,.25)}
+  .admSheetModal .admSheetGrab{display:none}
 }
 @media (min-width:1000px) and (max-width:1199px){
   #adminPane{grid-template-columns:minmax(0,1fr);grid-template-areas:"cfg" "top" "list" "run" "foot"}
@@ -1208,6 +1316,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   #logModal .logmodal::before{margin:12px auto 0}
   .logtop{padding:14px 18px 10px}
   .modalactions button{height:44px;border-radius:12px}
+}
+@media (max-width:999px){
+  /* 手机端管理页改用新的工作台布局；旧的 KPI/筛选/列表留给 PC 端 */
+  #adminPane > .admTopM,#adminPane > .admMListCard,#adminPane > .admRunStrip,#adminPane > .admMFoot{
+    display:none!important
+  }
 }
 </style>
 </head>
@@ -1451,6 +1565,38 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                 <button type="button" class="admFilter" data-f="err">异常 <b id="admFErr">0</b></button>
                 <button type="button" class="admUnify" id="adminSchedM">统一时间</button>
               </div>
+            </div>
+
+            <!-- 手机端管理工作台：待处理提示 + 独立账号管理卡（和签到看板区分开） -->
+            <div class="admConsole admOnlyM" id="admConsole">
+              <div class="admWorkBanner" id="admWorkBanner">
+                <span class="admWorkIco" id="admWorkIco" aria-hidden="true">✓</span>
+                <div class="admWorkText">
+                  <b id="admWorkTitle">—</b>
+                  <span id="admWorkSub"></span>
+                </div>
+                <button class="admWorkGo" id="admWorkGo" type="button" hidden>去处理</button>
+              </div>
+
+              <div class="admWorkBar">
+                <div class="admWorkHeading">账号管理 <b id="admWorkCount">0</b></div>
+                <button class="admWorkLink" id="adminSchedM2" type="button">统一时间</button>
+              </div>
+
+              <div class="admSearchM admConsoleSearch">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>
+                <input id="adminQM" type="text" placeholder="搜索昵称 / userid" autocomplete="off">
+              </div>
+
+              <div class="admSegTabs" id="admSegTabs" role="group" aria-label="账号筛选">
+                <button type="button" class="on" data-f="all">全部 <b id="admMFAll">0</b></button>
+                <button type="button" data-f="full">已领满 <b id="admMFFull">0</b></button>
+                <button type="button" data-f="part">未领满 <b id="admMFPart">0</b></button>
+                <button type="button" data-f="err">异常 <b id="admMFErr">0</b></button>
+              </div>
+
+              <div class="admConsoleList" id="admConsoleList"></div>
+              <div class="admMFoot admConsoleFoot" id="admConsoleFoot"></div>
             </div>
 
             <!-- 数据调整（扫码用户权限）：放在最上面，账号列表在下面 -->
@@ -1821,6 +1967,7 @@ let capacity = null;             // 全局总账号容量 { totalLimit, totalUse
 let fetchedAt = null;
 let dashFilter = 'all';          // 签到看板筛选：all / full / part / err
 let adminFilter = 'all';         // 手机端管理列表筛选：all / full / part / err
+let adminQuery = '';             // 管理页搜索（桌面/手机两个输入框共用）
 let acctSheetUid = null;         // 手机端账号操作面板当前 userid
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: true, gen: 0 };
 let qrGen = 0;                   // 每次换码/关窗递增，旧轮询看到代数不匹配就自行退出
@@ -2827,7 +2974,7 @@ function renderAdminMobile(all, today) {
     b.classList.toggle('on', b.dataset.f === adminFilter);
   }
 
-  const q = ($('adminQ').value || '').trim().toLowerCase();
+  const q = adminQuery;
   const rows = [];
   for (let i = 0; i < all.length; i++) {
     const a = all[i], m = mets[i];
@@ -2917,6 +3064,140 @@ function adminMobileRow(a, i, m) {
   return row;
 }
 
+/* 手机端管理工作台：待处理优先 + 独立账号管理卡（与签到看板的 KPI/进度条列表区分） */
+
+function renderAdminConsole(all, today) {
+  const list = $('admConsoleList');
+  if (!list) return;
+  const mets = all.map((a) => adminMetrics(a, today));
+  let full = 0, part = 0, err = 0;
+  for (const m of mets) {
+    if (m.cls === 'err') err += 1;
+    else if (m.cls === 'full') full += 1;
+    else part += 1;
+  }
+  $('admWorkCount').textContent = all.length;
+  $('admMFAll').textContent = all.length;
+  $('admMFFull').textContent = full;
+  $('admMFPart').textContent = part;
+  $('admMFErr').textContent = err;
+  for (const b of $('admSegTabs').querySelectorAll('button')) {
+    b.classList.toggle('on', b.dataset.f === adminFilter);
+  }
+
+  const banner = $('admWorkBanner');
+  const go = $('admWorkGo');
+  const ico = $('admWorkIco');
+  if (!all.length) {
+    banner.className = 'admWorkBanner';
+    ico.textContent = '·';
+    $('admWorkTitle').textContent = '还没有账号';
+    $('admWorkSub').textContent = '回到「签到看板」扫码添加';
+    go.hidden = true;
+  } else if (!part && !err) {
+    let maxAt = 0;
+    for (const a of all) maxAt = Math.max(maxAt, Number(a.checkin && a.checkin.lastAt) || 0);
+    banner.className = 'admWorkBanner ok';
+    ico.textContent = '✓';
+    $('admWorkTitle').textContent = '今日全部领满';
+    $('admWorkSub').textContent = `${all.length} 个账号 · 最近一轮 ${fmtBJT(maxAt)}`;
+    go.hidden = true;
+  } else {
+    const total = part + err;
+    banner.className = 'admWorkBanner ' + (err ? 'err' : 'warn');
+    ico.textContent = '!';
+    $('admWorkTitle').textContent = err && part
+      ? `${total} 个账号待处理`
+      : err ? `${err} 个账号异常` : `${part} 个账号未领满`;
+    const names = [];
+    for (let i = 0; i < all.length && names.length < 2; i++) {
+      if (mets[i].cls !== 'full') names.push(all[i].nickname || all[i].userid);
+    }
+    $('admWorkSub').textContent = names.join('、') + (total > names.length ? ' 等' : '')
+      + (err ? ' · 请先处理异常' : ' · 可直接补签');
+    go.hidden = false;
+    go.dataset.f = err ? 'err' : 'part';
+  }
+
+  const q = adminQuery;
+  const rows = [];
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i], m = mets[i];
+    if (adminFilter === 'full' && m.cls !== 'full') continue;
+    if (adminFilter === 'part' && m.cls !== 'part') continue;
+    if (adminFilter === 'err' && m.cls !== 'err') continue;
+    if (q) {
+      const nick = String(a.nickname || '').toLowerCase();
+      if (!nick.includes(q) && !String(a.userid).includes(q)) continue;
+    }
+    rows.push({ a, m, i });
+  }
+  list.textContent = '';
+  if (!rows.length) {
+    list.appendChild(el('div', 'admMEmpty', all.length ? '没有符合条件的账号' : '还没有账号，回到「签到看板」扫码添加'));
+  } else {
+    for (const r of rows) list.appendChild(adminConsoleCard(r.a, r.i, r.m));
+  }
+  $('admConsoleFoot').textContent = all.length
+    ? `共 ${all.length} 个 · 刷新于 ${fetchedAt ? fmtAgo(fetchedAt) : '—'} · 数据更新于 ${state.updatedAt ? fmtAgo(state.updatedAt) : '—'}`
+    : '';
+}
+
+function adminConsoleCard(a, i, m) {
+  const uid = String(a.userid);
+  const card = el('div', 'admCCard');
+  const head = el('div', 'admCCardHead');
+  head.appendChild(mkAvatar({ avatar: a.avatar }, a.nickname, i, 'admMAv'));
+  const who = el('div', 'admCCardWho');
+  const line = el('div', 'admMLine');
+  line.appendChild(el('span', 'admMName', a.nickname || '（未获取昵称）'));
+  const ch = adminChipInfo(a, m);
+  line.appendChild(el('span', 'admMChip ' + ch.cls, ch.label));
+  who.appendChild(line);
+  who.appendChild(el('div', 'admCCardSub', scheduleLabel(a)));
+  head.appendChild(who);
+  const num = el('div', 'admCCardNum');
+  num.innerHTML = `<b>${m.adDone}</b><span>/${m.adTotal}</span>`;
+  head.appendChild(num);
+  card.appendChild(head);
+
+  const bar = el('div', 'admCBar');
+  const fill = el('i');
+  fill.style.width = (m.adTotal ? Math.round(m.adDone / m.adTotal * 100) : 0) + '%';
+  bar.appendChild(fill);
+  card.appendChild(bar);
+
+  const facts = el('div', 'admCCardFacts');
+  facts.appendChild(el('span', null, `今日 +${m.hours}h`));
+  facts.appendChild(el('span', null, fmtVip(a.vipExpiry)));
+  if (m.ck && m.ck.lastAt) facts.appendChild(el('span', null, '最近 ' + fmtBJT(m.ck.lastAt).slice(0, 5)));
+  const detail = el('button', 'admCDetailBtn', '详情 ›');
+  detail.type = 'button';
+  detail.addEventListener('click', () => openAccountSheet(uid));
+  facts.appendChild(detail);
+  card.appendChild(facts);
+  if (m.st.detail) card.appendChild(el('div', 'admCCardDetail' + (m.err ? ' err' : ''), m.st.detail));
+
+  const acts = el('div', 'admCCardActs');
+  if (m.cls !== 'full' && m.st.key !== 'relogin') {
+    const btn = el('button', 'admCBtn primary', resigning.has(uid) ? '补签中…' : '补签');
+    btn.type = 'button';
+    btn.disabled = resigning.has(uid);
+    btn.addEventListener('click', () => resignAccount(a));
+    acts.appendChild(btn);
+  }
+  const sched = el('button', 'admCBtn', '签到时间');
+  sched.type = 'button';
+  sched.addEventListener('click', () => openSchedule(a));
+  acts.appendChild(sched);
+  const del = el('button', 'admCBtn danger', '删除');
+  del.type = 'button';
+  del.addEventListener('click', () => askDelete(a));
+  acts.appendChild(del);
+  card.appendChild(acts);
+  return card;
+}
+
 function renderAdmin() {
   const list = $('adminList');
   const all = state.accounts || [];
@@ -2930,6 +3211,7 @@ function renderAdmin() {
   renderCfgNote(readCfgInputs());
   if (role === 'admin') $('meSub').textContent = '管理员视图 · ' + (fetchedAt ? fmtAgo(fetchedAt) : '同步中');
   renderAdminMobile(all, today);
+  renderAdminConsole(all, today);
   if (acctSheetUid) renderAccountSheet();
 
   list.textContent = '';
@@ -4210,13 +4492,33 @@ $('adminSchedLink').addEventListener('click', () => { closeAdminSettings(); open
 $('adminPwLink').addEventListener('click', () => { closeAdminSettings(); openPasswordDialog(); });
 $('adminLogsLink').addEventListener('click', () => { closeAdminSettings(); openLogs(); });
 $('adminExitM').addEventListener('click', () => { closeAdminSettings(); exitAccount(); });
-$('adminQ').addEventListener('input', renderAdmin);
+$('adminQ').addEventListener('input', (e) => {
+  adminQuery = (e.target.value || '').trim().toLowerCase();
+  $('adminQM').value = e.target.value || '';
+  renderAdmin();
+});
+$('adminQM').addEventListener('input', (e) => {
+  adminQuery = (e.target.value || '').trim().toLowerCase();
+  $('adminQ').value = e.target.value || '';
+  renderAdmin();
+});
 $('admFilters').addEventListener('click', (e) => {
   const b = e.target.closest('.admFilter');
   if (!b) return;
   adminFilter = b.dataset.f || 'all';
   renderAdmin();
 });
+$('admSegTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  adminFilter = b.dataset.f || 'all';
+  renderAdmin();
+});
+$('admWorkGo').addEventListener('click', (e) => {
+  adminFilter = e.currentTarget.dataset.f || 'part';
+  renderAdmin();
+});
+$('adminSchedM2').addEventListener('click', () => openSchedule(null));
 $('acctSheetClose').addEventListener('click', closeAccountSheet);
 $('acctSheetBack').addEventListener('click', closeAccountSheet);
 $('acctSheetResign').addEventListener('click', () => {
