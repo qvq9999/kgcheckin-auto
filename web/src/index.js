@@ -1,7 +1,7 @@
 // 酷狗签到 · 网页控制台（Cloudflare Worker 路由与签到引擎）
 //
 // 身份模型：
-//   admin  口令登录（请求头 X-Auth = ADMIN_TOKEN）。看全部账号、可删除、可调扫码用户配额。
+//   admin  口令登录（请求头 X-Auth = ADMIN_TOKEN）。看全部账号、可删除、可调配额与总账号上限。
 //   user   酷狗扫码登录。扫码成功后 Worker 下发 HttpOnly Cookie（kg_sess），
 //          会话里只存"已验证过的 userid 列表"，不存任何酷狗 token。
 //          userid 由酷狗接口直接返回，前端无法伪造，所以换网络、换设备、清缓存
@@ -17,7 +17,7 @@
 //   GET  /api/accounts      账号元数据：管理员全部，扫码用户只看自己验证过的
 //   POST /api/remove        删除账号（管理员任意账号 / 扫码用户自己的账号）→ 直接从 KV 删除
 //   POST /api/logout        退出扫码登录（写注销标记 + 清 Cookie）
-//   GET/POST /api/guest-config  扫码用户配额（仅管理员）
+//   GET/POST /api/guest-config  扫码用户配额与总账号上限（仅管理员）
 //   POST /internal/import   一次性把旧 USERINFO 里的凭证导入（Bearer SYNC_TOKEN）
 //   POST /internal/sign     手动签到 / 凭证自检 dry=1（Bearer SYNC_TOKEN 或管理员）
 //
@@ -27,8 +27,7 @@
 //      任何接口都不回传 token，浏览器和前端代码接触不到凭证；
 //   3. 不再依赖 GitHub Actions / USERINFO Secret / PAT / workflow 文件，
 //      增删账号都是直接改 KV，所以"加号完成"和"删除完成"是即时的；
-//   4. "认领查看"与"加入签到"仍是两件事：扫码即认领（不占额度），
-//      只有点「加入自动签到」才消耗配额并把凭证入库。
+//   4. 扫码确认身份后自动加入签到；已存在账号重复扫只更新凭证，不占新名额。
 import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
@@ -45,7 +44,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-15-e'
+const APP_VERSION = '2026-12-18-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -229,11 +228,20 @@ const DEFAULT_DAILY_LIMIT = 3
 const DEFAULT_ACCT_LIMIT = 2
 const LIMIT_MIN = 0
 const LIMIT_MAX = 50
+const DEFAULT_TOTAL_LIMIT = 50
+const TOTAL_LIMIT_MIN = 0
+const TOTAL_LIMIT_MAX = 1000
+const TOTAL_LIMIT_MSG = '当前服务人数已达上限，请自行部署该项目继续使用。'
 const GUEST_CFG_KEY = 'guestcfg'
 
 /** 读管理员配置的配额；没配过就用默认值，非法值一律夹回范围内 */
 async function readGuestConfig(env) {
-  const fallback = { dailyLimit: DEFAULT_DAILY_LIMIT, acctLimit: DEFAULT_ACCT_LIMIT, updatedAt: null }
+  const fallback = {
+    dailyLimit: DEFAULT_DAILY_LIMIT,
+    acctLimit: DEFAULT_ACCT_LIMIT,
+    totalLimit: DEFAULT_TOTAL_LIMIT,
+    updatedAt: null,
+  }
   const raw = await env.STATE.get(GUEST_CFG_KEY)
   if (!raw) return fallback
   try {
@@ -243,15 +251,21 @@ async function readGuestConfig(env) {
       if (!Number.isFinite(n)) return d
       return Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.floor(n)))
     }
+    const clampTotal = (v, d) => {
+      const n = Number(v)
+      if (!Number.isFinite(n)) return d
+      return Math.min(TOTAL_LIMIT_MAX, Math.max(TOTAL_LIMIT_MIN, Math.floor(n)))
+    }
     return {
       dailyLimit: clamp(parsed.dailyLimit, DEFAULT_DAILY_LIMIT),
       acctLimit: clamp(parsed.acctLimit, DEFAULT_ACCT_LIMIT),
+      totalLimit: clampTotal(parsed.totalLimit, DEFAULT_TOTAL_LIMIT),
       updatedAt: parsed.updatedAt || null,
     }
   } catch {
     // 配置损坏时不要悄悄回退到默认值（可能比管理员设定更宽松）：
     // 标记 corrupt，由配额判断按 fail-closed 处理。
-    return { ...fallback, corrupt: true }
+    return { ...fallback, totalLimit: 0, corrupt: true }
   }
 }
 
@@ -275,9 +289,14 @@ async function readAddedAccounts(env, ip) {
   }
 }
 
-/** 当前 IP 的加号配额快照，前端直接拿去显示 */
-async function readAddQuota(env, ip, role) {
+/** 当前 IP 的加号配额快照，前端直接拿去显示；总账号上限是全局值，管理员也受它约束 */
+async function readAddQuota(env, ip, role, accountState = null) {
   const cfg = await readGuestConfig(env)
+  const totalUsed = (accountState || (await readState(env))).accounts.length
+  const totalLimit = cfg.totalLimit
+  const totalLeft = Math.max(0, totalLimit - totalUsed)
+  const totalFull = totalUsed >= totalLimit
+  const total = { totalLimit, totalUsed, totalLeft, totalFull }
   if (role === 'admin') {
     return {
       unlimited: true,
@@ -287,7 +306,8 @@ async function readAddQuota(env, ip, role) {
       acctLimit: cfg.acctLimit,
       acctUsed: 0,
       acctLeft: cfg.acctLimit,
-      canAdd: true,
+      canAdd: !totalFull,
+      ...total,
     }
   }
   if (cfg.corrupt) {
@@ -300,6 +320,7 @@ async function readAddQuota(env, ip, role) {
       acctUsed: 0,
       acctLeft: 0,
       canAdd: false,
+      ...total,
     }
   }
   const [usedRaw, added] = await Promise.all([
@@ -317,7 +338,58 @@ async function readAddQuota(env, ip, role) {
     acctLimit: cfg.acctLimit,
     acctUsed: added.length,
     acctLeft,
-    canAdd: left > 0 && acctLeft > 0,
+    canAdd: left > 0 && acctLeft > 0 && !totalFull,
+    ...total,
+  }
+}
+
+/* ---------- 账号写入锁 ---------- */
+// KV 没有 CAS；用带过期时间的锁串行化「数人数 → 写入账号」这段临界区。
+// 锁在写入后做一次回读确认，释放时也只删除自己持有的那一把。
+const ACCOUNT_LOCK_KEY = 'accounts:lock'
+const ACCOUNT_LOCK_TTL = 60 // Workers KV 的 expirationTtl 最小为 60 秒
+const ACCOUNT_LOCK_LEASE_MS = 20000
+const ACCOUNT_LOCK_WAIT_MS = 2000
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function quotaError(code, message, extra = {}) {
+  const e = new Error(message)
+  e.code = code
+  Object.assign(e, extra)
+  return e
+}
+
+async function acquireAccountLock(env) {
+  const token = crypto.randomUUID()
+  const deadline = Date.now() + ACCOUNT_LOCK_WAIT_MS
+  while (Date.now() < deadline) {
+    const raw = await env.STATE.get(ACCOUNT_LOCK_KEY)
+    let until = 0
+    if (raw) {
+      const i = String(raw).lastIndexOf('|')
+      until = i >= 0 ? Number(String(raw).slice(i + 1)) || 0 : Number(raw) || 0
+    }
+    if (until > Date.now()) {
+      await sleep(100)
+      continue
+    }
+    const value = `${token}|${Date.now() + ACCOUNT_LOCK_LEASE_MS}`
+    await env.STATE.put(ACCOUNT_LOCK_KEY, value, { expirationTtl: ACCOUNT_LOCK_TTL })
+    await sleep(35)
+    const seen = await env.STATE.get(ACCOUNT_LOCK_KEY)
+    if (seen === value) return { value }
+    await sleep(70)
+  }
+  return null
+}
+
+async function releaseAccountLock(env, lock) {
+  if (!lock) return
+  try {
+    const seen = await env.STATE.get(ACCOUNT_LOCK_KEY)
+    if (seen === lock.value) await env.STATE.delete(ACCOUNT_LOCK_KEY)
+  } catch {
+    // 释放失败由 TTL 兜底
   }
 }
 
@@ -1015,40 +1087,55 @@ async function applyAccountPatches(env, items, baseState = null) {
 
 /** 新增 / 更新一个账号的凭证（扫码「加入自动签到」时调用） */
 async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy }) {
-  const state = await readState(env)
-  assertStateWritable(state)
-  const accounts = state.accounts.slice()
-  const idx = accounts.findIndex((a) => String(a.userid) === String(userid))
-  const existed = idx >= 0
-  const today = cnDate()
-  if (existed) {
-    const prev = accounts[idx]
-    const prevCk = prev.checkin && prev.checkin.date === today ? prev.checkin : null
-    // 重新扫码更新凭证时保留当天进度，避免重复领取；
-    // 只有凭证已确认失效或跨天时才从空进度开始。
-    const keep = prevCk && !prevCk.authInvalid
-    accounts[idx] = {
-      ...prev,
-      tokenEnc,
-      checkin: keep ? prevCk : emptyCheckin(today),
-      error: '',
-      ...(nickname ? { nickname } : {}),
-      ...(avatar ? { avatar } : {}),
+  const lock = await acquireAccountLock(env)
+  if (!lock) throw quotaError('account_busy', '当前加入人数较多，请稍后重试')
+  try {
+    const state = await readState(env)
+    assertStateWritable(state)
+    const accounts = state.accounts.slice()
+    const idx = accounts.findIndex((a) => String(a.userid) === String(userid))
+    const existed = idx >= 0
+    if (!existed) {
+      const cfg = await readGuestConfig(env)
+      if (accounts.length >= cfg.totalLimit) {
+        throw quotaError('total_limit', TOTAL_LIMIT_MSG, {
+          totalLimit: cfg.totalLimit,
+          totalUsed: accounts.length,
+        })
+      }
     }
-  } else {
-    accounts.push({
-      userid: String(userid),
-      nickname: nickname || '',
-      avatar: avatar || '',
-      addedAt: new Date().toISOString(),
-      addedBy: addedBy || 'user',
-      tokenEnc,
-      checkin: emptyCheckin(today),
-    })
+    const today = cnDate()
+    if (existed) {
+      const prev = accounts[idx]
+      const prevCk = prev.checkin && prev.checkin.date === today ? prev.checkin : null
+      // 重新扫码更新凭证时保留当天进度，避免重复领取；
+      // 只有凭证已确认失效或跨天时才从空进度开始。
+      const keep = prevCk && !prevCk.authInvalid
+      accounts[idx] = {
+        ...prev,
+        tokenEnc,
+        checkin: keep ? prevCk : emptyCheckin(today),
+        error: '',
+        ...(nickname ? { nickname } : {}),
+        ...(avatar ? { avatar } : {}),
+      }
+    } else {
+      accounts.push({
+        userid: String(userid),
+        nickname: nickname || '',
+        avatar: avatar || '',
+        addedAt: new Date().toISOString(),
+        addedBy: addedBy || 'user',
+        tokenEnc,
+        checkin: emptyCheckin(today),
+      })
+    }
+    const nextState = { accounts, updatedAt: new Date().toISOString(), source: 'add', corrupt: false }
+    await env.STATE.put('accounts', JSON.stringify(nextState))
+    return { existed, state: nextState }
+  } finally {
+    await releaseAccountLock(env, lock)
   }
-  const nextState = { accounts, updatedAt: new Date().toISOString(), source: 'add', corrupt: false }
-  await env.STATE.put('accounts', JSON.stringify(nextState))
-  return { existed, state: nextState }
 }
 
 /**
@@ -1247,14 +1334,23 @@ export default {
       if (path === '/api/session') {
         const me = await whoami(request, env)
         const state = await readState(env)
+        const cfg = await readGuestConfig(env)
+        const totalUsed = state.accounts.length
+        const totalLimit = cfg.totalLimit
         const body = {
           ok: true,
           version: APP_VERSION,
           role: me.role,
           claimed: claimedList(me.session, state),
           public: publicStats(state),
+          capacity: {
+            totalLimit,
+            totalUsed,
+            totalLeft: Math.max(0, totalLimit - totalUsed),
+            totalFull: totalUsed >= totalLimit,
+          },
         }
-        if (me.role === 'user') body.quota = await readAddQuota(env, clientIp(request), 'user')
+        if (me.role === 'user') body.quota = await readAddQuota(env, clientIp(request), 'user', state)
         const cookie = await maybeRenewSession(request, env, me.session)
         return json(body, 200, cookie ? { 'Set-Cookie': cookie } : {})
       }
@@ -1315,6 +1411,28 @@ export default {
         // 可能已过期的 X-Auth，不能因此把整个 IP 锁死。
         const admin = isAdmin(request, env)
 
+        const state = await readState(env)
+        const acc = state.accounts.find((a) => String(a.userid) === userid)
+        const inList = Boolean(acc)
+        const needsRelogin = acc ? RELOGIN_RE.test(String(acc.error || '')) : false
+        const quota = await readAddQuota(env, ip, admin ? 'admin' : 'user', state)
+
+        // 总账号上限：只拦新增账号，已有账号重新扫码更新凭证不受影响。
+        // 在扣扫码次数之前判断，避免满员时白白消耗访客额度。
+        if (!inList && quota.totalFull) {
+          return json(
+            {
+              ok: false,
+              code: 'total_limit',
+              error: TOTAL_LIMIT_MSG,
+              totalLimit: quota.totalLimit,
+              totalUsed: quota.totalUsed,
+              quota,
+            },
+            429
+          )
+        }
+
         // 防刷：单 IP 每天扫码验证次数有上限（管理员不计数）
         if (!admin) {
           const claim = await readClaimLeft(env, ip)
@@ -1326,11 +1444,6 @@ export default {
           }
           await noteClaim(env, ip)
         }
-
-        const state = await readState(env)
-        const acc = state.accounts.find((a) => String(a.userid) === userid)
-        const inList = Boolean(acc)
-        const needsRelogin = acc ? RELOGIN_RE.test(String(acc.error || '')) : false
 
         // 身份会话：已有就追加 userid，没有就新建。会话里只有 userid、昵称和资料，没有 token。
         const now = Date.now()
@@ -1406,7 +1519,7 @@ export default {
             needsRelogin,
             profile,
             claimed: claimedList(session, state),
-            quota: await readAddQuota(env, ip, admin ? 'admin' : 'user'),
+            quota,
           },
           200,
           { 'Set-Cookie': idSessionCookie(session.id, request) }
@@ -1440,10 +1553,24 @@ export default {
 
         // 配额：重复扫已有账号（全局已存在或本 IP 已加过）只算更新，不占额度
         const ip = clientIp(request)
+        const q = await readAddQuota(env, ip, admin ? 'admin' : 'user', prevState)
+        // 总账号上限是全局硬上限：管理员也不能突破；已有账号重新扫码只更新凭证。
+        if (!existedBefore && q.totalFull) {
+          return json(
+            {
+              ok: false,
+              code: 'total_limit',
+              error: TOTAL_LIMIT_MSG,
+              totalLimit: q.totalLimit,
+              totalUsed: q.totalUsed,
+              quota: q,
+            },
+            429
+          )
+        }
         const addedByIp = admin ? [] : await readAddedAccounts(env, ip)
         const isRepeat = existedBefore || addedByIp.includes(String(cred.userid))
         if (!admin && !isRepeat) {
-          const q = await readAddQuota(env, ip, 'user')
           if (q.left <= 0) {
             return json(
               { ok: false, error: `今日加号次数已用完（每天 ${q.dailyLimit} 次），明天再来`, quota: q },
@@ -1460,13 +1587,36 @@ export default {
 
         // 凭证直接加密存进账号记录，不再进 Actions：Worker 自己就能签到
         const tokenEnc = await sealToken(env, cred.token)
-        const up = await upsertAccount(env, {
-          userid: cred.userid,
-          nickname: cred.nickname,
-          avatar: cred.avatar || '',
-          tokenEnc,
-          addedBy: admin ? 'admin' : 'user',
-        })
+        let up
+        try {
+          up = await upsertAccount(env, {
+            userid: cred.userid,
+            nickname: cred.nickname,
+            avatar: cred.avatar || '',
+            tokenEnc,
+            addedBy: admin ? 'admin' : 'user',
+          })
+        } catch (e) {
+          // 预检后可能有并发请求抢走最后一个名额；upsertAccount 在锁内会再检查一次。
+          if (e && e.code === 'total_limit') {
+            const latest = await readAddQuota(env, ip, admin ? 'admin' : 'user')
+            return json(
+              {
+                ok: false,
+                code: 'total_limit',
+                error: TOTAL_LIMIT_MSG,
+                totalLimit: e.totalLimit ?? latest.totalLimit,
+                totalUsed: e.totalUsed ?? latest.totalUsed,
+                quota: latest,
+              },
+              429
+            )
+          }
+          if (e && e.code === 'account_busy') {
+            return json({ ok: false, code: 'account_busy', error: e.message }, 409)
+          }
+          throw e
+        }
         await env.STATE.delete(sessionKey(sessionId))
 
         // 立刻把这个账号推进两步（听歌 + 领 1 次），页面几秒内就能看到"今日已签"，
@@ -1500,14 +1650,14 @@ export default {
           nickname: cred.nickname,
           existed: existedBefore,
           tick,
-          quota: await readAddQuota(env, ip, admin ? 'admin' : 'user'),
+          quota: await readAddQuota(env, ip, admin ? 'admin' : 'user', up.state),
         })
       }
 
-      /* ---------- 扫码用户配额（仅管理员） ---------- */
+      /* ---------- 配额与总账号上限（仅管理员） ---------- */
       if (path === '/api/guest-config') {
         const gate = await adminGuard(request, env)
-        if (!gate.admin) return adminDenied(gate, '只有管理员可以调整扫码用户权限')
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以调整配额与总账号上限')
 
         if (request.method === 'GET') {
           return json({
@@ -1515,6 +1665,8 @@ export default {
             config: await readGuestConfig(env),
             min: LIMIT_MIN,
             max: LIMIT_MAX,
+            totalMin: TOTAL_LIMIT_MIN,
+            totalMax: TOTAL_LIMIT_MAX,
             claimLimit: CLAIM_DAILY_LIMIT,
           })
         }
@@ -1526,20 +1678,34 @@ export default {
           if (!Number.isFinite(n)) return null
           return Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Math.floor(n)))
         }
+        const pickTotal = (v) => {
+          const n = Number(v)
+          if (!Number.isFinite(n)) return null
+          return Math.min(TOTAL_LIMIT_MAX, Math.max(TOTAL_LIMIT_MIN, Math.floor(n)))
+        }
         const cur = await readGuestConfig(env)
         const dailyLimit = body?.dailyLimit === undefined ? cur.dailyLimit : pick(body.dailyLimit)
         const acctLimit = body?.acctLimit === undefined ? cur.acctLimit : pick(body.acctLimit)
-        if (dailyLimit === null || acctLimit === null) return bad('次数必须是数字')
+        const totalLimit = body?.totalLimit === undefined ? cur.totalLimit : pickTotal(body.totalLimit)
+        if (dailyLimit === null || acctLimit === null || totalLimit === null) return bad('配额必须是数字')
 
-        const config = { dailyLimit, acctLimit, updatedAt: new Date().toISOString() }
+        const config = { dailyLimit, acctLimit, totalLimit, updatedAt: new Date().toISOString() }
         await env.STATE.put(GUEST_CFG_KEY, JSON.stringify(config))
         await appendLog(env, {
           kind: 'cfg',
           level: 'ok',
-          text: `游客权限改为：每天 ${dailyLimit} 次加号 / 单 IP 累计 ${acctLimit} 个账号`,
-          meta: { dailyLimit, acctLimit },
+          text: `配额已更新：总账号上限 ${totalLimit} / 每天 ${dailyLimit} 次加号 / 单 IP 累计 ${acctLimit} 个账号`,
+          meta: { dailyLimit, acctLimit, totalLimit },
         })
-        return json({ ok: true, config, min: LIMIT_MIN, max: LIMIT_MAX, claimLimit: CLAIM_DAILY_LIMIT })
+        return json({
+          ok: true,
+          config,
+          min: LIMIT_MIN,
+          max: LIMIT_MAX,
+          totalMin: TOTAL_LIMIT_MIN,
+          totalMax: TOTAL_LIMIT_MAX,
+          claimLimit: CLAIM_DAILY_LIMIT,
+        })
       }
 
       /* ---------- 删除账号（仅管理员） ---------- */
@@ -1791,7 +1957,13 @@ export default {
             relogin,
             stats: publicStats(state),
             customSchedule: state.accounts.filter((a) => parseHM(a.checkinAt) !== null).length,
-            guest: { dailyLimit: cfg.dailyLimit, acctLimit: cfg.acctLimit, updatedAt: cfg.updatedAt },
+            guest: {
+              dailyLimit: cfg.dailyLimit,
+              acctLimit: cfg.acctLimit,
+              totalLimit: cfg.totalLimit,
+              totalUsed: state.accounts.length,
+              updatedAt: cfg.updatedAt,
+            },
             cron: {
               beatAt: cronBeatAt,
               lastWorkAt: cronWork && cronWork.at ? cronWork.at : null,
@@ -1814,11 +1986,11 @@ export default {
         const me = await whoami(request, env)
         if (!me.role) return bad('请先扫码登录', 401)
 
-        const [state, cronRaw, quota] = await Promise.all([
+        const [state, cronRaw] = await Promise.all([
           readState(env),
           env.STATE.get('cron:last').catch(() => null),
-          readAddQuota(env, clientIp(request), me.role),
         ])
+        const quota = await readAddQuota(env, clientIp(request), me.role, state)
         const cookie = await maybeRenewSession(request, env, me.session)
         // 登录状态下自动刷新「我的」页资料（超过间隔才真正请求上游）
         if (me.role === 'user' && me.session) {

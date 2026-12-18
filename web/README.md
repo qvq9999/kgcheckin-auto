@@ -8,7 +8,7 @@
 页面、接口与 Cron 签到只跑在同一个 Worker 上（`wrangler.worker.toml` 的 `[triggers]`）。
 
 手机打开 → 「用酷狗 APP 扫码」登录（自动加入签到并检查今日签到）→ 「我的」页继续添加账号，只看到自己账号的状态；
-管理员口令登录后第二页显示为「管理」页，看全部账号、删号、调游客配额。
+管理员口令登录后第二页显示为「管理」页，看全部账号、删号、调总账号上限与游客配额。
 
 电脑和手机是同一份页面，靠媒体查询切换版式：≤999px 底部胶囊导航的单列版式；
 ≥1000px 整高左侧栏 + 顶部蓝色状态条 + 宽内容区，1000–1199px 双栏自动落成单栏。
@@ -71,7 +71,7 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 - **扫码用户**：点「用酷狗 APP 扫码」登录（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
 - **资料自动更新**：登录状态下打开/切到「我的」页或每 10 分钟刷新时，`/api/accounts` 会用账号已入库的加密凭证重新拉取头像、等级、听歌时长（单账号 5 分钟内不重复请求），失败保留旧资料，写回时沿用会话原有过期时间。签到面板与管理页列表使用账号真实头像：扫码 / 加入签到时把头像写进账号记录（`avatar`），旧账号缺头像时 `/api/accounts` 最多为 4 个账号补拉一次（失败记 `avatarFetchedAt`，6 小时内不重试），没有头像或加载失败则退回昵称首字渐变。
-- **管理员**：口令登录（`ADMIN_TOKEN`），看全部账号、删号、调游客配额；也可以扫码。
+- **管理员**：口令登录（`ADMIN_TOKEN`），看全部账号、删号、调总账号上限与游客配额；也可以扫码，但不能突破总账号上限。
 - **未登录**：只看不含账号细节的公共统计。
 
 | 动作 | 需要什么 | 占配额 | 写凭证 |
@@ -87,8 +87,19 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 | 同一 IP 累计账号 | 2 个 | 清缓存不重置 |
 | 每日扫码次数 | 20 次/天 | 固定防刷值，管理员不计数 |
 
-前两项在「管理 → 游客配额」面板里可视化调整（0–50，设 0 即禁止加号）；
+前两项在「管理 → 账号上限与扫码权限」面板里可视化调整（0–50，设 0 即禁止加号）；
 `GET/POST /api/guest-config` 对非管理员返回 403。
+
+**总签到账号上限**：
+
+- 同一个面板里的全局设置，默认 **50**，范围 **0–1000**；`0` 表示暂停新增账号。
+- 统计的是 KV `accounts` 里的全部账号，**管理员添加的账号也计入，管理员也不能突破**。
+- 达到上限后，新访客点击「用酷狗 APP 扫码」或已登录用户点「继续添加账号」时，前端会先查一次容量，直接弹窗提示并**不打开二维码窗口**；已有账号行里的「更新凭证」仍可扫码。
+- 达到上限后，`/api/qr/status`（新账号）和 `/api/commit` 都会返回 429：
+  `{"ok":false,"code":"total_limit","error":"当前服务人数已达上限，请自行部署该项目继续使用。","quota":{...}}`。
+- 只拦新增账号；已在名单里的账号仍可签到、删除，当前已登录的用户仍可点已有账号的「更新凭证」重新扫码。未登录访客的扫码入口在满员时会被弹窗拦截，需管理员上调上限后才能重新扫码。把上限调到当前账号数以下也不会删除存量账号。
+- 扫码确认时先检查总上限，再扣扫码次数；满员不会白耗访客额度。
+- 写入新账号时用 KV 的 `accounts:lock` 做 best-effort 串行化（锁内重新数人数再写入），降低多人同时抢最后一个名额时的超限概率。KV 最终一致性下仍是尽力而为，不是强一致事务。锁的 KV TTL 为 60 秒（Workers KV 最小值），逻辑租期 20 秒。
 
 KV 键：
 
@@ -98,7 +109,8 @@ KV 键：
 | `gsess:<id>` | 身份会话：userid 列表 + 昵称 + 资料 | 30 天，滑动续期 |
 | `gsessrev:<id>` | 注销标记，读会话时先看它 | 30 天 |
 | `sess:<id>` | 一次性扫码凭证（含加密后的 `tokenEnc`），只用于「加入签到」 | 10 分钟 |
-| `guestcfg` | 管理员配置的配额 | 长期 |
+| `guestcfg` | 管理员配置的配额（`dailyLimit` / `acctLimit` / `totalLimit`） | 长期 |
+| `accounts:lock` | 新增账号时的写入锁（随机令牌 + 过期时间），正常释放，异常靠 TTL | 60 秒（租期 20 秒） |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `authfail:<ip>` / `authlock:<ip>` | 管理员口令失败计数 / 锁定标记 | 10 分钟 / 10 分钟 |
 | `cron:lock` | Cron 防重入锁（当前时间 + 270 秒），每跳读写删 | 270 秒 |
@@ -155,7 +167,7 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/remove` | 删除账号：admin 可删任意账号，扫码用户可删自己验证过的账号，直接从 KV 删除 |
 | POST | `/api/schedule` | 设置账号每日开始时间（仅 admin）。`{userid \| all:true, at:'HH:MM' \| '' , runNow?}` |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
-| GET/POST | `/api/guest-config` | 游客配额（仅 admin） |
+| GET/POST | `/api/guest-config` | 游客配额与总账号上限（仅 admin）；`totalLimit` 默认 50，`0–1000` |
 | GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
 | POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或 `X-Auth: 管理员口令` |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
@@ -163,6 +175,12 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 `POST /api/schedule` 的约定：`at` 必须是 `HH:MM`（否则 400）；传空串表示清除、回到默认 00:00；
 `all:true` 应用到全部账号；`runNow:true` 表示顺手对这个账号立刻跑一轮（批量时不支持）。
 返回里带 `checkinAt` 与最新的账号时间表，前端据此重绘。
+
+`GET /api/session` 额外返回 `capacity: { totalLimit, totalUsed, totalLeft, totalFull }`，供登录页在点击扫码时即时判断是否满员。
+
+`POST /api/commit` 和 `/api/qr/status` 的总上限错误约定：新账号在 `accounts.length >= totalLimit` 时返回
+429 + `code: "total_limit"`，`error` 固定为「当前服务人数已达上限，请自行部署该项目继续使用。」；
+响应里的 `quota` 快照带 `totalLimit`、`totalUsed`、`totalLeft`、`totalFull`。
 
 ## 运行日志
 

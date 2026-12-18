@@ -1048,11 +1048,23 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <div class="cfghead">
                 <span class="t">
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 2.6 4v3.9c0 3 2.2 5.4 5.4 6.3 3.2-.9 5.4-3.3 5.4-6.3V4L8 1.8Z"/><path d="M6 8.1 7.4 9.5 10.2 6.7"/></svg>
-                  扫码用户权限
+                  账号上限与扫码权限
                 </span>
                 <span class="s" id="cfgState" aria-live="polite">读取中…</span>
               </div>
-              <p class="cfgdesc">限制的是<b>加入签到</b>：扫码确认身份不占额度，重复扫已有账号只刷新凭证；你自己（管理员）不受限制。</p>
+              <p class="cfgdesc"><b>总签到账号上限</b>对所有人（含管理员）生效；达到后停止新增，已有账号仍可签到。每日次数和单 IP 账号数只限制扫码用户，重复扫已有账号只更新凭证、不占名额。</p>
+
+              <div class="cfgrow">
+                <div class="k">
+                  <b>总签到账号上限</b>
+                  <span>达到后停止新增；0 = 暂停新增；已有账号不受影响</span>
+                </div>
+                <div class="stepper">
+                  <button type="button" id="totalMinus" aria-label="减少总账号上限">−</button>
+                  <input id="totalInput" type="number" min="0" max="1000" step="1" value="50" inputmode="numeric" aria-label="总签到账号上限">
+                  <button type="button" id="totalPlus" aria-label="增加总账号上限">+</button>
+                </div>
+              </div>
 
               <div class="cfgrow">
                 <div class="k">
@@ -1079,7 +1091,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               </div>
 
               <div class="cfgpresets" id="cfgPresets">
-                <button type="button" data-d="0" data-a="0">完全关闭</button>
+                <button type="button" data-d="0" data-a="0" title="只关闭扫码用户加号，不改变总账号上限">关闭游客加号</button>
                 <button type="button" data-d="1" data-a="1">最严 1/1</button>
                 <button type="button" data-d="3" data-a="2">默认 3/2</button>
                 <button type="button" data-d="10" data-a="5">宽松 10/5</button>
@@ -1265,6 +1277,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 const LS_ADMIN = 'kgcheckin_admin';
 const QR_TTL = 300;          // 二维码倒计时（真实过期以接口返回 status=0 为准）
 const RING_LEN = 197.9; // 2πr, r = 31.5
+const TOTAL_FULL_MSG = '当前服务人数已达上限，请自行部署该项目继续使用。';
 
 let adminToken = sessionStorage.getItem(LS_ADMIN) || '';
 let role = null;                 // 'admin' | 'user' | null（未登录）
@@ -1272,6 +1285,7 @@ let claimed = [];                // [{userid, nickname, inList}]：扫码验证�
 let pub = null;                  // 公共统计（只有数字）
 let state = { accounts: [], updatedAt: null };
 let quota = null;                // 加号配额（管理员为 unlimited）
+let capacity = null;             // 全局总账号容量 { totalLimit, totalUsed, totalFull }
 let fetchedAt = null;
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: true, gen: 0 };
 let qrGen = 0;                   // 每次换码/关窗递增，旧轮询看到代数不匹配就自行退出
@@ -1507,14 +1521,57 @@ function renderQuota() {
   const bar = $('quotaBar');
   if (!bar) return;
   if (role === 'admin' || !quota || quota.unlimited) { bar.hidden = true; return; }
-  const canAdd = quota.left > 0 && quota.acctLeft > 0;
+  const totalFull = Boolean(quota.totalFull);
+  const canAdd = quota.left > 0 && quota.acctLeft > 0 && !totalFull;
   bar.hidden = false;
   bar.className = 'quotabar' + (canAdd ? '' : ' off');
   let text = `今日还可加入 ${quota.left}/${quota.dailyLimit} 次 · 本网络已加 ${quota.acctUsed}/${quota.acctLimit} 个账号`;
+  if (quota.totalLimit !== undefined) text += ` · 总人数 ${quota.totalUsed}/${quota.totalLimit}`;
   if (!canAdd) {
-    text += quota.left <= 0 ? '（今日次数已用完，明天再来）' : '（当前网络无法再加新账号）';
+    if (totalFull) text += ' · ' + TOTAL_FULL_MSG;
+    else text += quota.left <= 0 ? '（今日次数已用完，明天再来）' : '（当前网络无法再加新账号）';
   }
   bar.textContent = text;
+}
+
+/** 把服务端 quota 快照同步到全局容量，供“点击扫码前”即时拦截 */
+function capacityFromQuota(q) {
+  if (!q) return;
+  const totalLimit = Number(q.totalLimit);
+  const totalUsed = Number(q.totalUsed);
+  if (!Number.isFinite(totalLimit) || !Number.isFinite(totalUsed)) return;
+  capacity = {
+    totalLimit,
+    totalUsed,
+    totalFull: q.totalFull === true || totalUsed >= totalLimit,
+  };
+}
+
+function showLimitDialog() {
+  confirmDialog({
+    title: '当前服务人数已达上限',
+    desc: TOTAL_FULL_MSG,
+    okText: '我知道了',
+    cancelText: null,
+    danger: false,
+  });
+}
+
+async function refreshCapacity() {
+  try {
+    const sess = await api('/api/session');
+    if (sess && sess.capacity) capacity = sess.capacity;
+  } catch (_) {
+    // 网络异常时沿用已知容量；真正的兜底仍由 /api/qr/status 与 /api/commit 执行
+  }
+  return capacity;
+}
+
+/** 新访客 / 继续添加账号：点击时就查一次总容量，满员直接弹提示，不打开扫码窗口 */
+async function openAddQr() {
+  const cap = await refreshCapacity();
+  if (cap && cap.totalFull) { showLimitDialog(); return; }
+  openQr();
 }
 
 // 已验证但还没加入签到的账号
@@ -1530,7 +1587,7 @@ function renderPending() {
     row.appendChild(el('div', 'pname', (c.nickname || '（未获取昵称）') + ' · ' + maskId(c.userid)));
     const btn = el('button', 'pbtn', '重新扫码加入');
     btn.type = 'button';
-    btn.addEventListener('click', () => { setTab(1, true); openQr(); });
+    btn.addEventListener('click', () => { setTab(1, true); openAddQr(); });
     row.appendChild(btn);
     list.appendChild(row);
   });
@@ -1725,7 +1782,7 @@ function renderMe() {
       } else {
         const btn = el('button', 'act', '重新扫码加入');
         btn.type = 'button';
-        btn.addEventListener('click', openQr);
+        btn.addEventListener('click', openAddQr);
         right.appendChild(btn);
         right.appendChild(el('span', 'chip wait', '未加入'));
       }
@@ -1751,9 +1808,11 @@ function renderMe() {
 }
 
 /* ================= 扫码用户权限面板（仅管理员） ================= */
-let guestCfg = { dailyLimit: 3, acctLimit: 2, updatedAt: null };
+let guestCfg = { dailyLimit: 3, acctLimit: 2, totalLimit: 50, updatedAt: null };
 let cfgMin = 0;
 let cfgMax = 50;
+let cfgTotalMin = 0;
+let cfgTotalMax = 1000;
 let cfgClaimLimit = 20;
 let cfgSaving = false;
 
@@ -1764,27 +1823,32 @@ function setCfgState(text, isErr) {
   s.style.color = isErr ? 'var(--err-fg)' : '';
 }
 
-function clampCfg(v) {
+function clampCfg(v, max = cfgMax) {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n)) return 0;
-  return Math.min(cfgMax, Math.max(cfgMin, n));
+  return Math.min(max, Math.max(cfgMin, n));
 }
 
 function readCfgInputs() {
   return {
     dailyLimit: clampCfg($('dailyInput').value),
     acctLimit: clampCfg($('acctInput').value),
+    totalLimit: clampCfg($('totalInput').value, cfgTotalMax),
   };
 }
 
 function writeCfgInputs(cfg) {
+  $('totalInput').value = cfg.totalLimit;
   $('dailyInput').value = cfg.dailyLimit;
   $('acctInput').value = cfg.acctLimit;
+  $('totalMinus').disabled = cfg.totalLimit <= cfgTotalMin;
+  $('totalPlus').disabled = cfg.totalLimit >= cfgTotalMax;
   $('dailyMinus').disabled = cfg.dailyLimit <= cfgMin;
   $('dailyPlus').disabled = cfg.dailyLimit >= cfgMax;
   $('acctMinus').disabled = cfg.acctLimit <= cfgMin;
   $('acctPlus').disabled = cfg.acctLimit >= cfgMax;
-  const dirty = cfg.dailyLimit !== guestCfg.dailyLimit || cfg.acctLimit !== guestCfg.acctLimit;
+  const dirty = cfg.dailyLimit !== guestCfg.dailyLimit || cfg.acctLimit !== guestCfg.acctLimit
+    || cfg.totalLimit !== guestCfg.totalLimit;
   $('cfgSave').disabled = cfgSaving || !dirty;
   renderCfgNote(cfg);
 }
@@ -1792,17 +1856,27 @@ function writeCfgInputs(cfg) {
 function renderCfgNote(cfg) {
   const note = $('cfgNote');
   if (!note) return;
-  const tail = `扫码确认身份不占额度，单 IP 每天最多扫码 ${cfgClaimLimit} 次（防刷，固定值）。`;
-  if (cfg.dailyLimit === 0 && cfg.acctLimit === 0) {
-    note.innerHTML = '当前设置下<b>扫码用户无法加入任何账号</b>（仍可扫码登录、查看自己已加入的账号）。';
-  } else if (cfg.dailyLimit === 0) {
-    note.innerHTML = '每日次数为 0：扫码用户<b>无法加入账号</b>，只能刷新已加过的账号凭证。';
-  } else if (cfg.acctLimit === 0) {
-    note.innerHTML = '单 IP 账号数为 0：扫码用户<b>无法加入账号</b>，只能刷新已加过的账号凭证。';
+  const used = (state.accounts || []).length;
+  const total = Number(cfg.totalLimit) || 0;
+  const parts = [];
+  if (total === 0) {
+    parts.push('总账号上限为 0：已暂停新增账号，已有账号仍可正常签到。');
+  } else if (used >= total) {
+    parts.push(`当前已有 ${used} 个账号，已达总上限 ${total}：新账号无法加入，已有账号仍可继续签到。`);
   } else {
-    note.textContent = `扫码用户每天最多加入 ${cfg.dailyLimit} 次，单个 IP 累计最多 ${cfg.acctLimit} 个账号。`;
+    parts.push(`当前已有 ${used} 个账号，总上限 ${total}，还可新增 ${total - used} 个。`);
   }
-  note.appendChild(document.createTextNode(tail));
+  if (cfg.dailyLimit === 0 && cfg.acctLimit === 0) {
+    parts.push('扫码用户加号权限已完全关闭（仍可刷新已加过的账号凭证）。');
+  } else if (cfg.dailyLimit === 0) {
+    parts.push('每日次数为 0：扫码用户无法加入新账号，只能刷新已有凭证。');
+  } else if (cfg.acctLimit === 0) {
+    parts.push('单 IP 账号数为 0：扫码用户无法加入新账号，只能刷新已有凭证。');
+  } else {
+    parts.push(`扫码用户每天最多加入 ${cfg.dailyLimit} 次，单个 IP 累计最多 ${cfg.acctLimit} 个账号。`);
+  }
+  parts.push(`扫码确认身份不占额度，单 IP 每天最多扫码 ${cfgClaimLimit} 次（防刷，固定值）。`);
+  note.textContent = parts.join(' ');
 }
 
 async function loadGuestConfig() {
@@ -1811,9 +1885,11 @@ async function loadGuestConfig() {
   try {
     const res = await api('/api/guest-config');
     if (res && res.config) {
-      guestCfg = res.config;
+      guestCfg = { ...guestCfg, ...res.config };
       cfgMin = res.min ?? 0;
       cfgMax = res.max ?? 50;
+      cfgTotalMin = res.totalMin ?? 0;
+      cfgTotalMax = res.totalMax ?? 1000;
       cfgClaimLimit = res.claimLimit ?? cfgClaimLimit;
       writeCfgInputs(guestCfg);
       setCfgState(guestCfg.updatedAt ? '已生效 · ' + fmtAgo(Date.parse(guestCfg.updatedAt)) : '已生效（默认）', false);
@@ -1835,7 +1911,9 @@ async function saveGuestConfig() {
   try {
     const res = await api('/api/guest-config', { method: 'POST', body: JSON.stringify(cfg) });
     if (res && res.config) {
-      guestCfg = res.config;
+      guestCfg = { ...guestCfg, ...res.config };
+      cfgTotalMin = res.totalMin ?? cfgTotalMin;
+      cfgTotalMax = res.totalMax ?? cfgTotalMax;
       cfgClaimLimit = res.claimLimit ?? cfgClaimLimit;
       writeCfgInputs(guestCfg);
       setCfgState('已保存 · 立即生效', false);
@@ -1854,9 +1932,9 @@ async function saveGuestConfig() {
 }
 
 function stepCfg(which, delta) {
-  const id = which === 'daily' ? 'dailyInput' : 'acctInput';
+  const id = which === 'daily' ? 'dailyInput' : which === 'acct' ? 'acctInput' : 'totalInput';
   const input = $(id);
-  input.value = clampCfg((Number(input.value) || 0) + delta);
+  input.value = clampCfg((Number(input.value) || 0) + delta, which === 'total' ? cfgTotalMax : cfgMax);
   writeCfgInputs(readCfgInputs());
 }
 
@@ -2087,6 +2165,7 @@ function renderAdmin() {
   $('adminFoot').textContent = all.length
     ? `共 ${all.length} 个账号 · 删除后需重新扫码才能恢复`
     : '还没有账号，回到「签到看板」扫码添加';
+  renderCfgNote(readCfgInputs());
 
   list.textContent = '';
   if (!all.length) {
@@ -2306,7 +2385,7 @@ function renderLogs() {
   }
   addChip('版本 ' + (logState.version || '—'));
   if (rt.todayVipHours != null) addChip('今日到账 ' + fmtVipHours(rt.todayVipHours));
-  if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP`);
+  if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP · 总上限 ${rt.guest.totalLimit ?? 50} 人`);
   addChip(rt.customSchedule ? `${rt.customSchedule} 个账号定了时间` : '全部默认 00:00');
   addChip(rt.acctKeySet ? '凭证加密：独立密钥' : '凭证加密：口令派生');
 
@@ -2409,7 +2488,7 @@ let confirmResolver = null;
 
 /**
  * 弹一个确认框，返回 Promise<boolean>。
- * @param {{title:string, desc:string, okText?:string, cancelText?:string, danger?:boolean}} opts
+ * @param {{title:string, desc:string, okText?:string, cancelText?:string|null, danger?:boolean}} opts
  */
 function confirmDialog({ title, desc, okText = '确认', cancelText = '取消', danger = true }) {
   if (confirmResolver) closeConfirm(false);
@@ -2420,9 +2499,10 @@ function confirmDialog({ title, desc, okText = '确认', cancelText = '取消', 
     $('cfmOk').textContent = okText;
     $('cfmOk').className = danger ? 'ok' : 'ok primary';
     $('cfmCancel').textContent = cancelText;
+    $('cfmCancel').hidden = !cancelText;
     rememberModalFocus();
     $('confirm').hidden = false;
-    setTimeout(() => { try { (danger ? $('cfmCancel') : $('cfmOk')).focus(); } catch (_) {} }, 30);
+    setTimeout(() => { try { (danger && cancelText ? $('cfmCancel') : $('cfmOk')).focus(); } catch (_) {} }, 30);
   });
 }
 
@@ -2530,7 +2610,7 @@ async function loadAccounts({ manual = false, silent = false } = {}) {
     const data = await api('/api/accounts?t=' + Date.now());
     state = { accounts: data.accounts || [], updatedAt: data.updatedAt, latestRun: data.latestRun || null };
     if (data.claimed) claimed = data.claimed;
-    if (data.quota) { quota = data.quota; renderQuota(); }
+    if (data.quota) { quota = data.quota; renderQuota(); capacityFromQuota(data.quota); }
     fetchedAt = Date.now();
     applyRunChip(data.latestRun);
     render();
@@ -2680,6 +2760,15 @@ async function pollStatus(gen = qrGen) {
         }
       } catch (e) {
         if (String(e.message) === 'unauthorized' || !alive()) return;
+        if (e.body && e.body.code === 'total_limit') {
+          qr.done = true;
+          clearInterval(qr.timer);
+          if (e.body.quota) { quota = e.body.quota; renderQuota(); capacityFromQuota(e.body.quota); }
+          $('qrbox').className = 'qrbox empty';
+          $('qrbox').textContent = '已达上限';
+          setAddState('err', '当前服务人数已达上限', '已满员', e.message || TOTAL_FULL_MSG);
+          return;
+        }
         errors += 1;
         // 网络抖动不终止轮询：退避重试，直到二维码过期或服务端返回明确状态
         if (errors === 1) setAddState('err', '查询失败', '网络异常', '正在自动重试…');
@@ -2715,10 +2804,12 @@ async function onVerified(data, gen) {
     role = sess.role;
     claimed = sess.claimed || [];
     pub = sess.public || pub;
+    if (sess.capacity) capacity = sess.capacity;
   } else {
     role = 'user';
   }
   if (data.quota) quota = data.quota;
+  capacityFromQuota(data.quota);
   if (data.claimed) claimed = data.claimed;
 
   // 从登录页扫进来的：登录成功就进签到看板；已登录时加账号：留在当前页
@@ -2779,7 +2870,7 @@ async function commitPending(opts = {}) {
   btn.disabled = true;
   try {
     const res = await api('/api/commit', { method: 'POST', body: JSON.stringify({ sessionId: p.sessionId }) });
-    if (res && res.quota) { quota = res.quota; renderQuota(); }
+    if (res && res.quota) { quota = res.quota; renderQuota(); capacityFromQuota(res.quota); }
     pendingCommit = null;
     const who = p.nickname || (res && res.nickname) || maskId(p.userid);
     if (res && res.existed) {
@@ -2793,8 +2884,13 @@ async function commitPending(opts = {}) {
     startCheckinPolling(String((res && res.userid) || p.userid));
   } catch (e) {
     btn.disabled = false;
-    if (e.body && e.body.quota) { quota = e.body.quota; renderQuota(); }
+    if (e.body && e.body.quota) { quota = e.body.quota; renderQuota(); capacityFromQuota(e.body.quota); }
     if (String(e.message) === 'unauthorized') return;
+    if (e.body && e.body.code === 'total_limit') {
+      pendingCommit = null;
+      showResult('当前服务人数已达上限', e.message || TOTAL_FULL_MSG, '已满员', 'err', null);
+      return;
+    }
     showResult(
       opts.auto ? '自动加入失败' : '加入失败',
       (e.message || '请重试') + '；可以点「重试」再加入，或重新扫码。',
@@ -2868,6 +2964,7 @@ async function enter() {
     role = sess.role;
     claimed = sess.claimed || [];
     pub = sess.public || pub;
+    if (sess.capacity) capacity = sess.capacity;
     showMain();
     setTab(0, true);
     await loadAccounts({ silent: true });
@@ -2877,8 +2974,10 @@ async function enter() {
 }
 
 // 扫码入口：扫码窗口直接盖在登录页上；点 × 关掉还是登录页，扫完才拿到身份进签到看板
-function enterScan() {
+async function enterScan() {
   $('gateHint').textContent = '';
+  const cap = await refreshCapacity();
+  if (cap && cap.totalFull) { showLimitDialog(); return; }
   role = null;
   scanFromGate = true;
   openQr();
@@ -2982,6 +3081,7 @@ async function logout() {
   claimed = [];
   state = { accounts: [], updatedAt: null };
   quota = null;
+  capacity = null;
   showGate('已退出登录');
 }
 
@@ -3044,11 +3144,13 @@ $('adminToggle').addEventListener('click', () => {
   if (open) setTimeout(() => { try { $('tokenInput').focus(); } catch (_) {} }, 30);
 });
 // 扫码用户权限面板
+$('totalMinus').addEventListener('click', () => stepCfg('total', -1));
+$('totalPlus').addEventListener('click', () => stepCfg('total', 1));
 $('dailyMinus').addEventListener('click', () => stepCfg('daily', -1));
 $('dailyPlus').addEventListener('click', () => stepCfg('daily', 1));
 $('acctMinus').addEventListener('click', () => stepCfg('acct', -1));
 $('acctPlus').addEventListener('click', () => stepCfg('acct', 1));
-for (const id of ['dailyInput', 'acctInput']) {
+for (const id of ['totalInput', 'dailyInput', 'acctInput']) {
   $(id).addEventListener('input', () => writeCfgInputs(readCfgInputs()));
   $(id).addEventListener('blur', () => writeCfgInputs(readCfgInputs()));
 }
@@ -3062,8 +3164,8 @@ $('cfgPresets').addEventListener('click', (e) => {
 $('cfgReset').addEventListener('click', () => { writeCfgInputs(guestCfg); setCfgState('已还原为已生效的设置', false); });
 $('cfgSave').addEventListener('click', saveGuestConfig);
 $('refreshBtn').addEventListener('click', newQr);
-$('addMoreBtn').addEventListener('click', openQr);
-$('openQrBtn').addEventListener('click', openQr);
+$('addMoreBtn').addEventListener('click', openAddQr);
+$('openQrBtn').addEventListener('click', openAddQr);
 $('qrClose').addEventListener('click', closeQr);
 // 扫码窗口点空白处不关闭（避免扫码途中误触）；右上角 × 与 Esc 可关闭
 $('reloadBtn').addEventListener('click', manualRefresh);
@@ -3164,6 +3266,7 @@ async function handleLogoutParam() {
     const forcedOut = await handleLogoutParam();
     const sess = await api('/api/session');
     if (checkVersion(sess.version)) return; // 正在跳到新版页面
+    capacity = sess.capacity || capacity;
     if (forcedOut) {
       role = null;
       claimed = [];
