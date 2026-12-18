@@ -54,24 +54,30 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 凭证失效会写 `登录凭证已失效，重新扫码即可恢复`，前端据此显示「需重新扫码」。
 
-### 每个账号的每日开始时间（`checkinAt`）
+### 每个账号的签到时间（`checkinAt` / `checkinWindow`）
 
-账号记录可以带一个 `checkinAt: "HH:MM"`（北京时间）。规则：
+账号记录支持两种配置（北京时间）：
 
-- 没配 = 默认 `00:00`，Cron 每跳都会推进它；
-- 配了 = 只有北京时间的「当天第几分钟 ≥ 该时间」时 Cron 才会推进，`isDue()` 过滤；
-- 非 `only` 路径的处理顺序：先滤掉当天 `done` 的 → 再滤掉没到点的 → 按 `checkin.lastAt` 升序（0 优先）→ 取前 `limit` 个。这样账号多时是轮转，不会总有账号排在队尾吃不到；
-- `only` 路径（管理页「立即签到」、`/internal/sign`）**不受时间门控**，随时可以手动补；
-- 当天已经 `done` 的账号改时间当天不生效，次日生效；
+- `checkinAt: "HH:MM"`：固定时间。没配任何字段 = 默认 `00:00`。
+- `checkinWindow: { start: "HH:MM", end: "HH:MM" }`：每日随机时段，要求 `end > start`，且至少覆盖一个 5 分钟节点。
+
+规则：
+
+- 固定时间：只有北京时间的「当天第几分钟 ≥ 该时间」时 Cron 才会推进，`isDue()` 过滤。
+- 随机时段：每天用 `日期 + userid + start + end` 的 FNV-1a 稳定散列，在时段内的 5 分钟节点中选一个目标时间；同一天多次 Cron 不会重抽，跨天自动换一个时间；`nowMin ≥ 当天目标` 才推进。前端 `accountStatus()` 用同一公式显示「今日抽中的时间」。
+- 两个字段同时有效时随机时段优先；通过 `/api/schedule` 设置时会清掉另一种模式的字段。
+- 非 `only` 路径的处理顺序：先滤掉当天 `done` 的 → 再滤掉没到点的 → 按 `checkin.lastAt` 升序（0 优先）→ 取前 `limit` 个。这样账号多时是轮转，不会总有账号排在队尾吃不到。
+- `only` 路径（管理页「立即签到」、`/internal/sign` 指定 userid）**不受时间门控**，随时可以手动补。
+- 当天已经 `done` 的账号改时间当天不生效，次日生效。
 - 设在 23:00 之后等于跨天：那一跳要等次日 00:00 之后的第一个 Cron。
 
-前端只做展示和编辑（`POST /api/schedule`），真正的门控在 Worker 的 `scheduled()` 里。
+普通扫码用户可以在「我的」页设置自己验证过的账号；管理员可以设置任意账号、批量设置全部账号，并可使用「立即签到」。前端只做展示和编辑（`POST /api/schedule`），真正的门控在 Worker 的 `scheduled()` 里。
 
 ## 身份与权限
 
 - **扫码用户**：点「用酷狗 APP 扫码」登录（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
 - **资料自动更新**：登录状态下打开/切到「我的」页或每 10 分钟刷新时，`/api/accounts` 会用账号已入库的加密凭证重新拉取头像、等级、听歌时长（单账号 5 分钟内不重复请求），失败保留旧资料，写回时沿用会话原有过期时间。签到面板与管理页列表使用账号真实头像：扫码 / 加入签到时把头像写进账号记录（`avatar`），旧账号缺头像时 `/api/accounts` 最多为 4 个账号补拉一次（失败记 `avatarFetchedAt`，6 小时内不重试），没有头像或加载失败则退回昵称首字渐变。
-- **管理员**：口令登录（初始口令为部署时设置的 `ADMIN_TOKEN`，登录后可在管理页修改），看全部账号、删号、调总账号上限与游客配额；也可以扫码，但不能突破总账号上限。
+- **管理员**：口令登录（初始口令为部署时设置的 `ADMIN_TOKEN`，登录后可在管理页修改），看全部账号、删号、调总账号上限与游客配额、设置任意/全部账号签到时间；也可以扫码，但不能突破总账号上限。
 - **未登录**：只看不含账号细节的公共统计。
 
 | 动作 | 需要什么 | 占配额 | 写凭证 |
@@ -179,16 +185,23 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | POST | `/api/commit` | 凭证加密入库 + 当场签一次，返回 `existed` 与配额快照 |
 | GET | `/api/accounts` | 账号元数据：管理员全部，扫码用户只看自己验证过的（未登录 401） |
 | POST | `/api/remove` | 删除账号：admin 可删任意账号，扫码用户可删自己验证过的账号，直接从 KV 删除 |
-| POST | `/api/schedule` | 设置账号每日开始时间（仅 admin）。`{userid \| all:true, at:'HH:MM' \| '' , runNow?}` |
+| POST | `/api/schedule` | 设置账号签到时间。用户只能设自己的账号；管理员可设任意账号或 `all:true` |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额与总账号上限（仅 admin）；`totalLimit` 默认 50，`0–1000` |
 | GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
 | POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或 `X-Auth: 管理员口令` |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
 
-`POST /api/schedule` 的约定：`at` 必须是 `HH:MM`（否则 400）；传空串表示清除、回到默认 00:00；
-`all:true` 应用到全部账号；`runNow:true` 表示顺手对这个账号立刻跑一轮（批量时不支持）。
-返回里带 `checkinAt` 与最新的账号时间表，前端据此重绘。
+`POST /api/schedule` 的约定：
+
+- `{ userid, mode:"fixed", at:"HH:MM" }`：固定时间；
+- `{ userid, mode:"random", randomStart:"HH:MM", randomEnd:"HH:MM" }`：每日随机时段（`randomEnd > randomStart`，且至少覆盖一个 5 分钟节点）；
+- `{ userid, mode:"default" }`：恢复默认 00:00；
+- `all:true` 仅管理员可用；`runNow:true` 仅管理员对单账号可用；
+- 普通用户必须已扫码验证过该 userid，否则 403；
+- 旧的 `{ userid, at:"HH:MM" }` / `{ userid, at:"" }` 调用仍兼容。
+
+返回里带 `mode`、`checkinAt` / `checkinWindow` 与最新的账号时间表，前端据此重绘。
 
 `GET /api/session` 额外返回 `capacity: { totalLimit, totalUsed, totalLeft, totalFull }`，供登录页在点击扫码时即时判断是否满员。
 

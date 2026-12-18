@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-18-b'
+const APP_VERSION = '2026-12-18-c'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -963,15 +963,51 @@ function bjMinutes(ts = Date.now()) {
   return d.getUTCHours() * 60 + d.getUTCMinutes()
 }
 
-/** 这个账号今天的开始时间（分钟），没配就是 0 点 */
-function startMinutes(acc) {
+/** 随机时段配置：{start,end} 的分钟数；没有或不合法返回 null */
+function checkinWindowOf(acc) {
+  const w = acc && acc.checkinWindow
+  if (!w || typeof w !== 'object') return null
+  const start = parseHM(w.start)
+  const end = parseHM(w.end)
+  if (start === null || end === null || end <= start) return null
+  return { start, end }
+}
+
+/** 稳定的 32 位 FNV-1a：前端 accountStatus 用同一公式算当天随机时间 */
+function scheduleHash(text) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+/**
+ * 当天随机开始时间（分钟）：从时段内 5 分钟节点里按 日期+userid+时段 稳定抽取。
+ * 同一天多次 Cron 得到同一个时间，不会反复重抽；跨天自动换一个时间。
+ */
+function randomTargetMinute(acc, date, win = checkinWindowOf(acc)) {
+  if (!win) return null
+  const first = Math.ceil(win.start / 5) * 5
+  const last = Math.floor(win.end / 5) * 5
+  if (first > last) return win.start
+  const slots = Math.floor((last - first) / 5) + 1
+  const h = scheduleHash(`${date}|${acc.userid}|${win.start}|${win.end}`)
+  return first + (h % slots) * 5
+}
+
+/** 这个账号今天几点开始（分钟）；随机模式返回当天抽中的时间 */
+function startMinutes(acc, date = cnDate()) {
+  const win = checkinWindowOf(acc)
+  if (win) return randomTargetMinute(acc, date, win)
   const m = parseHM(acc && acc.checkinAt)
   return m === null ? 0 : m
 }
 
 /** 今天到点了吗 */
-function isDue(acc, nowMin = bjMinutes()) {
-  return nowMin >= startMinutes(acc)
+function isDue(acc, nowMin = bjMinutes(), date = cnDate()) {
+  return nowMin >= startMinutes(acc, date)
 }
 
 /**
@@ -1224,7 +1260,7 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
   } else {
     list = list
       .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
-      .filter((a) => isDue(a, nowMin))
+      .filter((a) => isDue(a, nowMin, today))
       .sort((a, b) => Number(a.checkin?.lastAt || 0) - Number(b.checkin?.lastAt || 0))
   }
 
@@ -1941,26 +1977,55 @@ export default {
         })
       }
 
-      /* ---------- 每日签到时间：单账号 / 全部账号（仅管理员） ---------- */
+      /* ---------- 每日签到时间：用户可设自己的账号，管理员可设全部 ---------- */
       if (path === '/api/schedule') {
-        const gate = await adminGuard(request, env)
-        if (!gate.admin) return adminDenied(gate, '只有管理员可以设置签到时间')
         if (request.method !== 'POST') return bad('method not allowed', 405)
+        const me = await whoami(request, env)
+        if (!me.role) return bad('请先登录', 401)
+        const admin = me.role === 'admin'
 
         const body = await request.json().catch(() => null)
         if (!body) return bad('请求体不是合法 JSON')
         const all = Boolean(body.all)
         const userid = String(body.userid || '').trim()
+        if (all && !admin) return bad('只有管理员可以批量设置全部账号', 403)
         if (!all && !userid) return bad('需要 userid 或 all=true')
+        if (!admin) {
+          if (!me.session || !me.session.userids.includes(userid)) {
+            return bad('只能设置自己扫码验证过的账号', 403)
+          }
+          if (body.runNow) return bad('只有管理员可以立即签到', 403)
+        }
 
-        // at 传空串 / null = 清除定时（回到默认 00:00 起）
-        const rawAt = body.at === undefined ? undefined : String(body.at ?? '').trim()
-        if (rawAt === undefined) return bad('缺少 at（HH:MM，传空表示恢复默认）')
+        let mode = String(body.mode || '').trim().toLowerCase()
+        if (!mode) {
+          if (body.clear === true || body.at === '' || body.at === null) mode = 'default'
+          else if (body.randomStart !== undefined || body.randomEnd !== undefined) mode = 'random'
+          else mode = 'fixed'
+        }
+        if (!['fixed', 'random', 'default'].includes(mode)) {
+          return bad('mode 只能是 fixed、random 或 default')
+        }
+        const normalizeHM = (v) => {
+          const m = parseHM(v)
+          return m === null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+        }
         let at = ''
-        if (rawAt) {
-          const m = parseHM(rawAt)
-          if (m === null) return bad('时间格式应为 HH:MM（00:00–23:59）')
-          at = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+        let randomStart = ''
+        let randomEnd = ''
+        if (mode === 'fixed') {
+          at = normalizeHM(body.at)
+          if (!at) return bad('时间格式应为 HH:MM（00:00–23:59）')
+        } else if (mode === 'random') {
+          randomStart = normalizeHM(body.randomStart)
+          randomEnd = normalizeHM(body.randomEnd)
+          if (!randomStart || !randomEnd) return bad('随机时段需要 randomStart 和 randomEnd（HH:MM）')
+          const s = parseHM(randomStart)
+          const e = parseHM(randomEnd)
+          if (e <= s) return bad('随机时段的结束时间必须晚于开始时间')
+          if (Math.ceil(s / 5) * 5 > Math.floor(e / 5) * 5) {
+            return bad('随机时段至少要覆盖一个 5 分钟节点')
+          }
         }
 
         const state = await readState(env)
@@ -1970,8 +2035,10 @@ export default {
           if (!all && String(a.userid) !== userid) return a
           updated += 1
           const next = { ...a }
-          if (at) next.checkinAt = at
-          else delete next.checkinAt
+          delete next.checkinAt
+          delete next.checkinWindow
+          if (mode === 'fixed') next.checkinAt = at
+          else if (mode === 'random') next.checkinWindow = { start: randomStart, end: randomEnd }
           return next
         })
         if (!updated) return bad('该账号不在列表中', 404)
@@ -1979,9 +2046,9 @@ export default {
         const nextState = { accounts, updatedAt: state.updatedAt, source: state.source, corrupt: false }
         await env.STATE.put('accounts', JSON.stringify(nextState))
 
-        // 立刻签一次：到点前也能手动补（和「立即签到」同一个入口）
+        // 管理员单账号可以顺手立即签到；普通用户只能改时间
         let tick = null
-        if (body.runNow && !all && userid) {
+        if (admin && body.runNow && !all && userid) {
           try {
             tick = await runSigninTick(env, { only: userid, maxClaims: 2, src: 'manual' }, nextState)
           } catch {
@@ -1989,26 +2056,39 @@ export default {
           }
         }
 
-        // 记一条配置变更：谁的时间、改成了几点
-        {
-          const nick = (state.accounts.find((a) => String(a.userid) === userid) || {}).nickname || userid
-          await appendLog(env, {
-            kind: 'cfg',
-            level: 'ok',
-            text: all
-              ? at
-                ? `全部账号改为每天 ${at} 起自动领取`
-                : '全部账号恢复默认（每天 00:00 起）'
-              : at
-                ? `${nick} 的每日领取时间设为 ${at}`
-                : `${nick} 恢复默认（每天 00:00 起）`,
-            meta: { all, userid: all ? '' : userid, at: at || null, runNow: Boolean(body.runNow) },
-          })
+        const nick = (state.accounts.find((a) => String(a.userid) === userid) || {}).nickname || userid
+        let changeText = ''
+        if (mode === 'fixed') {
+          changeText = all ? `全部账号改为每天 ${at} 起自动领取` : `${nick} 的每日领取时间设为 ${at}`
+        } else if (mode === 'random') {
+          changeText = all
+            ? `全部账号改为每天 ${randomStart}–${randomEnd} 随机时段自动领取`
+            : `${nick} 的每日随机时段设为 ${randomStart}–${randomEnd}`
+        } else {
+          changeText = all ? '全部账号恢复默认（每天 00:00 起）' : `${nick} 恢复默认（每天 00:00 起）`
         }
+        if (!admin) changeText = `扫码用户 ${changeText}`
+        await appendLog(env, {
+          kind: 'cfg',
+          level: 'ok',
+          text: changeText,
+          meta: {
+            all,
+            userid: all ? '' : userid,
+            mode,
+            at: at || null,
+            randomStart: randomStart || null,
+            randomEnd: randomEnd || null,
+            by: admin ? 'admin' : 'user',
+            runNow: Boolean(body.runNow),
+          },
+        })
 
         return json({
           ok: true,
-          checkinAt: at || null,
+          mode,
+          checkinAt: mode === 'fixed' ? at : null,
+          checkinWindow: mode === 'random' ? { start: randomStart, end: randomEnd } : null,
           updated,
           runNow: Boolean(body.runNow),
           tick,
@@ -2018,6 +2098,7 @@ export default {
               userid: s.userid,
               nickname: s.nickname,
               checkinAt: s.checkinAt || null,
+              checkinWindow: s.checkinWindow || null,
             }
           }),
         })
@@ -2078,7 +2159,7 @@ export default {
             full,
             relogin,
             stats: publicStats(state),
-            customSchedule: state.accounts.filter((a) => parseHM(a.checkinAt) !== null).length,
+            customSchedule: state.accounts.filter((a) => parseHM(a.checkinAt) !== null || checkinWindowOf(a) !== null).length,
             guest: {
               dailyLimit: cfg.dailyLimit,
               acctLimit: cfg.acctLimit,

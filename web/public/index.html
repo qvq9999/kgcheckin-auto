@@ -353,6 +353,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .schedrow{display:flex;align-items:center;gap:10px;margin-top:12px}
 .schedrow input[type=time]{flex:1;height:44px;border-radius:11px;border:1px solid rgba(26,157,232,.25);
   background:#fff;color:var(--text);font-size:17px;font-family:inherit;padding:0 12px;letter-spacing:.5px}
+.schedsep{flex:0 0 auto;font-size:12px;color:var(--faint)}
+.schedmodes{display:flex;gap:4px;margin-top:12px;padding:3px;border-radius:12px;background:#F2F9FE;border:1px solid rgba(26,157,232,.14)}
+.schedmodes label{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:38px;border-radius:9px;
+  font-size:12.5px;color:var(--muted);cursor:pointer}
+.schedmodes label.on{background:#fff;color:var(--blueDeep);font-weight:600;box-shadow:0 2px 7px rgba(22,110,166,.10)}
+.schedmodes input{width:14px;height:14px;accent-color:var(--blue)}
 .schedpresets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .schedpresets button{flex:0 0 auto;min-height:44px;padding:0 11px;border-radius:999px;font-size:12.5px;cursor:pointer;
   border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep);font-family:inherit}
@@ -371,6 +377,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   font-size:12.5px;font-weight:500;padding:5px 10px;border-radius:999px;cursor:pointer;font-family:inherit
 }
 .myrow .act:active{background:#F0F8FE}
+.mysched{
+  display:inline-flex;align-items:center;gap:4px;min-height:36px;margin-top:5px;padding:0 10px;border-radius:999px;
+  border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:var(--blueDeep);
+  font-size:12px;font-family:inherit;line-height:1.3;text-align:left;cursor:pointer
+}
+.mysched:active{background:#E4F2FC}
 
 .empty{padding:26px 16px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
 .foot{flex:0 0 auto;margin-top:auto;font-size:12px;color:var(--faint);text-align:center;
@@ -1220,18 +1232,38 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
       <h3 id="schedTitle">每日签到时间</h3>
       <p class="who" id="schedWho"></p>
       <p class="id">按北京时间。到点后每 5 分钟领一次，8 次约 40 分钟领满。</p>
-      <div class="schedrow">
-        <input type="time" id="schedTime" step="300" aria-label="每日签到时间">
+      <div class="schedmodes" id="schedModes" role="radiogroup" aria-label="签到时间模式">
+        <label><input type="radio" name="schedMode" value="fixed" checked><span>固定时间</span></label>
+        <label><input type="radio" name="schedMode" value="random"><span>每日随机时段</span></label>
       </div>
-      <div class="schedpresets" id="schedPresets">
-        <button type="button" data-t="00:05">00:05</button>
-        <button type="button" data-t="06:00">06:00</button>
-        <button type="button" data-t="08:00">08:00</button>
-        <button type="button" data-t="12:00">12:00</button>
-        <button type="button" data-t="20:00">20:00</button>
+      <div id="schedFixedWrap">
+        <div class="schedrow">
+          <input type="time" id="schedTime" step="300" aria-label="每日签到时间">
+        </div>
+        <div class="schedpresets" id="schedPresets">
+          <button type="button" data-t="00:05">00:05</button>
+          <button type="button" data-t="06:00">06:00</button>
+          <button type="button" data-t="08:00">08:00</button>
+          <button type="button" data-t="12:00">12:00</button>
+          <button type="button" data-t="20:00">20:00</button>
+        </div>
+      </div>
+      <div id="schedRandomWrap" hidden>
+        <div class="schedrow">
+          <input type="time" id="schedStart" step="300" aria-label="随机时段开始时间">
+          <span class="schedsep">至</span>
+          <input type="time" id="schedEnd" step="300" aria-label="随机时段结束时间">
+        </div>
+        <div class="schedpresets" id="schedRandomPresets">
+          <button type="button" data-rs="08:00" data-re="12:00">上午 08–12</button>
+          <button type="button" data-rs="12:00" data-re="18:00">下午 12–18</button>
+          <button type="button" data-rs="18:00" data-re="22:00">晚上 18–22</button>
+          <button type="button" data-rs="08:00" data-re="22:00">白天 08–22</button>
+        </div>
+        <p class="schednote">每天在时段内按 5 分钟节点随机选一个时间开始；当天抽中后固定，不会每次 Cron 重抽。</p>
       </div>
       <label class="schedall" id="schedAllWrap"><input type="checkbox" id="schedAll"> 同时应用到全部账号</label>
-      <p class="schednote">点「恢复默认」= 每天 00:00 起自动开始。别晚于 23:00，否则最后几次可能跨到第二天。</p>
+      <p class="schednote">点「恢复默认」= 每天 00:00 起自动开始。建议开始时间不晚于 23:00，否则最后几次可能跨到第二天。</p>
       <div class="modalactions">
         <button id="schedCancel" type="button">取消</button>
         <button class="ok primary" id="schedSave" type="button">保存</button>
@@ -1813,6 +1845,11 @@ function renderMe() {
       if (acc) {
         const p2 = claimText(acc, today);
         if (p2) body.appendChild(el('div', 'detail muted', p2));
+        const sched = el('button', 'mysched', '签到时间：' + scheduleLabel(acc));
+        sched.type = 'button';
+        sched.title = '设置这个账号的每日签到时间';
+        sched.addEventListener('click', () => openSchedule(acc));
+        body.appendChild(sched);
       }
 
       const right = el('div', 'right');
@@ -2058,6 +2095,48 @@ function hhmmToMin(v) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+function minToHHMM(n) {
+  const v = Math.max(0, Math.min(1439, Math.round(Number(n) || 0)));
+  return String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0');
+}
+
+/** 随机时段配置的分钟数；没有或不合法返回 null */
+function scheduleWindowOf(a) {
+  const w = a && a.checkinWindow;
+  if (!w || typeof w !== 'object') return null;
+  const start = hhmmToMin(w.start), end = hhmmToMin(w.end);
+  if (start === null || end === null || end <= start) return null;
+  return { start, end };
+}
+
+/** 与后端 randomTargetMinute 同一套 FNV-1a 算法 */
+function scheduleHash(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function randomScheduleMinute(a, date) {
+  const w = scheduleWindowOf(a);
+  if (!w) return null;
+  const first = Math.ceil(w.start / 5) * 5;
+  const last = Math.floor(w.end / 5) * 5;
+  if (first > last) return w.start;
+  const slots = Math.floor((last - first) / 5) + 1;
+  const h = scheduleHash(`${date}|${a.userid}|${w.start}|${w.end}`);
+  return first + (h % slots) * 5;
+}
+
+function scheduleLabel(a) {
+  const w = scheduleWindowOf(a);
+  if (w) return `随机 ${minToHHMM(w.start)}–${minToHHMM(w.end)}`;
+  const at = hhmmToMin(a && a.checkinAt);
+  return at === null ? '默认 00:00' : `每日 ${minToHHMM(at)}`;
+}
+
 function accountStatus(a, today) {
   const err = String(a.error || '');
   if (/token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i.test(err)) {
@@ -2071,15 +2150,28 @@ function accountStatus(a, today) {
   if (a.ok === false) {
     return { key: 'failed', level: 'err', label: '签到失败', detail: err || '今日未签到成功，等下一次自动任务即可' };
   }
-  // 定了今天的时间还没到：如实说"几点开始"，别让人以为漏签了
-  const start = hhmmToMin(a.checkinAt);
-  if (start !== null && bjNowMin() < start) {
-    return {
-      key: 'wait',
-      level: 'wait',
-      label: '待签到',
-      detail: `今天 ${a.checkinAt} 开始自动领取` + (a.lastCheckin ? ` · 上次 ${a.lastCheckin}` : ''),
-    };
+  // 定了今天的时间 / 随机时段还没到：如实说"几点开始"，别让人以为漏签了
+  const win = scheduleWindowOf(a);
+  if (win) {
+    const target = randomScheduleMinute(a, today);
+    if (target !== null && bjNowMin() < target) {
+      return {
+        key: 'wait',
+        level: 'wait',
+        label: '待签到',
+        detail: `今天 ${minToHHMM(win.start)}–${minToHHMM(win.end)} 随机，${minToHHMM(target)} 开始自动领取` + (a.lastCheckin ? ` · 上次 ${a.lastCheckin}` : ''),
+      };
+    }
+  } else {
+    const start = hhmmToMin(a.checkinAt);
+    if (start !== null && bjNowMin() < start) {
+      return {
+        key: 'wait',
+        level: 'wait',
+        label: '待签到',
+        detail: `今天 ${minToHHMM(start)} 开始自动领取` + (a.lastCheckin ? ` · 上次 ${a.lastCheckin}` : ''),
+      };
+    }
   }
   if (!a.lastCheckin) {
     return { key: 'wait', level: 'wait', label: '待首次签到', detail: '账号已添加，尚未执行签到' };
@@ -2239,7 +2331,7 @@ function renderAdmin() {
     const right = el('div', 'right');
     const userid = String(a.userid);
     // 每日签到时间：没设过就显示默认
-    const sched = el('button', 'asched', a.checkinAt ? '每日 ' + a.checkinAt : '默认 00:00');
+    const sched = el('button', 'asched', scheduleLabel(a));
     sched.type = 'button';
     sched.title = '设置这个账号的每日签到时间';
     sched.addEventListener('click', () => openSchedule(a));
@@ -2264,21 +2356,45 @@ function renderAdmin() {
 
 /** 当前正在设置的账号；'all' 表示批量 */
 let schedTarget = null;
+let schedMode = 'fixed';
+
+function getSchedMode() {
+  const checked = document.querySelector('input[name="schedMode"]:checked');
+  return checked && checked.value === 'random' ? 'random' : 'fixed';
+}
+
+function setSchedMode(mode) {
+  schedMode = mode === 'random' ? 'random' : 'fixed';
+  for (const label of document.querySelectorAll('#schedModes label')) {
+    const input = label.querySelector('input');
+    const on = Boolean(input && input.value === schedMode);
+    if (input) input.checked = on;
+    label.classList.toggle('on', on);
+  }
+  $('schedFixedWrap').hidden = schedMode !== 'fixed';
+  $('schedRandomWrap').hidden = schedMode !== 'random';
+}
 
 function openSchedule(acc) {
   schedTarget = acc ? acc : 'all';
   const batch = schedTarget === 'all';
+  const isAdmin = role === 'admin';
   $('schedWho').textContent = batch ? '应用到全部账号' : '账号：' + (acc.nickname || '（未获取昵称）');
-  const cur = batch ? '' : String(acc.checkinAt || '');
-  $('schedTime').value = cur || '00:00';
-  $('schedAllWrap').hidden = batch;
+  const win = !batch ? scheduleWindowOf(acc) : null;
+  const at = !batch ? hhmmToMin(acc.checkinAt) : null;
+  setSchedMode(win ? 'random' : 'fixed');
+  $('schedTime').value = at !== null ? minToHHMM(at) : '00:00';
+  $('schedStart').value = win ? minToHHMM(win.start) : '08:00';
+  $('schedEnd').value = win ? minToHHMM(win.end) : '12:00';
+  $('schedAllWrap').hidden = batch || !isAdmin;
   $('schedAll').checked = false;
+  $('schedNow').hidden = batch || !isAdmin;
   $('schedNow').disabled = batch;
   $('schedNow').title = batch ? '批量设置下不支持立即签到' : '';
   $('schedClear').disabled = false;
   rememberModalFocus();
   $('schedModal').hidden = false;
-  setTimeout(() => { try { $('schedTime').focus(); } catch (_) {} }, 30);
+  setTimeout(() => { try { (win ? $('schedStart') : $('schedTime')).focus(); } catch (_) {} }, 30);
 }
 
 function closeSchedule() {
@@ -2294,35 +2410,56 @@ function closeSchedule() {
 async function saveSchedule(opts = {}) {
   if (!schedTarget) return;
   const batch = schedTarget === 'all';
-  const at = opts.clear ? '' : ($('schedTime').value || '').trim();
-  if (!opts.clear && !/^\d{2}:\d{2}$/.test(at)) { toast('请选择时间', true); return; }
+  const isAdmin = role === 'admin';
+  const mode = opts.clear ? 'default' : getSchedMode();
+  let at = '';
+  let randomStart = '';
+  let randomEnd = '';
+  if (mode === 'fixed') {
+    at = ($('schedTime').value || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(at)) { toast('请选择时间', true); return; }
+  } else if (mode === 'random') {
+    randomStart = ($('schedStart').value || '').trim();
+    randomEnd = ($('schedEnd').value || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(randomStart) || !/^\d{2}:\d{2}$/.test(randomEnd)) {
+      toast('请选择随机时段的开始和结束时间', true); return;
+    }
+    if (hhmmToMin(randomEnd) <= hhmmToMin(randomStart)) {
+      toast('结束时间必须晚于开始时间', true); return;
+    }
+  }
 
-  const toAll = batch || (!batch && !$('schedAllWrap').hidden && $('schedAll').checked);
-  const body = toAll
-    ? { all: true, at }
-    : { userid: String(schedTarget.userid), at, runNow: Boolean(opts.runNow) };
+  const toAll = isAdmin && (batch || (!batch && !$('schedAllWrap').hidden && $('schedAll').checked));
+  const body = toAll ? { all: true, mode } : { userid: String(schedTarget.userid), mode };
+  if (mode === 'fixed') body.at = at;
+  if (mode === 'random') { body.randomStart = randomStart; body.randomEnd = randomEnd; }
+  if (opts.runNow && isAdmin && !toAll) body.runNow = true;
+
+  let toastText = '';
+  if (opts.clear) toastText = '已恢复默认时间（每天 00:00 起）';
+  else if (mode === 'random') toastText = toAll
+    ? `全部账号已设为每日 ${randomStart}–${randomEnd} 随机时段`
+    : `已设为每日 ${randomStart}–${randomEnd} 随机时段`;
+  else toastText = toAll ? `全部账号已设为每天 ${at}` : `已设为每天 ${at} 起`;
 
   $('schedSave').disabled = true;
   $('schedNow').disabled = true;
   $('schedClear').disabled = true;
   try {
     const res = await api('/api/schedule', { method: 'POST', body: JSON.stringify(body) });
-    // 本地先改，省一次全量拉取
-    if (toAll) {
-      for (const a of state.accounts || []) {
-        if (res.checkinAt) a.checkinAt = res.checkinAt;
-        else delete a.checkinAt;
-      }
-    } else {
-      const a = (state.accounts || []).find((x) => String(x.userid) === String(body.userid));
-      if (a) { if (res.checkinAt) a.checkinAt = res.checkinAt; else delete a.checkinAt; }
+    // 先用响应回写本地，避免紧接着的 loadAccounts 因已有刷新在跑而被跳过
+    for (const row of res.accounts || []) {
+      const a = (state.accounts || []).find((x) => String(x.userid) === String(row.userid));
+      if (!a) continue;
+      if (row.checkinAt) a.checkinAt = row.checkinAt;
+      else delete a.checkinAt;
+      if (row.checkinWindow) a.checkinWindow = row.checkinWindow;
+      else delete a.checkinWindow;
     }
     closeSchedule();
-    renderAdmin();
+    await loadAccounts({ silent: true });
     render();
-    toast(opts.clear
-      ? '已恢复默认时间（每天 00:00 起）'
-      : (toAll ? `全部账号已设为每天 ${at}` : `已设为每天 ${at} 起`));
+    toast(toastText);
     if (opts.runNow) {
       startCheckinPolling(String(body.userid));
       loadAccounts({ silent: true });
@@ -2331,7 +2468,7 @@ async function saveSchedule(opts = {}) {
     if (String(e.message) !== 'unauthorized') toast('保存失败：' + (e.message || '网络错误'), true);
   } finally {
     $('schedSave').disabled = false;
-    $('schedNow').disabled = batch || $('schedAll').checked;
+    $('schedNow').disabled = !isAdmin || batch || $('schedAll').checked;
     $('schedClear').disabled = false;
   }
 }
@@ -3324,9 +3461,18 @@ $('schedPresets').addEventListener('click', (e) => {
   if (!b) return;
   $('schedTime').value = b.dataset.t;
 });
+$('schedModes').addEventListener('change', (e) => {
+  if (e.target && e.target.name === 'schedMode') setSchedMode(e.target.value);
+});
+$('schedRandomPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-rs]');
+  if (!b) return;
+  $('schedStart').value = b.dataset.rs;
+  $('schedEnd').value = b.dataset.re;
+});
 // 勾了"应用到全部账号"就不能点"立即签到"（批量只改时间，不触发签到）
 $('schedAll').addEventListener('change', () => {
-  $('schedNow').disabled = schedTarget === 'all' || $('schedAll').checked;
+  $('schedNow').disabled = role !== 'admin' || schedTarget === 'all' || $('schedAll').checked;
 });
 $('schedModal').addEventListener('click', (e) => { if (e.target === $('schedModal')) closeSchedule(); });
 $('cfmCancel').addEventListener('click', () => closeConfirm(false));
