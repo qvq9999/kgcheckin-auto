@@ -37,7 +37,7 @@ Cloudflare Cron(*/5) ──> scheduled() ──> runSigninTick() ──> 酷狗�
 
 ## 签到节奏与状态字段
 
-Cron 每 5 分钟一跳。默认 `SIGNIN_CLAIMS=2` + `SIGNIN_LIMIT=8`：每跳每账号领 2 次、每跳最多处理 8 个账号，4 跳（约 20 分钟）领满 8 次。账号记录里的 `checkin` 保存当天进度：
+Cron 每 5 分钟一跳。默认 `SIGNIN_CLAIMS=1` + `SIGNIN_LIMIT=8`：每跳每账号领 1 次、每跳最多处理 8 个账号，8 跳（约 40 分钟）领满 8 次。同一跳内连续第二次广告领取会被酷狗返回 `30000`，所以不要把 `SIGNIN_CLAIMS` 调回 2。账号记录里的 `checkin` 保存当天进度：
 
 ```json
 { "date": "2026-12-14", "listen": 1, "claims": 5, "quota": false,
@@ -49,7 +49,7 @@ Cron 每 5 分钟一跳。默认 `SIGNIN_CLAIMS=2` + `SIGNIN_LIMIT=8`：每跳�
 - `adHour` / `adHours` / `adDone` / `adTotal`：看广告每次到账小时数（默认 3）、已到账广告时长、已完成次数与服务端总次数
 - `vipHours`：当天实际到账的 VIP 时长（听歌 1 天 + 广告 8 次×3 小时，满额 48 小时）；前端「今日到账 X 天」按它显示，旧数据没有该字段时按次数折算
 - `quota`：接口返回 `30002`，次数已用光，当天收尾
-- `done`：当天不再处理；`fails ≥ 3` 也置为 done 并记 `ok=false`
+- `done`：当天不再处理；连续失败 `fails ≥ 3` 也会置为 done（成功一次会把 `fails` 清零，不再累计整天的失败）
 - 收尾时写 `lastCheckin` / `ok` / `note`（`already` 表示早前已领）/ `vipExpiry` / `error`
 
 凭证失效会写 `登录凭证已失效，重新扫码即可恢复`，前端据此显示「需重新扫码」。
@@ -66,7 +66,7 @@ Cloudflare Workers 免费版：每天 10 万次请求、**KV 每天 1000 次写 
 - 写回 `accounts` 前重新读一次最新状态再合并，缩小与网页加号/删号并发时的丢更新窗口；
 - `SIGNIN_CLAIMS` / `SIGNIN_LIMIT` 都可在 `wrangler.worker.toml` 的 `[vars]` 调（`SIGNIN_LIMIT` 代码里封顶 8，防止单跳子请求撞 50 上限）。
 
-按默认配置估算：每跳写 KV = 锁 put 1 + `accounts` put 1（`cron:beat` 每小时 1 次），有效跳数 = 4N / 8 = N/2，所以每天写 ≈ 24 + N；要留出网页加号/删号/扫码等写入余量，**稳定容量约 450 个账号**（按默认 00:00 全量到点、80% 跳数利用率算；随机时段会降低可用跳数）。超过这个量级需要拆分 `accounts` / 迁 D1 或升级 Paid。
+按默认配置估算：每跳写 KV = 锁 put 1 + `accounts` put 1（`cron:beat` 每小时 1 次），每号每天要 8 次成功领取 = 8 跳，有效跳数 = N（旧版 `SIGNIN_CLAIMS=2` 是 N/2，但线上实测同一跳第二次会返回 `30000`，已回退为 1），所以每天写 ≈ 24 + 2N。288 跳 × 8 个/跳 ÷ 8 次 = **理论上限 288 个账号**；按 80% 跳数利用率算 **稳定容量约 230 个账号**（N=230 时每天 KV 写约 484，留出网页加号/删号等写入余量）。默认 `totalLimit=300` 已高于安全容量，建议按 230 设置。超过这个量级需要拆分 `accounts` / 迁 D1 或升级 Paid。
 
 ### 每个账号的签到时间（`checkinAt` / `checkinWindow`）
 
@@ -85,7 +85,7 @@ Cloudflare Workers 免费版：每天 10 万次请求、**KV 每天 1000 次写 
 - 当天已经 `done` 的账号改时间当天不生效，次日生效。
 - 设在 23:00 之后等于跨天：那一跳要等次日 00:00 之后的第一个 Cron。
 
-普通扫码用户可以在「我的」页设置自己验证过的账号；管理员可以设置任意账号、批量设置全部账号，并可使用「立即签到」。前端只做展示和编辑（`POST /api/schedule`），真正的门控在 Worker 的 `scheduled()` 里。
+普通扫码用户可以在「我的」页设置自己验证过的账号；管理员可以设置任意账号、批量设置全部账号，并可使用「立即签到」。管理页每个账号行还有「补签」按钮（`POST /api/resign`），会立即补领 1 次并把被连续失败提前 `done` 的账号放回队列。前端只做展示和编辑（`POST /api/schedule`），真正的门控在 Worker 的 `scheduled()` 里。
 
 ## 身份与权限
 
@@ -199,6 +199,7 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | GET | `/api/accounts` | 账号元数据：管理员全部，扫码用户只看自己验证过的（未登录 401） |
 | POST | `/api/remove` | 删除账号：admin 可删任意账号，扫码用户可删自己验证过的账号，直接从 KV 删除 |
 | POST | `/api/schedule` | 设置账号签到时间。用户只能设自己的账号；管理员可设任意账号或 `all:true` |
+| POST | `/api/resign` | 管理员手动补签：`{userid}`，立即补领 1 次；被失败提前 done 的账号会重新交给 Cron |
 | POST | `/api/logout` | 退出（写注销标记 + 改写会话 + 清 Cookie） |
 | GET/POST | `/api/guest-config` | 游客配额与总账号上限（仅 admin）；`totalLimit` 默认 300，`0–1000` |
 | GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
@@ -248,7 +249,7 @@ KV 没有原子追加，并发时可能丢最新几条——日志只用于观�
 
 ## 加号与删号
 
-**加号**：`/api/commit` 校验配额 → 加密凭证写 `accounts` → 立刻 `runSigninTick({only})` 走听歌 + 最多 2 次领取 → 页面轮到「今日已签」即停。
+**加号**：`/api/commit` 校验配额 → 加密凭证写 `accounts` → 立刻 `runSigninTick({only})` 走听歌 + 1 次领取 → 页面轮到「今日已签」即停。
 
 **删号**：`/api/remove` 直接从 `accounts` 里删掉那一条，签到结束回写时按 userid 匹配，删掉的账号不会被写回来；扫码用户只能删自己会话里验证过的账号，并会从会话里同步摘除。
 

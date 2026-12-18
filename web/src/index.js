@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-18-d'
+const APP_VERSION = '2026-12-18-e'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -810,6 +810,12 @@ const RELOGIN_MSG = '登录凭证已失效，重新扫码即可恢复'
 const CLAIM_MAX = 8
 const FAIL_MAX = 3
 
+/** 上游错误响应里的可读文案：只用于 lastError，方便定位 error_code */
+function apiErrorText(r) {
+  const s = r && (r.error_msg || r.msg || r.message || r.error)
+  return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+}
+
 function b64ToBytes(b64) {
   const bin = atob(b64)
   const out = new Uint8Array(bin.length)
@@ -1061,11 +1067,14 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     calls++
     try {
       const r = await listenSong(cred)
-      if (Number(r?.status) === 1) ck.listen = 1
+      if (Number(r?.status) === 1) {
+        ck.listen = 1
+        ck.fails = 0
+      }
       else if (Number(r?.error_code) === 130012) ck.listen = 2
       else {
         ck.fails += 1
-        ck.lastError = `听歌 status=${r?.status} code=${r?.error_code ?? '-'}`
+        ck.lastError = `听歌 status=${r?.status} code=${r?.error_code ?? '-'}${apiErrorText(r) ? ` msg=${apiErrorText(r)}` : ''}`
       }
     } catch {
       ck.fails += 1
@@ -1099,6 +1108,9 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     if (Number(r?.status) === 1) {
       ck.claims += 1
       got += 1
+      // 成功一次就把连续失败计数清零：同一跳内第二次被限流（30000）不应该把当天提前 done。
+      ck.fails = 0
+      ck.lastError = ''
       // 服务端返回的 done/total/remain/award_vip_hour 才是真实计数与到账时长；
       // 在 APP 里已经领过的次数也会体现在 done 里，这里以服务端为准。
       mergeAdResponse(ck, r)
@@ -1114,7 +1126,7 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
       break
     } else {
       ck.fails += 1
-      ck.lastError = `领取 status=${r?.status} code=${r?.error_code ?? '-'}`
+      ck.lastError = `领取 status=${r?.status} code=${r?.error_code ?? '-'}${apiErrorText(r) ? ` msg=${apiErrorText(r)}` : ''}`
       break
     }
   }
@@ -1292,6 +1304,8 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
           adHours: r.checkin?.adHours ?? null,
           adDone: r.checkin?.adDone ?? null,
           adTotal: r.checkin?.adTotal ?? null,
+          fails: r.checkin?.fails ?? 0,
+          lastError: r.checkin?.lastError || '',
           gained: Number(r.gained || 0),
           ok: r.patch.ok !== false,
           error: r.patch.error || '',
@@ -1324,7 +1338,7 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
       await logSignin(env, details, src)
     } else {
       // 定时任务只在有失败时才写运行日志：正常推进不再每跳读+写整个 oplog（省 KV 写与 CPU）。
-      const bad = details.filter((d) => !d.ok)
+      const bad = details.filter((d) => !d.ok || Number(d.fails) > 0)
       if (bad.length) await logSignin(env, bad, src)
     }
   }
@@ -1388,13 +1402,15 @@ async function logSignin(env, details, src) {
   const claimed = details.reduce((n, d) => n + (Number(d.gained) || 0), 0)
   const relogin = details.filter((d) => RELOGIN_RE.test(String(d.error || '')))
   const failed = details.filter((d) => !d.ok && !RELOGIN_RE.test(String(d.error || '')))
+  const partial = details.filter((d) => d.ok && Number(d.fails) > 0)
   const where = src === 'commit' ? '加号后' : src === 'manual' ? '手动' : '定时'
   let text = `${where}领取：${details.length} 个账号推进，本轮领到 ${claimed} 次`
   if (relogin.length) text += `，${relogin.length} 个凭证失效`
   if (failed.length) text += `，${failed.length} 个失败`
+  if (partial.length) text += `，${partial.length} 个有失败尝试`
   await appendLog(env, {
     kind: 'sign',
-    level: relogin.length || failed.length ? 'warn' : 'ok',
+    level: relogin.length || failed.length || partial.length ? 'warn' : 'ok',
     text,
     meta: { src, users: details },
   })
@@ -1815,7 +1831,7 @@ export default {
         // 剩下 7 次由 Cron 每 5 分钟接着领满。
         let tick = null
         try {
-          tick = await runSigninTick(env, { only: String(cred.userid), maxClaims: 2, src: 'commit' }, up.state)
+          tick = await runSigninTick(env, { only: String(cred.userid), maxClaims: 1, src: 'commit' }, up.state)
         } catch {
           // 签到失败不影响"已加入"这个结果，失败原因会落在账号状态里
         }
@@ -2084,7 +2100,7 @@ export default {
         let tick = null
         if (admin && body.runNow && !all && userid) {
           try {
-            tick = await runSigninTick(env, { only: userid, maxClaims: 2, src: 'manual' }, nextState)
+            tick = await runSigninTick(env, { only: userid, maxClaims: 1, src: 'manual' }, nextState)
           } catch {
             // 签到失败不影响时间设置的结果
           }
@@ -2135,6 +2151,49 @@ export default {
               checkinWindow: s.checkinWindow || null,
             }
           }),
+        })
+      }
+
+      /* ---------- 管理员手动补签（立即再领一轮，并把提前 done 的账号放回队列） ---------- */
+      if (path === '/api/resign') {
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以手动补签')
+
+        const body = await request.json().catch(() => null)
+        const userid = String(body?.userid || '').trim()
+        if (!userid) return bad('缺少 userid')
+
+        const state = await readState(env)
+        assertStateWritable(state)
+        const target = state.accounts.find((a) => String(a.userid) === userid)
+        if (!target) return bad('该账号不在列表中', 404)
+
+        const today = cnDate()
+        const prev = target.checkin && target.checkin.date === today ? target.checkin : null
+        const prevClaims = Number(prev?.claims || 0)
+        const adTotal = Number(prev?.adTotal) || CLAIM_MAX
+        if (prev && (prev.quota || prevClaims >= adTotal)) {
+          return json({ ok: true, full: true, userid, message: '今日已领满，无需补签' })
+        }
+        if (prev && prev.authInvalid) return json({ ok: false, userid, error: RELOGIN_MSG }, 409)
+
+        // runSigninTick 的 only 分支会先清掉「失败提前 done」的标记，再不受签到时间限制地补一次
+        const r = await runSigninTick(env, { only: userid, maxClaims: 1, limit: 1, src: 'manual' })
+        const after = await readState(env)
+        const acc = after.accounts.find((a) => String(a.userid) === userid)
+        const ck = acc && acc.checkin && acc.checkin.date === today ? acc.checkin : null
+        return json({
+          ok: true,
+          full: false,
+          userid,
+          claimed: Number(r.claimed) || 0,
+          ticked: r.ticked,
+          claims: ck ? Number(ck.claims) || 0 : null,
+          adTotal: ck ? Number(ck.adTotal) || adTotal : adTotal,
+          vipHours: ck ? settleVipHours({ ...ck }) : null,
+          done: ck ? Boolean(ck.done) : null,
+          error: ck ? String(ck.lastError || '') : '',
         })
       }
 

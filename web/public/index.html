@@ -340,6 +340,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:var(--blueDeep)}
 .asched:active{background:#E4F2FC}
 .asched:disabled{opacity:.5;cursor:default}
+.asign{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:12.5px;
+  font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.26);background:#F2F9FE;color:var(--blueDeep)}
+.asign:active{background:#E4F2FC}
+.asign:disabled{opacity:.5;cursor:default}
 .headsched{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:12px;
   font-family:inherit;white-space:nowrap;border:1px solid rgba(26,157,232,.24);background:#fff;color:var(--blueDeep)}
 .headsched:active{background:#F0F8FE}
@@ -532,7 +536,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
 /* ---------- 交互状态：hover / active / disabled ---------- */
 .btn,.guestbtn,.addbtn,.ghostbtn,.resbtn,.cfgsave,.cfgreset,.rbtn,.iconbtn,.modalx,
-.modalactions button,.adminlink,.logoutlink,.headlog,.headsched,.asched,.schedpresets button,
+.modalactions button,.adminlink,.logoutlink,.headlog,.headsched,.asched,.asign,.schedpresets button,
 .schedfoot button,.logfilters button,.logfoot button,.cfgpresets button,.myrow .act,.adel{
   transition:background .18s,color .18s,filter .18s,transform .12s,border-color .18s,box-shadow .18s;
 }
@@ -542,7 +546,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .modalactions button:not(.ok):hover{background:var(--soft)}
 .iconbtn:hover,.modalx:hover{background:#F0F8FE}
 .rbtn:hover{background:rgba(255,255,255,.30)}
-.headlog:hover,.headsched:hover,.asched:hover,.schedpresets button:hover,.schedfoot button:hover,
+.headlog:hover,.headsched:hover,.asched:hover,.asign:hover,.schedpresets button:hover,.schedfoot button:hover,
 .logfilters button:hover,.logfoot button:hover,.cfgpresets button:hover,.myrow .act:hover{background:#F2F9FE}
 .btn:disabled,.guestbtn:disabled,.addbtn:disabled,.ghostbtn:disabled,.rbtn:disabled,.cfgreset:disabled,
 .modalactions button:disabled,.logfilters button:disabled,.logfoot button:disabled{opacity:.55;cursor:not-allowed}
@@ -1231,7 +1235,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     <div class="modalbox">
       <h3 id="schedTitle">每日签到时间</h3>
       <p class="who" id="schedWho"></p>
-      <p class="id">按北京时间。到点后每 5 分钟自动领取，每轮最多领 2 次，约 20 分钟领满。</p>
+      <p class="id">按北京时间。到点后每 5 分钟自动领取，每轮领 1 次，约 40 分钟领满。</p>
       <div class="schedmodes" id="schedModes" role="radiogroup" aria-label="签到时间模式">
         <label><input type="radio" name="schedMode" value="fixed" checked><span>固定时间</span></label>
         <label><input type="radio" name="schedMode" value="random"><span>每日随机时段</span></label>
@@ -1370,6 +1374,7 @@ let qrGen = 0;                   // 每次换码/关窗递增，旧轮询看到�
 let pendingCommit = null;        // 扫码后待提交的凭证 {sessionId, userid, nickname, inList, needsRelogin}
 let scanFromGate = false;        // 这次扫码是不是从登录页发起的（登录成功后要进签到看板）
 const deleting = new Set();
+const resigning = new Set();
 const AV_GRAD = [
   'linear-gradient(135deg,#4BB6F4,#1A9DE8)',
   'linear-gradient(135deg,#63A8F3,#2F8BD8)',
@@ -2081,6 +2086,7 @@ function claimText(a, today) {
   const adTotal = Number(ck.adTotal) > 0 ? Number(ck.adTotal) : 8;
   const full = ck.quota || adDone >= adTotal;
   if (full) return `今日到账 ${text}（听歌 + 广告 ${adTotal} 次已领满）`;
+  if (ck.done) return `今日到账 ${text} · 未领满，明天自动继续`;
   return `今日到账 ${text} · 后台继续领取`;
 }
 
@@ -2336,6 +2342,14 @@ function renderAdmin() {
     sched.title = '设置这个账号的每日签到时间';
     sched.addEventListener('click', () => openSchedule(a));
     right.appendChild(sched);
+    // 管理员手动补签：不用打开时间弹窗，立即给这个账号再领一轮
+    const resign = el('button', 'asign');
+    resign.type = 'button';
+    resign.textContent = resigning.has(userid) ? '补签中…' : '补签';
+    resign.title = '立即为这个账号手动补签一次';
+    resign.disabled = resigning.has(userid);
+    resign.addEventListener('click', () => resignAccount(a));
+    right.appendChild(resign);
     const btn = el('button', 'adel');
     btn.type = 'button';
     if (deleting.has(userid)) {
@@ -2350,6 +2364,32 @@ function renderAdmin() {
     item.append(av, body, right);
     list.appendChild(item);
   });
+}
+
+/** 管理员手动补签：立即再领一轮，被失败提前 done 的账号会重新交给 Cron 继续领 */
+async function resignAccount(acc) {
+  if (!acc) return;
+  const userid = String(acc.userid);
+  if (resigning.has(userid)) return;
+  resigning.add(userid);
+  renderAdmin();
+  try {
+    const res = await api('/api/resign', { method: 'POST', body: JSON.stringify({ userid }) });
+    if (res.full) {
+      toast('今日已领满，无需补签');
+    } else if (Number(res.claimed) > 0) {
+      toast(`已补签 1 次 · 今日广告 ${res.claims}/${res.adTotal}`);
+    } else {
+      toast(res.error ? '补签未成功：' + res.error : `已触发补签 · 今日广告 ${res.claims ?? '-'}/${res.adTotal ?? 8}`, true);
+    }
+    await loadAccounts({ silent: true });
+    render();
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('补签失败：' + (e.message || '网络错误'), true);
+  } finally {
+    resigning.delete(userid);
+    renderAdmin();
+  }
 }
 
 /* ================= 每日签到时间 ================= */
