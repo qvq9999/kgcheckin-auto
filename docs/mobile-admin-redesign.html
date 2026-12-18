@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机端管理页 · 精简提案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0d2236;
+    --muted:#587086;
+    --faint:#869caf;
+    --line:#e3edf6;
+    --line-soft:#edf4fa;
+    --bg:#f1f7fc;
+    --blue:#1a9de8;
+    --blue-deep:#0a72ae;
+    --blue-soft:#e9f5fd;
+    --green:#0e8f63;
+    --green-bg:#e7f7ef;
+    --amber:#96600b;
+    --amber-bg:#fdf2dc;
+    --red:#b52b35;
+    --red-bg:#fdecec;
+    --shadow:0 8px 24px rgba(15,70,110,.07);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:#0a1622;
+    color:var(--ink);
+    font-family:"Noto Sans SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;cursor:default}
+  h1,h2,h3,p{margin:0}
+
+  /* ---------- design board ---------- */
+  .board{
+    position:relative;
+    width:1500px;
+    height:1220px;
+    overflow:hidden;
+    padding:54px 72px 0;
+    background:
+      radial-gradient(820px 520px at 8% -8%, rgba(48,160,255,.26), transparent 62%),
+      radial-gradient(760px 520px at 98% 108%, rgba(52,211,187,.12), transparent 62%),
+      linear-gradient(180deg,#0c1927 0%,#09141f 100%);
+  }
+  .board::before{
+    content:"";
+    position:absolute;inset:0;
+    background-image:radial-gradient(rgba(255,255,255,.12) 1px, transparent 1.3px);
+    background-size:30px 30px;
+    -webkit-mask-image:linear-gradient(to bottom, rgba(0,0,0,.8), transparent 62%);
+    mask-image:linear-gradient(to bottom, rgba(0,0,0,.8), transparent 62%);
+    pointer-events:none;
+  }
+  .top{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+  .kicker{
+    font-family:Manrope,sans-serif;font-size:12px;font-weight:700;letter-spacing:.22em;
+    color:#5ea8dc;text-transform:uppercase;
+  }
+  h1.title{
+    margin-top:14px;
+    font-size:44px;line-height:1.14;letter-spacing:-.025em;font-weight:900;
+    color:#f4f9ff;
+  }
+  .subtitle{
+    margin-top:12px;max-width:820px;
+    font-size:15px;line-height:1.75;color:#8ba8c2;
+  }
+  .stamp{
+    margin-top:8px;flex:0 0 auto;
+    display:inline-flex;align-items:center;gap:8px;
+    padding:8px 15px;border-radius:999px;
+    border:1px solid rgba(114,183,232,.32);
+    background:rgba(25,66,98,.36);
+    font-size:12px;color:#9cc4e1;letter-spacing:.04em;
+  }
+  .stamp i{width:6px;height:6px;border-radius:50%;background:#f0b24a;box-shadow:0 0 0 3px rgba(240,178,74,.16)}
+  .rule{position:relative;z-index:2;height:1px;margin-top:24px;background:linear-gradient(90deg,rgba(95,168,220,.45),rgba(95,168,220,.06))}
+
+  .phones{position:relative;z-index:2;display:flex;gap:42px;margin-top:32px}
+  .pcard{display:flex;flex-direction:column;gap:15px;width:406px}
+  .phone{
+    position:relative;width:406px;height:860px;padding:8px;flex:0 0 auto;
+    border-radius:56px;
+    background:linear-gradient(145deg,#253445 0%,#0b141e 38%,#101c28 100%);
+    box-shadow:0 36px 70px rgba(0,0,0,.52), inset 0 0 0 1px rgba(255,255,255,.10);
+  }
+  .phone::after{
+    content:"";position:absolute;top:17px;left:50%;transform:translateX(-50%);
+    width:96px;height:24px;border-radius:20px;background:#08111b;z-index:10;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
+  }
+  .screen{
+    position:relative;width:390px;height:844px;border-radius:48px;overflow:hidden;
+    background:var(--bg);font-size:14px;
+  }
+  .home{position:absolute;inset:0;display:flex;flex-direction:column}
+  .home-holder{position:absolute;inset:0}
+  .home-holder.dim{filter:blur(1.4px) saturate(.72);opacity:.86;transform:scale(1.005)}
+  .scrim{position:absolute;inset:0;background:rgba(5,19,32,.54)}
+
+  .pcap{display:flex;gap:13px;align-items:flex-start;padding:0 8px}
+  .pnum{
+    font-family:Manrope,sans-serif;font-size:12px;font-weight:800;letter-spacing:.1em;
+    color:#65b6ef;padding-top:2px;
+  }
+  .pcap b{display:block;font-size:16px;color:#e8f3fc;font-weight:700;letter-spacing:.01em}
+  .pcap span{display:block;margin-top:4px;font-size:12.5px;color:#7f9bb3;line-height:1.5}
+
+  /* ---------- phone UI shared ---------- */
+  .sbar{
+    height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;
+    padding:12px 24px 0 27px;color:#0c2235;
+  }
+  .stime{font-family:Manrope,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em}
+  .sright{display:flex;align-items:center;gap:6px}
+  .batt{position:relative;display:inline-block;width:22px;height:11px;border:1.4px solid #0c2235;border-radius:3.5px;padding:1.5px}
+  .batt::after{content:"";position:absolute;right:-3.5px;top:3px;width:2px;height:4px;border-radius:0 2px 2px 0;background:#0c2235}
+  .batt i{display:block;width:74%;height:100%;border-radius:1.5px;background:#0c2235}
+
+  .mhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px 0 18px}
+  .mbrand{display:flex;align-items:center;gap:10px;min-width:0}
+  .mlogo{
+    width:34px;height:34px;border-radius:11px;flex:0 0 34px;
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(145deg,#39b4ff,#0b7bc7);
+    color:#fff;font-family:Manrope,sans-serif;font-size:18px;font-weight:800;
+    box-shadow:0 5px 12px rgba(22,140,220,.28);
+  }
+  .mbrand h2{font-size:23px;line-height:1.1;font-weight:900;letter-spacing:-.01em}
+  .mbrand p{margin-top:4px;font-size:10.5px;color:var(--faint);letter-spacing:.02em}
+  .macts{display:flex;align-items:center;gap:7px}
+  .logpill{
+    display:flex;align-items:center;gap:5px;height:34px;padding:0 11px;border-radius:999px;
+    border:1px solid rgba(26,157,232,.2);background:#fff;color:var(--blue-deep);
+    font-size:11.5px;font-weight:600;
+  }
+  .iconbtn2{
+    width:34px;height:34px;border-radius:50%;border:1px solid rgba(26,157,232,.2);background:#fff;
+    display:flex;align-items:center;justify-content:center;color:var(--blue-deep);
+  }
+
+  .kpis{
+    display:grid;grid-template-columns:repeat(4,1fr);
+    margin:12px 16px 0;padding:12px 0 11px;
+    background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);
+  }
+  .kpi{position:relative;text-align:center}
+  .kpi + .kpi::before{content:"";position:absolute;left:0;top:18%;bottom:18%;width:1px;background:#eaf2f9}
+  .kpi b{display:block;font-family:Manrope,sans-serif;font-size:23px;line-height:1.1;font-weight:800;color:var(--ink)}
+  .kpi span{display:block;margin-top:4px;font-size:10.5px;color:var(--muted)}
+  .kpi.green b{color:var(--green)}
+  .kpi.amber b{color:var(--amber)}
+
+  .searchbar{
+    margin:12px 16px 0;height:42px;padding:0 13px;
+    display:flex;align-items:center;gap:8px;
+    border:1px solid var(--line);border-radius:14px;background:#fff;
+    color:#8aa0b4;font-size:12.5px;
+  }
+  .searchbar .filt{margin-left:auto;display:flex;align-items:center;color:#6e93af}
+  .filters{display:flex;align-items:center;gap:6px;margin:10px 16px 0}
+  .fchip{
+    display:inline-flex;align-items:center;gap:3px;padding:5px 9px;border-radius:999px;
+    background:#e8f2fa;color:#50718b;font-size:10.5px;font-weight:600;white-space:nowrap;
+  }
+  .fchip b{font-family:Manrope,sans-serif;font-weight:700}
+  .fchip.on{background:#0e2a41;color:#fff}
+  .fchip.on b{color:#7ad0ff}
+  .unify{margin-left:auto;font-size:10.5px;color:var(--blue-deep);font-weight:600;white-space:nowrap}
+
+  .listcard{
+    margin:10px 16px 0;border:1px solid var(--line);border-radius:20px;background:#fff;
+    overflow:hidden;box-shadow:var(--shadow);
+  }
+  .arow{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 13px}
+  .arow + .arow{border-top:1px solid var(--line-soft)}
+  .av{
+    flex:0 0 38px;width:38px;height:38px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:13px;font-weight:700;
+    background:linear-gradient(145deg,#56b8fa,#157fce);
+  }
+  .av2{background:linear-gradient(145deg,#69c6f4,#3b8ed7)}
+  .av3{background:linear-gradient(145deg,#3eb3e4,#166fae)}
+  .av4{background:linear-gradient(145deg,#5ba9ef,#235daf);font-family:Manrope,sans-serif;font-size:11px}
+  .av5{background:linear-gradient(145deg,#38c6e6,#0f7da8)}
+  .abody{flex:1;min-width:0}
+  .aline{display:flex;align-items:center;gap:6px}
+  .aname{font-size:14px;font-weight:700;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .achip{
+    flex:0 0 auto;padding:2px 6px;border-radius:999px;font-size:9.5px;line-height:1.3;font-weight:600;
+    background:#eaf4fb;color:#54738c;
+  }
+  .achip.full{background:var(--green-bg);color:var(--green)}
+  .achip.warn{background:var(--amber-bg);color:var(--amber)}
+  .ameta{margin-top:3px;font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aseg{display:flex;gap:3px;margin-top:6px;flex:1}
+  .aseg i{display:block;flex:1;height:4px;border-radius:2px;background:#e2edf5}
+  .aseg i.on{background:linear-gradient(90deg,#52bdf7,#1b95dd)}
+  .aprogress{display:flex;align-items:center;gap:8px}
+  .aprogress .aseg{margin-top:0}
+  .minibtn{
+    flex:0 0 auto;border:1px solid rgba(26,157,232,.24);background:#f1f9fe;color:var(--blue-deep);
+    border-radius:8px;padding:4px 9px;font-size:10px;font-weight:700;line-height:1.2;
+  }
+  .amore{
+    flex:0 0 22px;width:22px;height:30px;border:0;background:none;
+    display:flex;align-items:center;justify-content:center;color:#a3b5c5;
+  }
+  .updated{margin-top:10px;text-align:center;font-size:10px;color:#9aafc0;letter-spacing:.01em}
+
+  .runstrip{
+    margin:10px 16px 0;display:flex;align-items:center;gap:7px;
+    padding:8px 12px;border-radius:12px;border:1px solid rgba(26,157,232,.13);
+    background:rgba(233,245,253,.65);font-size:10.5px;color:#5c7b93;
+  }
+  .runstrip .dot{width:6px;height:6px;border-radius:50%;background:#19a974;box-shadow:0 0 0 3px rgba(25,169,116,.13)}
+  .runstrip b{color:#2d556f;font-weight:600}
+  .runstrip .arw{margin-left:auto;color:#8bb3ce;font-size:14px;line-height:1}
+
+  .bottombar{
+    position:absolute;left:16px;right:16px;bottom:14px;height:56px;padding:4px;
+    display:flex;gap:4px;border-radius:28px;background:#fff;
+    box-shadow:0 12px 30px rgba(13,58,94,.17), 0 0 0 1px rgba(20,89,134,.05);
+  }
+  .btab{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:6px;
+    border-radius:24px;font-size:11.5px;color:#728da2;
+  }
+  .btab.on{background:linear-gradient(180deg,#e7f6ff,#d7efff);color:#0869a8;font-weight:700}
+
+  /* ---------- account sheet ---------- */
+  .sheet{
+    position:absolute;left:0;right:0;bottom:0;border-radius:28px 28px 0 0;background:#fff;
+    padding:8px 18px 18px;box-shadow:0 -18px 50px rgba(3,20,36,.28);
+  }
+  .grab{width:36px;height:4px;border-radius:2px;background:#d4e2ee;margin:0 auto 12px}
+  .shead{display:flex;align-items:center;gap:11px}
+  .shead .av{flex-basis:44px;width:44px;height:44px;font-size:15px}
+  .sheadtext{flex:1;min-width:0}
+  .sname{font-size:17px;font-weight:800;display:flex;align-items:center;gap:7px}
+  .sid{font-size:10.5px;color:var(--faint);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .xbtn{
+    flex:0 0 30px;width:30px;height:30px;border-radius:50%;border:0;background:#eff6fc;
+    color:#66839b;font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;
+  }
+  .barwrap{margin-top:15px}
+  .aseg.big{margin-top:0;gap:4px}
+  .aseg.big i{height:6px;border-radius:3px}
+  .barlab{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:11px;color:var(--muted)}
+  .barlab b{font-family:Manrope,sans-serif;font-size:14px;color:var(--ink);font-weight:800}
+  .barlab span:last-child{font-family:Manrope,sans-serif;font-size:12px;color:var(--muted)}
+  .barlab span:last-child b{font-size:16px}
+
+  .primary-btn{
+    width:100%;margin-top:14px;padding:11px 15px;border:0;border-radius:16px;
+    display:flex;align-items:center;gap:11px;text-align:left;
+    color:#fff;background:linear-gradient(135deg,#22a7f3 0%,#0875c3 100%);
+    box-shadow:0 10px 22px rgba(14,132,210,.28);
+  }
+  .primary-btn .pico{
+    width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.17);
+    display:flex;align-items:center;justify-content:center;flex:0 0 30px;
+  }
+  .ptext b{display:block;font-size:15px;font-weight:800;line-height:1.2}
+  .ptext small{display:block;margin-top:3px;font-size:10px;opacity:.82}
+  .primary-btn .parr{margin-left:auto;font-size:20px;opacity:.8}
+
+  .actgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .act{
+    display:flex;align-items:center;gap:8px;text-align:left;padding:10px 11px;
+    border:1px solid var(--line);border-radius:13px;background:#fbfdff;
+  }
+  .act b{display:block;font-size:11.5px;font-weight:700}
+  .act small{display:block;margin-top:2px;font-size:9.5px;color:var(--faint)}
+  .act.danger{border-color:#f5dada;background:#fffafa}
+  .act.danger b{color:var(--red)}
+  .act.danger .aic{color:var(--red)}
+
+  .kvs{margin-top:11px;border-top:1px solid var(--line-soft);padding-top:5px}
+  .kv{display:flex;justify-content:space-between;align-items:baseline;padding:5px 1px;font-size:10.5px;color:var(--muted)}
+  .kv b{font-size:11px;font-weight:600;color:var(--ink)}
+  .sheetnote{margin-top:8px;font-size:9.5px;color:#9bb0c2;line-height:1.5}
+
+  /* ---------- settings sheet ---------- */
+  .settingssheet{padding-bottom:14px}
+  .stitle{display:flex;align-items:center;justify-content:space-between}
+  .stitle h2{font-size:20px;font-weight:900;letter-spacing:-.01em}
+  .sdesc{font-size:10.5px;line-height:1.55;color:var(--faint);margin-top:5px}
+  .setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+  .setlabel b{display:block;font-size:12.5px;font-weight:700}
+  .setlabel small{display:block;margin-top:2px;font-size:9.5px;color:var(--faint)}
+  .stepper{display:flex;align-items:center;gap:2px;flex:0 0 auto;border:1px solid var(--line);border-radius:11px;background:#f8fbfe;padding:2px}
+  .stepper span{min-width:42px;text-align:center;font-family:Manrope,sans-serif;font-size:14px;font-weight:800}
+  .stepper button{width:29px;height:29px;border:0;border-radius:8px;background:#fff;color:var(--blue-deep);font-size:17px;line-height:1;box-shadow:0 1px 4px rgba(20,80,120,.08)}
+  .presets{display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
+  .preset{padding:5px 8px;border-radius:999px;background:#eef6fc;color:#4d7089;font-size:9.5px;font-weight:600;white-space:nowrap}
+  .preset.on{background:#0e2a41;color:#fff}
+  .links{margin-top:10px;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+  .linkrow{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;font-size:11.5px;font-weight:600;color:#24465f}
+  .linkrow + .linkrow{border-top:1px solid var(--line-soft)}
+  .linkrow .sub{font-size:9.5px;color:var(--faint);font-weight:400;margin-left:6px}
+  .linkrow .chev{color:#95b0c4;font-size:16px;line-height:1}
+  .sfoot{display:flex;gap:8px;margin-top:13px}
+  .sfoot .ghost{
+    flex:0 0 84px;height:42px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--muted);font-size:11.5px;
+  }
+  .sfoot .save{
+    flex:1;height:42px;border:0;border-radius:12px;background:linear-gradient(135deg,#22a7f3,#0875c3);
+    color:#fff;font-size:12.5px;font-weight:800;box-shadow:0 8px 18px rgba(14,132,210,.22);
+  }
+
+  /* icons */
+  .ic{display:block;flex:0 0 auto}
+  .aic{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;background:#eaf5fd;color:var(--blue-deep);flex:0 0 22px}
+  .act.danger .aic{background:#fdeeee}
+</style>
+</head>
+<body>
+
+<div class="board">
+  <div class="top">
+    <div>
+      <div class="kicker">KGCHECKIN · MOBILE ADMIN REDESIGN</div>
+      <h1 class="title">管理页 · 手机端精简提案</h1>
+      <p class="subtitle">状态放在第一屏，配置收进抽屉。保留全部管理能力，把每天的「看一眼、补一次」变成最省事的两步。</p>
+    </div>
+    <div class="stamp"><i></i>交互提案 · 未部署</div>
+  </div>
+  <div class="rule"></div>
+
+  <div class="phones">
+
+    <!-- 01 · 管理首页 -->
+    <div class="pcard">
+      <div class="phone">
+        <div class="screen">
+          <div class="home-holder" data-home></div>
+        </div>
+      </div>
+      <div class="pcap">
+        <span class="pnum">01</span>
+        <div>
+          <b>管理首页</b>
+          <span>今日进度 · 搜索 / 筛选 · 账号列表，一屏看完</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 02 · 单账号操作 -->
+    <div class="pcard">
+      <div class="phone">
+        <div class="screen">
+          <div class="home-holder dim" data-home></div>
+          <div class="scrim"></div>
+          <div class="sheet acctsheet">
+            <div class="grab"></div>
+            <div class="shead">
+              <span class="av av5">周</span>
+              <div class="sheadtext">
+                <div class="sname">小周同志 <span class="achip warn">未满</span></div>
+                <div class="sid">ID 1839257743 · 随机时段 08:00–22:00</div>
+              </div>
+              <button class="xbtn" type="button" aria-label="关闭">×</button>
+            </div>
+
+            <div class="barwrap">
+              <div class="aseg big">
+                <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+                <i></i><i></i><i></i>
+              </div>
+              <div class="barlab">
+                <span>今日到账 <b>39 小时</b></span>
+                <span><b>5</b> / 8 次</span>
+              </div>
+            </div>
+
+            <button class="primary-btn" type="button">
+              <span class="pico">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.7 13.4h6.1L11 22l8.3-11.4h-6.1L13 2Z"/></svg>
+              </span>
+              <span class="ptext">
+                <b>立即补签</b>
+                <small>再领 1 次，之后每 5 分钟自动继续</small>
+              </span>
+              <span class="parr">›</span>
+            </button>
+
+            <div class="actgrid">
+              <button class="act" type="button">
+                <span class="aic">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.4V12l3.1 1.9"/></svg>
+                </span>
+                <span><b>签到时间</b><small>08:00–22:00 随机</small></span>
+              </button>
+              <button class="act danger" type="button">
+                <span class="aic">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.2h9.4L17.5 7M10 11v5M14 11v5"/></svg>
+                </span>
+                <span><b>删除账号</b><small>不可恢复</small></span>
+              </button>
+            </div>
+
+            <div class="kvs">
+              <div class="kv"><span>今日听歌</span><b>已领 +24h</b></div>
+              <div class="kv"><span>VIP 到期</span><b>2027-02-04 16:02</b></div>
+              <div class="kv"><span>最近领取</span><b>20:30:07</b></div>
+            </div>
+            <p class="sheetnote">补签立即生效；账号之后仍会按原签到时间自动领取。</p>
+          </div>
+        </div>
+      </div>
+      <div class="pcap">
+        <span class="pnum">02</span>
+        <div>
+          <b>单账号操作</b>
+          <span>点账号行或 ⋯ 弹出：补签、签到时间、删除，一步到位</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 03 · 设置抽屉 -->
+    <div class="pcard">
+      <div class="phone">
+        <div class="screen">
+          <div class="home-holder dim" data-home></div>
+          <div class="scrim"></div>
+          <div class="sheet settingssheet">
+            <div class="grab"></div>
+            <div class="stitle">
+              <h2>账号与权限</h2>
+              <button class="xbtn" type="button" aria-label="关闭">×</button>
+            </div>
+            <p class="sdesc">限制的是新增名额；已有账号仍可签到，重复扫码只更新凭证。</p>
+
+            <div class="setrow">
+              <div class="setlabel"><b>总签到账号上限</b><small>已用 5 · 0 = 暂停新增</small></div>
+              <div class="stepper"><button type="button" aria-label="减少">−</button><span>200</span><button type="button" aria-label="增加">+</button></div>
+            </div>
+            <div class="setrow">
+              <div class="setlabel"><b>每天可加入次数</b><small>按北京时间零点重置</small></div>
+              <div class="stepper"><button type="button" aria-label="减少">−</button><span>2</span><button type="button" aria-label="增加">+</button></div>
+            </div>
+            <div class="setrow">
+              <div class="setlabel"><b>单个 IP 累计账号数</b><small>换浏览器、清缓存都不重置</small></div>
+              <div class="stepper"><button type="button" aria-label="减少">−</button><span>2</span><button type="button" aria-label="增加">+</button></div>
+            </div>
+
+            <div class="presets">
+              <span class="preset">关闭游客加号</span>
+              <span class="preset">最严 1/1</span>
+              <span class="preset">默认 3/2</span>
+              <span class="preset">宽松 10/5</span>
+            </div>
+
+            <div class="links">
+              <div class="linkrow"><span>统一设置签到时间</span><span class="chev">›</span></div>
+              <div class="linkrow"><span>修改管理员口令</span><span class="chev">›</span></div>
+              <div class="linkrow"><span>查看运行日志<span class="sub">最近 120 条</span></span><span class="chev">›</span></div>
+            </div>
+
+            <div class="sfoot">
+              <button class="ghost" type="button">还原</button>
+              <button class="save" type="button">保存设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pcap">
+        <span class="pnum">03</span>
+        <div>
+          <b>设置抽屉</b>
+          <span>配额、统一时间、口令与日志都在这，不再常驻首屏</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 01 的首页内容：模板，其余两个屏复用为背景 -->
+<template id="homeTpl">
+  <div class="home">
+    <div class="sbar">
+      <span class="stime">20:50</span>
+      <span class="sright">
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx="0.8" fill="currentColor"/><rect x="4.2" y="5.5" width="2.6" height="6.5" rx="0.8" fill="currentColor"/><rect x="8.4" y="3" width="2.6" height="9" rx="0.8" fill="currentColor"/><rect x="12.6" y="0" width="2.6" height="12" rx="0.8" fill="currentColor" opacity=".3"/></svg>
+        <svg width="15" height="12" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1.2 4.6a9.2 9.2 0 0 1 12.6 0"/><path d="M3.6 7.1a5.8 5.8 0 0 1 7.8 0"/><circle cx="7.5" cy="10.1" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <span class="batt"><i></i></span>
+      </span>
+    </div>
+
+    <div class="mhead">
+      <div class="mbrand">
+        <span class="mlogo">K</span>
+        <div>
+          <h2>管理</h2>
+          <p>管理员视图 · 刚刚同步</p>
+        </div>
+      </div>
+      <div class="macts">
+        <button class="logpill" type="button">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
+          日志
+        </button>
+        <button class="iconbtn2" type="button" aria-label="设置">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><b>5</b><span>账号</span></div>
+      <div class="kpi green"><b>4</b><span>已领满</span></div>
+      <div class="kpi amber"><b>1</b><span>未领满</span></div>
+      <div class="kpi"><b>0</b><span>异常</span></div>
+    </div>
+
+    <div class="searchbar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>
+      <span>搜索昵称 / userid</span>
+      <span class="filt">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+      </span>
+    </div>
+
+    <div class="filters">
+      <span class="fchip on">全部 <b>5</b></span>
+      <span class="fchip">已领满 <b>4</b></span>
+      <span class="fchip">未领满 <b>1</b></span>
+      <span class="fchip">异常 <b>0</b></span>
+      <span class="unify">统一时间</span>
+    </div>
+
+    <div class="listcard">
+
+      <div class="arow">
+        <span class="av av1">明</span>
+        <div class="abody">
+          <div class="aline"><span class="aname">明</span><span class="achip full">已领满</span></div>
+          <div class="ameta">8/8 · 今日 +48h · VIP 2027-06-13</div>
+          <div class="aseg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <button class="amore" type="button" aria-label="更多">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+
+      <div class="arow">
+        <span class="av av2">她</span>
+        <div class="abody">
+          <div class="aline"><span class="aname">她，依然很美</span><span class="achip full">已领满</span></div>
+          <div class="ameta">8/8 · 今日 +48h · VIP 2027-02-17</div>
+          <div class="aseg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <button class="amore" type="button" aria-label="更多">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+
+      <div class="arow">
+        <span class="av av3">木</span>
+        <div class="abody">
+          <div class="aline"><span class="aname">木木</span><span class="achip full">已领满</span></div>
+          <div class="ameta">8/8 · 今日 +48h · VIP 2026-12-19</div>
+          <div class="aseg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <button class="amore" type="button" aria-label="更多">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+
+      <div class="arow">
+        <span class="av av4">25</span>
+        <div class="abody">
+          <div class="aline"><span class="aname">2575517383</span><span class="achip full">已领满</span></div>
+          <div class="ameta">8/8 · 今日 +48h · VIP 2027-01-29</div>
+          <div class="aseg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <button class="amore" type="button" aria-label="更多">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+
+      <div class="arow">
+        <span class="av av5">周</span>
+        <div class="abody">
+          <div class="aline"><span class="aname">小周同志</span><span class="achip warn">未满</span></div>
+          <div class="ameta">5/8 · 今日 +39h · VIP 2027-02-04</div>
+          <div class="aprogress">
+            <div class="aseg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+            <button class="minibtn" type="button">补签</button>
+          </div>
+        </div>
+        <button class="amore" type="button" aria-label="更多">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+
+    </div>
+
+    <div class="runstrip">
+      <span class="dot"></span>
+      <span>最近一轮 <b>20:45</b> · 5 个账号全部领满</span>
+      <span class="arw">›</span>
+    </div>
+    <div class="updated">共 5 个 · 刷新于 刚刚 · 数据更新于 20:45</div>
+
+    <div class="bottombar">
+      <div class="btab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="5" width="17.6" height="15.4" rx="3.6"/><path d="M3.2 9.7h17.6M8 3.1v3.7M16 3.1v3.7"/><path d="m8.7 14.9 2.2 2.2 4.3-4.3"/></svg>
+        签到看板
+      </div>
+      <div class="btab on">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+        管理
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  document.querySelectorAll('[data-home]').forEach(function (holder) {
+    holder.appendChild(document.getElementById('homeTpl').content.cloneNode(true));
+  });
+</script>
+</body>
+</html>
