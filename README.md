@@ -2,8 +2,9 @@
 
 酷狗概念版 VIP 的每日自动签到（听歌 + 看广告领取），**整条链路只跑在 Cloudflare 上**：Worker 自己定时、自己持有加密后的登录凭证、自己签到，外加一个手机和电脑都能用的网页控制台。
 
-- 网页控制台：**<https://your-worker.example.com>**（备用 `https://kgcheckin-web.your-subdomain.workers.dev`）
-- 当前版本：`2026-12-18-a`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
+- 仓库地址：**<https://github.com/qvq9999/kgcheckin-auto>**
+- 在线实例：不提供公共体验站；请按「部署自己的实例」部署到自己的 Cloudflare。
+- 当前版本：`2026-12-18-b`（格式为「改代码那天的真实日期 + 当天序号」，不是计划日期）
 - 仓库里只有现在真正在跑的东西：一个 Worker（`web/src`）、一份网页（`web/public`）、一份 wrangler 配置。没有 GitHub Actions，没有 PAT，没有保活。
 
 ## 界面预览
@@ -57,7 +58,7 @@ Cloudflare Cron（*/5 分钟）
 
 ## 快速上手
 
-1. 打开 <https://your-worker.example.com>，点 **用酷狗 APP 扫码**（不需要口令）；
+1. 打开你部署后的 Worker 地址，点 **用酷狗 APP 扫码**（不需要口令）；
 2. 在「我的」页扫码确认身份后，点 **继续添加账号**，弹窗里继续用酷狗音乐 APP 扫码；
 3. 扫码确认后**自动加入签到名单** —— 凭证加密入库，并**立即检查今日签到、没签自动补签**，无需再手动点「加入签到」，几秒内就能看到结果。
 
@@ -98,7 +99,7 @@ Cloudflare Cron（*/5 分钟）
 
 | | 扫码用户 | 管理员 |
 |---|---|---|
-| 进入方式 | 点「用酷狗 APP 扫码」登录 | 口令登录（`ADMIN_TOKEN`，部署时通过 `wrangler secret put -c wrangler.worker.toml` 设置，不要使用示例弱口令） |
+| 进入方式 | 点「用酷狗 APP 扫码」登录 | 口令登录（初始口令是部署时设置的 `ADMIN_TOKEN`；登录后可在管理页修改，不要使用示例弱口令） |
 | 能看到 | 自己扫码验证过的账号 | 全部账号 |
 | 能加号 | 可以，受游客配额与总账号上限限制 | 可以，不受每日/单 IP 限制，但同样受总账号上限限制 |
 | 能删号 | 可以移除自己验证过的账号 | 可以删除任意账号 |
@@ -110,6 +111,8 @@ Cloudflare Cron（*/5 分钟）
 
 **总账号上限**：另一个全局配额，默认 50，可在管理页调到 0–1000（0 表示暂停新增）。它统计 KV `accounts` 中的全部账号，包括管理员添加的账号；达到后只停止新增，已在名单里的账号仍可签到、删除，已登录用户仍可点「更新凭证」重扫。未登录访客满员时无法发起扫码，需管理员上调上限。若把上限调到当前账号数以下，也不会删除存量账号。
 
+**管理员口令**：部署时设置的 `ADMIN_TOKEN` 是初始口令。登录后可在管理页「修改口令」先验证当前口令，再设置新口令；新口令在 KV 的 `adminauth` 键中只保存随机盐和 HMAC，不保存明文。修改后旧 `ADMIN_TOKEN` 立即失效；如果忘记新口令，可在 Cloudflare KV 删除 `adminauth` 键恢复初始口令。改密不会改变账号加密密钥。
+
 **退出登录**：只在「我的 / 管理」页右上角，二次确认；服务端写独立注销标记，旧 Cookie 判为无效，刷新不会回到账号页。
 
 ## 部署自己的实例
@@ -118,7 +121,8 @@ Cloudflare Cron（*/5 分钟）
 
 ```bash
 cd web
-npm install
+npm ci
+cp wrangler.worker.example.toml wrangler.worker.toml
 npx wrangler login
 npx wrangler kv namespace create STATE        # 把返回的 id 填进 wrangler.worker.toml
 
@@ -130,6 +134,10 @@ npx wrangler deploy -c wrangler.worker.toml                          # Worker + 
 ```
 
 > `ACCT_KEY` 不配也能跑（用 `ADMIN_TOKEN` 派生），但换 `ADMIN_TOKEN` 就等于换密钥，已有凭证会全部解不开，需要重新扫码。装了就别乱改。
+>
+> `ADMIN_TOKEN` 是首次部署时的管理员初始口令。登录后可在管理页「修改口令」输入当前口令验证，再设置新口令；修改后旧 `ADMIN_TOKEN` 不再能登录。若忘记新口令，可在 Cloudflare KV 删除 `adminauth` 键，恢复使用 `ADMIN_TOKEN` 登录。
+>
+> `wrangler.worker.toml` 含你的 KV namespace id，已在 `.gitignore` 中；仓库只跟踪示例配置 `wrangler.worker.example.toml`，不要把自己的本地配置提交进去。
 
 更新时改 `web/src/index.js` 里的 `APP_VERSION`，页面会自动发现版本变化并带 `?v=` 重新加载，用户不用手动清缓存。
 
@@ -144,7 +152,7 @@ web/
   public/index.html     单文件前端（看板 / 我的 / 管理 / 弹窗 / 日志）
   public/_headers       静态资源缓存头
   public/icon.png       图标
-  wrangler.worker.toml  Worker 配置（Cron、KV 绑定、assets）
+  wrangler.worker.example.toml  Worker 配置模板（复制为 wrangler.worker.toml 后填入自己的 KV id）
   README.md             架构、KV 键、完整接口表（开发向）
 docs/                   本文档用的界面截图
 ```
@@ -155,6 +163,7 @@ docs/                   本文档用的界面截图
 |---|---|---|
 | GET | `/api/session` | 当前身份 + 可见账号 + 公共统计 + 总账号容量 |
 | POST | `/api/auth` | 管理员口令校验（连续失败锁定） |
+| POST | `/api/admin-password` | 修改管理员口令：先验证当前口令，再保存新口令的哈希 |
 | POST | `/api/qr/new` | 生成登录二维码（返回 key + SVG） |
 | GET | `/api/qr/status` | 轮询扫码状态；成功时下发 Cookie + 一次性凭证 |
 | POST | `/api/commit` | 用一次性凭证把账号加入签到（加密入库并先签一次） |
@@ -183,7 +192,7 @@ Cloudflare 免费版 Worker 每天 10 万请求、每请求 10ms CPU、单请求
 
 **换设备 / 清缓存后看不到账号？** 身份就是酷狗账号本身，重新扫一次自己的账号就恢复，不占加号额度。
 
-**打不开 `*.workers.dev`？** 该域名在部分运营商被污染，开浏览器安全 DNS（DoH）或直接用 `your-worker.example.com`。
+**打不开 `*.workers.dev`？** 该域名在部分运营商被污染，换网络、开浏览器安全 DNS（DoH），或绑定自己的自定义域名。
 
 **页面还是旧版？** 页面会自检版本号并自动重载；实在不行强制刷新一次（`Ctrl+F5`）。
 

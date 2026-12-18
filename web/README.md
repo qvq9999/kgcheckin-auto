@@ -2,8 +2,7 @@
 
 > 部署仓库：`qvq9999/kgcheckin-auto`（独立仓库，非 fork）。
 
-**主入口**：`https://your-worker.example.com`（Worker 自定义域）
-备用：`https://kgcheckin-web.your-subdomain.workers.dev`
+**入口**：部署后 `wrangler deploy` 输出的 `https://kgcheckin-web.<你的子域>.workers.dev`；也可以绑定自己的自定义域名。
 
 页面、接口与 Cron 签到只跑在同一个 Worker 上（`wrangler.worker.toml` 的 `[triggers]`）。
 
@@ -13,7 +12,7 @@
 电脑和手机是同一份页面，靠媒体查询切换版式：≤999px 底部胶囊导航的单列版式；
 ≥1000px 整高左侧栏 + 顶部蓝色状态条 + 宽内容区，1000–1199px 双栏自动落成单栏。
 
-> 项目只保留 Worker 配置 `wrangler.worker.toml`，部署与本地调试都用 `-c` 指定它。
+> 仓库只跟踪示例配置 `wrangler.worker.example.toml`。首次使用请复制为本地 `wrangler.worker.toml` 并填入自己的 KV id；本地配置已加入 `.gitignore`。部署与本地调试都用 `-c wrangler.worker.toml` 指定它。
 
 ## 架构
 
@@ -71,7 +70,7 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 
 - **扫码用户**：点「用酷狗 APP 扫码」登录（不需要口令）。扫码成功后 Worker 下发 HttpOnly Cookie（`kg_sess`），身份会话只存已验证的 userid 列表、昵称与资料，**不存 token**；一次性扫码凭证 `sess:<id>` 里只存加密后的 `tokenEnc`，10 分钟过期。
 - **资料自动更新**：登录状态下打开/切到「我的」页或每 10 分钟刷新时，`/api/accounts` 会用账号已入库的加密凭证重新拉取头像、等级、听歌时长（单账号 5 分钟内不重复请求），失败保留旧资料，写回时沿用会话原有过期时间。签到面板与管理页列表使用账号真实头像：扫码 / 加入签到时把头像写进账号记录（`avatar`），旧账号缺头像时 `/api/accounts` 最多为 4 个账号补拉一次（失败记 `avatarFetchedAt`，6 小时内不重试），没有头像或加载失败则退回昵称首字渐变。
-- **管理员**：口令登录（`ADMIN_TOKEN`），看全部账号、删号、调总账号上限与游客配额；也可以扫码，但不能突破总账号上限。
+- **管理员**：口令登录（初始口令为部署时设置的 `ADMIN_TOKEN`，登录后可在管理页修改），看全部账号、删号、调总账号上限与游客配额；也可以扫码，但不能突破总账号上限。
 - **未登录**：只看不含账号细节的公共统计。
 
 | 动作 | 需要什么 | 占配额 | 写凭证 |
@@ -101,6 +100,15 @@ Cron 每 5 分钟一跳，每跳每个账号领 1 次，约 40 分钟领满 8 �
 - 扫码确认时先检查总上限，再扣扫码次数；满员不会白耗访客额度。
 - 写入新账号时用 KV 的 `accounts:lock` 做 best-effort 串行化（锁内重新数人数再写入），降低多人同时抢最后一个名额时的超限概率。KV 最终一致性下仍是尽力而为，不是强一致事务。锁的 KV TTL 为 60 秒（Workers KV 最小值），逻辑租期 20 秒。
 
+**管理员登录口令**：
+
+- 初始口令是部署时用 `wrangler secret put ADMIN_TOKEN` 设置的值。登录管理员后，在「管理 → 修改口令」输入当前口令验证通过，才能设置新口令。
+- 新口令至少 12 位、最多 128 位，只允许 ASCII 可见字符（不能包含空格或换行）。KV 的 `adminauth` 键只保存随机盐和 HMAC 校验值，不保存明文。
+- 修改成功后旧 `ADMIN_TOKEN` 立即失效，当前页面会自动切换为新口令；其他设备上的旧口令也不能再登录。
+- 如果忘记新口令，可在 Cloudflare KV 中删除 `adminauth` 键，恢复使用环境变量里的 `ADMIN_TOKEN` 作为初始口令。
+- 改密不会改变账号加密密钥，也不会改动 `accounts` 数据。没配 `ACCT_KEY` 时，改密校验密钥和账号加密都依赖环境变量，请不要在改密后更换 `ADMIN_TOKEN` / `SYNC_TOKEN`。
+- 改密接口同样按 IP 限流：连续输错当前口令 3 次会锁定 10 分钟。
+
 KV 键：
 
 | 键 | 内容 | 生命周期 |
@@ -110,6 +118,7 @@ KV 键：
 | `gsessrev:<id>` | 注销标记，读会话时先看它 | 30 天 |
 | `sess:<id>` | 一次性扫码凭证（含加密后的 `tokenEnc`），只用于「加入签到」 | 10 分钟 |
 | `guestcfg` | 管理员配置的配额（`dailyLimit` / `acctLimit` / `totalLimit`） | 长期 |
+| `adminauth` | 管理员改密后的口令校验记录（随机盐 + HMAC，不存明文） | 长期 |
 | `accounts:lock` | 新增账号时的写入锁（随机令牌 + 过期时间），正常释放，异常靠 TTL | 60 秒（租期 20 秒） |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `authfail:<ip>` / `authlock:<ip>` | 管理员口令失败计数 / 锁定标记 | 10 分钟 / 10 分钟 |
@@ -127,7 +136,8 @@ KV 键：
 
 ```bash
 cd web
-npm install
+npm ci
+cp wrangler.worker.example.toml wrangler.worker.toml   # 首次；本地配置已被 gitignore
 npx wrangler login
 npx wrangler kv namespace create STATE      # 仅首次，id 填进 wrangler.worker.toml
 ```
@@ -143,11 +153,13 @@ npx wrangler deploy -c wrangler.worker.toml
 
 > Worker 改密钥即时生效。
 > 每次发版改一下 `src/index.js` 的 `APP_VERSION`：**用改代码当天的真实日期 + 当天序号**（如 `2026-12-14-a`，同一天第二次改动写 `-b`），不要用计划日期。`/api/session` 会下发它，页面据此带 `?v=` 重载绕开缓存。
+> `ADMIN_TOKEN` 是首次登录的初始口令，登录后可在管理页「修改口令」修改；修改后旧 `ADMIN_TOKEN` 失效。忘记新口令时删除 KV 的 `adminauth` 键即可恢复。
 
 本地调试：
 
 ```bash
 cd web
+cp wrangler.worker.example.toml wrangler.worker.toml   # 首次；再把 KV id 换成自己的
 cp .dev.vars.example .dev.vars
 npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 ```
@@ -158,8 +170,9 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/session` | 身份（`admin` / `user` / `null`）+ 已验证账号资料 + 公共统计 + `version` |
+| GET | `/api/session` | 身份（`admin` / `user` / `null`）+ 已验证账号资料 + 公共统计 + `version` + 总账号容量 |
 | POST | `/api/auth` | 管理员口令校验（错误限流） |
+| POST | `/api/admin-password` | 修改管理员口令：`{currentPassword, newPassword}`；先验证当前口令，再存新口令哈希 |
 | POST | `/api/qr/new` | 生成二维码（key + SVG） |
 | GET | `/api/qr/status` | 查扫码状态；成功时下发会话 Cookie，返回一次性 `sessionId`、`inList`、`needsRelogin`、`profile` |
 | POST | `/api/commit` | 凭证加密入库 + 当场签一次，返回 `existed` 与配额快照 |

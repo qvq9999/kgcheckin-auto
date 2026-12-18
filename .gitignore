@@ -11,6 +11,9 @@ node_modules/
 # Wrangler 本地状态（KV 模拟、构建缓存）
 web/.wrangler/
 
+# 本地 Worker 配置（含自己的 KV namespace id，由示例文件复制）
+web/wrangler.worker.toml
+
 # 本地 UI 预览脚手架（截图脚本、临时 mock）
 web/.preview/
 

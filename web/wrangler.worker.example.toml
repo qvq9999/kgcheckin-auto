@@ -1,3 +1,8 @@
+# 首次使用：复制本文件为 wrangler.worker.toml，再填入自己的 KV id
+#   cp wrangler.worker.example.toml wrangler.worker.toml
+#   npx wrangler kv namespace create STATE
+# 本地的 wrangler.worker.toml 已加入 .gitignore，不要提交到仓库。
+
 # Worker 配置：wrangler deploy -c wrangler.worker.toml
 name = "kgcheckin-web"
 main = "src/index.js"
@@ -16,6 +21,7 @@ directory = "./public"
 binding = "ASSETS"
 
 # KV：存账号元数据（含加密后的 token）+ 扫码会话
+# 把 id 换成 `npx wrangler kv namespace create STATE` 返回的、属于你自己的 id。
 [[kv_namespaces]]
 binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
@@ -25,6 +31,6 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 SIGNIN_CLAIMS = "1"
 
 # 密钥用 wrangler secret put 设置：
-#   ADMIN_TOKEN   管理员口令（可删除账号、进管理页、调配额）
+#   ADMIN_TOKEN   首次部署时的初始管理员口令（登录后可在管理页修改）
 #   SYNC_TOKEN    内部接口令牌（/internal/import、/internal/sign）
 #   ACCT_KEY      可选：32 字节 base64，用来加密账号 token；不配则用 ADMIN_TOKEN 派生

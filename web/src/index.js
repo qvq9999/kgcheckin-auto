@@ -11,6 +11,7 @@
 // 路由：
 //   GET  /api/session       当前身份 + 已验证账号 + 公共统计（登录页用）
 //   POST /api/auth          管理员口令校验（带失败锁定）
+//   POST /api/admin-password  修改管理员口令（先验证当前口令）
 //   POST /api/qr/new        生成二维码（返回 key + SVG）
 //   GET  /api/qr/status     查询扫码状态；status=4 时写身份会话（下发 Cookie）+ 一次性凭证
 //   POST /api/commit        用一次性凭证把账号加入签到列表（凭证加密入库，Worker 自己签）
@@ -44,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-18-a'
+const APP_VERSION = '2026-12-18-b'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -78,9 +79,77 @@ function timingSafeEqual(a, b) {
   return diff === 0
 }
 
-function isAdmin(request, env) {
+const ADMIN_AUTH_KEY = 'adminauth'
+const ADMIN_PASSWORD_MIN = 12
+const ADMIN_PASSWORD_MAX = 128
+const ADMIN_PASSWORD_RE = /^[\x21-\x7E]+$/
+
+async function readAdminAuthRecord(env) {
+  const raw = await env.STATE.get(ADMIN_AUTH_KEY)
+  if (!raw) return null
+  try {
+    const rec = JSON.parse(raw)
+    if (!rec || rec.v !== 1 || typeof rec.salt !== 'string' || typeof rec.mac !== 'string') {
+      return { invalid: true }
+    }
+    return rec
+  } catch {
+    return { invalid: true }
+  }
+}
+
+/**
+ * 管理员口令的校验值：用 ACCT_KEY 派生独立 HMAC 密钥；
+ * 没配 ACCT_KEY 时退回 ADMIN_TOKEN/SYNC_TOKEN，和账号加密密钥的派生方式一致。
+ * KV 里只存随机盐和 HMAC，不存口令明文。
+ */
+async function adminPasswordMac(env, salt, password) {
+  const raw = String(env.ACCT_KEY || '').trim()
+  let keySource = ''
+  if (raw) {
+    try {
+      if (b64ToBytes(raw).length === 32) keySource = `acct:${raw}`
+    } catch {
+      // 无效的 ACCT_KEY 与 acctKey() 一样退回环境变量派生
+    }
+  }
+  if (!keySource) keySource = `bootstrap:${env.ADMIN_TOKEN || ''}:${env.SYNC_TOKEN || 'kgcheckin'}`
+  const material = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`kg-admin-auth|v1|${keySource}`)
+  )
+  const key = await crypto.subtle.importKey('raw', material, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`v1|${salt}|${password}`))
+  return bytesToB64(new Uint8Array(sig))
+}
+
+async function makeAdminAuthRecord(env, password) {
+  const salt = bytesToB64(crypto.getRandomValues(new Uint8Array(16)))
+  return {
+    v: 1,
+    salt,
+    mac: await adminPasswordMac(env, salt, password),
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** 有 adminauth 记录时以它为准；没有记录才使用部署时设置的 ADMIN_TOKEN */
+async function verifyAdminPassword(password, env) {
+  if (typeof password !== 'string' || !password) return false
+  const rec = await readAdminAuthRecord(env)
+  if (!rec) return Boolean(env.ADMIN_TOKEN) && timingSafeEqual(password, env.ADMIN_TOKEN)
+  if (rec.invalid) return false
+  try {
+    return timingSafeEqual(await adminPasswordMac(env, rec.salt, password), rec.mac)
+  } catch {
+    return false
+  }
+}
+
+async function isAdmin(request, env) {
   const header = request.headers.get('X-Auth') || ''
-  return Boolean(env.ADMIN_TOKEN) && timingSafeEqual(header, env.ADMIN_TOKEN)
+  if (!header) return false
+  return verifyAdminPassword(header, env)
 }
 
 /**
@@ -89,7 +158,7 @@ function isAdmin(request, env) {
  * 避免只在 /api/auth 锁定、其它接口却能无限猜口令。
  */
 async function adminGuard(request, env, { countFailures = true } = {}) {
-  if (isAdmin(request, env)) return { admin: true, locked: 0 }
+  if (await isAdmin(request, env)) return { admin: true, locked: 0 }
   const header = request.headers.get('X-Auth') || ''
   if (!header || !countFailures) return { admin: false, locked: 0 }
   const ip = clientIp(request)
@@ -1358,7 +1427,7 @@ export default {
       /* ---------- 管理员口令 ---------- */
       if (path === '/api/auth') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        if (isAdmin(request, env)) {
+        if (await isAdmin(request, env)) {
           await clearFailures(env, clientIp(request))
           return json({ ok: true, role: 'admin' })
         }
@@ -1388,6 +1457,59 @@ export default {
         return json({ ok: false, error: `口令不正确，还可尝试 ${f.left} 次` }, 401)
       }
 
+      /* ---------- 修改管理员登录口令（先验证当前口令） ---------- */
+      if (path === '/api/admin-password') {
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+        const body = await request.json().catch(() => null)
+        const currentPassword = String(body?.currentPassword ?? '')
+        const newPassword = String(body?.newPassword ?? '')
+        if (!currentPassword || !newPassword) return bad('请输入当前口令和新口令')
+
+        const ip = clientIp(request)
+        const locked = await lockedSeconds(env, ip)
+        if (locked > 0) {
+          return json(
+            { ok: false, error: `口令错误次数过多，请 ${Math.ceil(locked / 60)} 分钟后再试` },
+            429
+          )
+        }
+        if (!(await verifyAdminPassword(currentPassword, env))) {
+          const f = await noteFailure(env, ip)
+          if (f.locked) {
+            await appendLog(env, {
+              kind: 'sys',
+              level: 'err',
+              text: `管理员改密时连续输错当前口令 ${AUTH_MAX_FAILS} 次，已锁定 ${AUTH_LOCK_SECONDS / 60} 分钟`,
+              meta: { ip },
+            })
+            return json(
+              { ok: false, error: `当前口令连续错误 ${AUTH_MAX_FAILS} 次，已锁定 ${AUTH_LOCK_SECONDS / 60} 分钟` },
+              429
+            )
+          }
+          // 不用 401：前端的通用 api() 会把 401 当成登录失效并退回登录页。
+          return json({ ok: false, error: `当前口令不正确，还可尝试 ${f.left} 次` }, 403)
+        }
+        await clearFailures(env, ip)
+
+        if (newPassword.length < ADMIN_PASSWORD_MIN) return bad(`新口令至少 ${ADMIN_PASSWORD_MIN} 位`)
+        if (newPassword.length > ADMIN_PASSWORD_MAX) return bad(`新口令最长 ${ADMIN_PASSWORD_MAX} 位`)
+        if (!ADMIN_PASSWORD_RE.test(newPassword)) {
+          return bad('新口令只能包含英文字母、数字和常见 ASCII 符号，不能包含空格或换行')
+        }
+        if (newPassword === currentPassword) return bad('新口令不能和当前口令相同')
+
+        const record = await makeAdminAuthRecord(env, newPassword)
+        await env.STATE.put(ADMIN_AUTH_KEY, JSON.stringify(record))
+        await appendLog(env, {
+          kind: 'cfg',
+          level: 'ok',
+          text: '管理员登录口令已修改',
+          meta: { by: 'admin' },
+        })
+        return json({ ok: true, updatedAt: record.updatedAt })
+      }
+
       /* ---------- 扫码：生成二维码 ---------- */
       if (path === '/api/qr/new') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
@@ -1409,7 +1531,7 @@ export default {
         const ip = clientIp(request)
         // 这里只是用管理员口令做配额豁免，失败不计入锁定：游客请求也会带一个
         // 可能已过期的 X-Auth，不能因此把整个 IP 锁死。
-        const admin = isAdmin(request, env)
+        const admin = await isAdmin(request, env)
 
         const state = await readState(env)
         const acc = state.accounts.find((a) => String(a.userid) === userid)

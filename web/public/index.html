@@ -567,6 +567,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   box-shadow:0 8px 18px rgba(26,157,232,.28)
 }
 .modalactions .ok:active{filter:brightness(.97)}
+.pwbar{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(26,157,232,.09)}
+.pwbar .k{flex:1;min-width:0}
+.pwbar .k b{display:block;font-size:12.5px;font-weight:600}
+.pwbar .k span{display:block;font-size:12px;color:var(--faint);margin-top:2px;line-height:1.45}
+.pwmodal{max-width:380px}
+.pwfield{display:block;margin-top:12px}
+.pwfield span{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.pwfield input{
+  width:100%;height:44px;padding:0 11px;border-radius:11px;font:inherit;font-size:14px;letter-spacing:0;
+  border:1px solid rgba(26,157,232,.20);background:#F5FAFE;color:var(--text);outline:none
+}
+.pwfield input:focus{border-color:var(--blueDeep);background:#fff;box-shadow:0 0 0 3px rgba(26,157,232,.20)}
+.pwmsg{font-size:12.5px;color:var(--err-fg);min-height:19px;margin:10px 0 0;line-height:1.5}
+.pwmsg.ok{color:var(--ok-fg)}
 /* 扫码窗口：二维码统一在弹窗里展示 */
 .qrmodal{position:relative;max-width:340px}
 .modalbox.qrmodal{padding:16px}
@@ -1102,6 +1116,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
                 <button class="cfgsave" id="cfgSave" type="button">保存设置</button>
               </div>
               <p class="cfgnote" id="cfgNote" aria-live="polite"></p>
+              <div class="pwbar">
+                <div class="k">
+                  <b>管理员登录口令</b>
+                  <span>修改前必须先输入当前口令验证；修改后请立即保存新口令</span>
+                </div>
+                <button class="cfgreset" id="adminPwBtn" type="button">修改口令</button>
+              </div>
             </div>
 
             <div class="card listcard adm">
@@ -1266,6 +1287,31 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </div>
   </div>
 
+  <!-- 修改管理员登录口令 -->
+  <div class="modal" id="pwModal" role="dialog" aria-modal="true" aria-labelledby="pwTitle" hidden>
+    <div class="modalbox pwmodal">
+      <h3 id="pwTitle">修改管理员登录口令</h3>
+      <p class="cfmdesc">先验证当前口令，验证通过后才会保存新口令。新口令至少 12 位，只能使用英文字母、数字和常见 ASCII 符号。</p>
+      <label class="pwfield" for="pwCurrent">
+        <span>当前口令</span>
+        <input id="pwCurrent" type="password" autocomplete="current-password" maxlength="128" placeholder="输入当前管理员口令">
+      </label>
+      <label class="pwfield" for="pwNew">
+        <span>新口令</span>
+        <input id="pwNew" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="至少 12 位">
+      </label>
+      <label class="pwfield" for="pwConfirm">
+        <span>确认新口令</span>
+        <input id="pwConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="再输入一次新口令">
+      </label>
+      <p class="pwmsg" id="pwMsg" role="alert" aria-live="assertive"></p>
+      <div class="modalactions">
+        <button id="pwCancel" type="button">取消</button>
+        <button class="ok primary" id="pwSave" type="button">确认修改</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </div>
 
@@ -1332,7 +1378,7 @@ function toast(text, isErr = false) {
 }
 
 /* ================= 弹窗焦点管理 ================= */
-const MODAL_IDS = ['confirm', 'logModal', 'schedModal', 'qrModal'];
+const MODAL_IDS = ['confirm', 'pwModal', 'logModal', 'schedModal', 'qrModal'];
 let modalReturnFocus = null;
 
 function anyModalOpen() {
@@ -2514,6 +2560,84 @@ function closeConfirm(result) {
   if (resolve) resolve(Boolean(result));
 }
 
+/* ================= 修改管理员登录口令 ================= */
+let pwSaving = false;
+
+function setPwMessage(text, ok = false) {
+  const box = $('pwMsg');
+  box.className = 'pwmsg' + (ok ? ' ok' : '');
+  box.textContent = text || '';
+}
+
+function openPasswordDialog() {
+  if (role !== 'admin') return;
+  pwSaving = false;
+  for (const id of ['pwCurrent', 'pwNew', 'pwConfirm']) $(id).value = '';
+  setPwMessage('');
+  $('pwSave').disabled = false;
+  $('pwCancel').disabled = false;
+  $('pwSave').textContent = '确认修改';
+  rememberModalFocus();
+  $('pwModal').hidden = false;
+  setTimeout(() => { try { $('pwCurrent').focus(); } catch (_) {} }, 30);
+}
+
+function closePasswordDialog() {
+  if (pwSaving) return;
+  $('pwModal').hidden = true;
+  for (const id of ['pwCurrent', 'pwNew', 'pwConfirm']) $(id).value = '';
+  setPwMessage('');
+  restoreModalFocus();
+}
+
+async function saveAdminPassword() {
+  if (pwSaving) return;
+  const current = $('pwCurrent').value || '';
+  const next = $('pwNew').value || '';
+  const again = $('pwConfirm').value || '';
+
+  if (!current) { setPwMessage('请输入当前管理员口令'); return; }
+  if (next.length < 12) { setPwMessage('新口令至少 12 位'); return; }
+  if (!/^[\x21-\x7E]+$/.test(next)) {
+    setPwMessage('新口令只能包含英文字母、数字和常见 ASCII 符号，不能包含空格或换行');
+    return;
+  }
+  if (next !== again) { setPwMessage('两次输入的新口令不一致'); return; }
+  if (next === current) { setPwMessage('新口令不能和当前口令相同'); return; }
+
+  pwSaving = true;
+  $('pwSave').disabled = true;
+  $('pwCancel').disabled = true;
+  $('pwSave').textContent = '验证并修改中…';
+  setPwMessage('');
+  let changed = false;
+  try {
+    await api('/api/admin-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: current, newPassword: next }),
+    });
+    // 当前设备立刻切到新口令；其他设备上的旧口令从此不再有效。
+    adminToken = next;
+    sessionStorage.setItem(LS_ADMIN, next);
+    $('pwCurrent').value = '';
+    $('pwNew').value = '';
+    $('pwConfirm').value = '';
+    setPwMessage('管理员口令已修改，当前设备已自动使用新口令。', true);
+    toast('管理员口令已修改');
+    changed = true;
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') setPwMessage(e.message || '修改失败，请稍后重试');
+  } finally {
+    pwSaving = false;
+    $('pwSave').disabled = false;
+    $('pwCancel').disabled = false;
+    $('pwSave').textContent = '确认修改';
+  }
+  if (changed) {
+    setTimeout(() => { if (!$('pwModal').hidden) closePasswordDialog(); }, 1000);
+  }
+}
+
 async function confirmDelete(acc, self) {
   if (!acc) return;
   const userid = String(acc.userid);
@@ -3163,6 +3287,15 @@ $('cfgPresets').addEventListener('click', (e) => {
 });
 $('cfgReset').addEventListener('click', () => { writeCfgInputs(guestCfg); setCfgState('已还原为已生效的设置', false); });
 $('cfgSave').addEventListener('click', saveGuestConfig);
+$('adminPwBtn').addEventListener('click', openPasswordDialog);
+$('pwCancel').addEventListener('click', closePasswordDialog);
+$('pwSave').addEventListener('click', saveAdminPassword);
+$('pwModal').addEventListener('click', (e) => { if (e.target === $('pwModal')) closePasswordDialog(); });
+for (const id of ['pwCurrent', 'pwNew', 'pwConfirm']) {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); saveAdminPassword(); }
+  });
+}
 $('refreshBtn').addEventListener('click', newQr);
 $('addMoreBtn').addEventListener('click', openAddQr);
 $('openQrBtn').addEventListener('click', openAddQr);
@@ -3218,6 +3351,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Escape') return;
   if (!$('confirm').hidden) closeConfirm(false);
+  else if (!$('pwModal').hidden) closePasswordDialog();
   else if (!$('logModal').hidden) closeLogs();
   else if (!$('schedModal').hidden) closeSchedule();
   else if (!$('qrModal').hidden) closeQr();
