@@ -3,6 +3,7 @@
 > 部署仓库：`qvq9999/kgcheckin-auto`（独立仓库，非 fork）。
 
 **入口**：部署后 `wrangler deploy` 输出的 `https://kgcheckin-web.<你的子域>.workers.dev`；也可以绑定自己的自定义域名。
+**个人体验站**：<https://kugou.de5.net>（可直接体验；自部署时仍使用自己的 Worker 地址）。
 
 页面、接口与 Cron 签到只跑在同一个 Worker 上（`wrangler.worker.toml` 的 `[triggers]`）。
 
