@@ -1040,6 +1040,175 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .admAcctKvs b{font-size:11px;font-weight:600;color:var(--text)}
   .admAcctNote{margin-top:8px;font-size:9.5px;color:#9bb0c2;line-height:1.5}
 }
+
+/* ================= 统一浅色界面：签到看板 / 我的 / PC 共用 ================= */
+.hero{background:transparent;border-radius:0;overflow:visible}
+.hero::before,.hero::after{display:none}
+.hero h1{color:var(--text);font-size:23px;font-weight:800;letter-spacing:-.01em}
+.heroSub{color:var(--faint);font-size:10.5px;margin-top:4px}
+.brandmark{width:34px;height:34px;flex:0 0 34px;border-radius:11px;box-shadow:0 5px 12px rgba(22,140,220,.28)}
+.hero .rbtn{background:#fff;color:var(--blueDeep);border:1px solid rgba(26,157,232,.20);box-shadow:0 4px 12px rgba(15,70,110,.06)}
+.hero .rbtn:active{background:#eaf5fd}
+
+.admKpis{display:grid;grid-template-columns:repeat(4,1fr);margin-top:2px;padding:12px 0 11px;
+  background:#fff;border:1px solid var(--line);border-radius:18px;
+  box-shadow:0 8px 24px rgba(15,70,110,.07)}
+.admKpi{position:relative;text-align:center}
+.admKpi + .admKpi::before{content:"";position:absolute;left:0;top:18%;bottom:18%;width:1px;background:#eaf2f9}
+.admKpi b{display:block;font-size:23px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.admKpi span{display:block;margin-top:4px;font-size:10.5px;color:var(--muted)}
+.admKpi.ok b{color:#0e8f63}
+.admKpi.warn b{color:#96600b}
+
+.admFilters{display:flex;align-items:center;gap:6px;margin-top:10px}
+.admFilter{display:inline-flex;align-items:center;gap:3px;padding:5px 9px;border:0;border-radius:999px;
+  background:#e8f2fa;color:#50718b;font-size:10.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.admFilter b{font-weight:700}
+.admFilter.on{background:#0e2a41;color:#fff}
+.admFilter.on b{color:#7ad0ff}
+.admUnify{margin-left:auto;border:0;background:none;color:var(--blueDeep);font-size:10.5px;font-weight:600;
+  white-space:nowrap;padding:4px 2px;cursor:pointer}
+.admHeroLog{height:34px;padding:0 11px;border-radius:999px;display:flex;align-items:center;gap:5px;
+  border:1px solid rgba(26,157,232,.20);background:#fff;color:var(--blueDeep);font-size:11.5px;font-weight:600}
+.admHeroLog:active,.admHeroGear:active{background:#eaf5fd}
+.admHeroGear{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(26,157,232,.20);background:#fff;color:var(--blueDeep)}
+
+.admSearchM{position:relative;margin-top:12px}
+.admSearchM svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint)}
+.admSearchM input{width:100%;height:42px;padding:0 12px 0 34px;border-radius:14px;font:inherit;font-size:12.5px;
+  border:1px solid var(--line);background:#fff;color:var(--text);outline:none}
+.admSearchM input::placeholder{color:var(--faint)}
+.admSearchM input:focus{border-color:var(--blueDeep);box-shadow:0 0 0 3px rgba(26,157,232,.18)}
+.admMListCard{margin-top:10px;padding:0;border:1px solid var(--line);border-radius:20px;background:#fff;
+  overflow:hidden;box-shadow:0 8px 24px rgba(15,70,110,.07)}
+.admRunStrip{display:flex;align-items:center;gap:7px;margin-top:10px;padding:8px 12px;border-radius:12px;
+  border:1px solid rgba(26,157,232,.13);background:rgba(233,245,253,.65);font-size:10.5px;color:#5c7b93}
+.admRunDot{width:6px;height:6px;border-radius:50%;background:#19a974;box-shadow:0 0 0 3px rgba(25,169,116,.13);flex:0 0 6px}
+.admRunStrip b{color:#2d556f;font-weight:600}
+.admMFoot{margin-top:9px;text-align:center;font-size:10px;color:#9aafc0;line-height:1.5}
+
+.admMItem{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 13px;cursor:pointer}
+.admMItem + .admMItem{border-top:1px solid rgba(26,157,232,.08)}
+.admMItem:active{background:#f7fbff}
+.admMItem:focus-visible{outline-offset:-2px}
+.admMItem.static{cursor:default}
+.admMItem.static:active{background:transparent}
+.admMAv{width:38px;height:38px;flex:0 0 38px;font-size:13px}
+.admMBody{flex:1;min-width:0}
+.admMLine{display:flex;align-items:center;gap:6px}
+.admMName{font-size:14px;font-weight:700;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admMChip{flex:0 0 auto;padding:2px 6px;border-radius:999px;font-size:9.5px;line-height:1.3;font-weight:600;
+  background:#eaf4fb;color:#54738c}
+.admMChip.full{background:#e7f7ef;color:#0e8f63}
+.admMChip.part{background:#fdf2dc;color:#96600b}
+.admMChip.err{background:var(--err-bg);color:var(--err-fg)}
+.admMMeta{margin-top:3px;font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admMProg{display:flex;align-items:center;gap:8px;margin-top:6px}
+.admSeg{display:flex;gap:3px;flex:1;min-width:0}
+.admSeg i{display:block;flex:1;height:4px;border-radius:2px;background:#e2edf5}
+.admSeg i.on{background:linear-gradient(90deg,#52bdf7,#1b95dd)}
+.admMDetail{margin-top:4px;font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admMDetail.err{color:var(--err-fg)}
+.admMChip.cur{background:#e8f2fa;color:#50718b}
+
+.mecard{border:1px solid var(--line)}
+.mecard .admMChip{font-size:11px;padding:3px 8px}
+.myAccountRow.current{background:#f7fbff}
+.myActs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.myActBtn{min-height:30px;padding:0 10px;border-radius:999px;border:1px solid rgba(26,157,232,.22);
+  background:#f6fbff;color:var(--blueDeep);font-size:10.5px;font-weight:600;line-height:1.2;cursor:pointer}
+.myActBtn.primary{border-color:transparent;background:var(--grad-btn);color:#fff}
+.myActBtn.danger{border-color:rgba(208,50,58,.20);background:#fff8f8;color:var(--err-fg)}
+.myActBtn:active{filter:brightness(.97)}
+
+#p1 .searchrow input{height:42px;padding-left:34px;border:1px solid var(--line);border-radius:14px;
+  background:#fff;box-shadow:none;font-size:12.5px}
+#p1 .searchrow input:focus{box-shadow:0 0 0 3px rgba(26,157,232,.18)}
+#p1 .searchrow svg{left:12px}
+#p1 .listcard{border-radius:20px;border:1px solid var(--line);box-shadow:0 8px 24px rgba(15,70,110,.07)}
+#p1 .listhead{padding:11px 14px}
+#p1 .listhead .t{font-size:11.5px}
+#p1 .listhead .t b{font-size:13px}
+
+@media (min-width:1000px){
+  .brandmark{display:block}
+  .hero{padding:18px 24px 14px}
+  .sheet{margin-top:0}
+  .admKpis{padding:16px 0 14px;border-radius:22px}
+  .admKpi b{font-size:28px}
+  .admKpi span{font-size:12px}
+  .admMItem{padding:13px 16px;gap:12px}
+  .admMAv{width:42px;height:42px;flex-basis:42px;font-size:14px}
+  .admMName{font-size:15px}
+  .admMMeta{font-size:12px}
+  .admMChip{font-size:10.5px;padding:3px 7px}
+  .admSeg i{height:5px}
+  .dashKpis{margin-top:0}
+  .dashFilters{margin-top:0}
+  .dashFilters .admFilter{font-size:11.5px;padding:6px 11px}
+  #p1 .searchrow{max-width:none}
+  #p1 .searchrow input{font-size:13px}
+  .sidenav-brand{background:#fff;border:1px solid var(--line);box-shadow:0 8px 24px rgba(15,70,110,.07);color:var(--text)}
+  .sidenav-brand b{color:var(--text);font-weight:800}
+  .sidenav-brand span{color:var(--faint)}
+  .sidenav-brand img{box-shadow:0 4px 10px rgba(22,140,220,.18)}
+  .tab.on{background:#eaf5fd;box-shadow:none}
+
+  /* 管理页在 PC 上：左列账号与权限，右列概览 + 账号列表（和手机端同一套组件） */
+  #adminPane{grid-template-columns:minmax(0,350px) minmax(0,1fr);
+    grid-template-areas:"cfg top" "cfg list" "cfg run" "cfg foot";column-gap:18px;row-gap:12px}
+  #adminPane > .admTopM{display:block!important;grid-area:top;min-width:0}
+  #adminPane > .admMListCard{display:block!important;grid-area:list;margin-top:0}
+  #adminPane > .admRunStrip{display:flex!important;grid-area:run;margin-top:0}
+  #adminPane > .admMFoot{display:block!important;grid-area:foot;margin-top:0}
+  #adminPane > .adm.admOnlyD,#adminPane > #adminFoot.admOnlyD{display:none!important}
+  #adminPane > .cfgcard{display:block;grid-area:cfg;min-width:0;position:sticky;top:0;z-index:6;
+    padding:18px;align-self:start}
+  #adminPane .cfgcard .cfgpresets button{flex:0 0 auto;min-height:28px;padding:0 9px;border-radius:999px;
+    border:0;background:#eef6fc;color:#4d7089;font-size:10.5px;font-weight:600}
+  #adminPane .cfgcard .cfgrow{padding:10px 0}
+  #admHeroActs:not([hidden]){display:flex!important}
+  #admHeroActs{margin-left:auto}
+  #adminSettingsBtn{display:none!important}
+}
+@media (min-width:1000px) and (max-width:1199px){
+  #adminPane{grid-template-columns:minmax(0,1fr);grid-template-areas:"cfg" "top" "list" "run" "foot"}
+  #adminPane > .cfgcard{position:static}
+}
+@media (max-width:999px){
+  .hero{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 10px}
+  .sheet{margin-top:0}
+}
+@media (min-width:1000px){
+  .gwrap{background:#fff;border:1px solid var(--line);box-shadow:0 22px 50px rgba(15,70,110,.10)}
+  .gwrap::before{background:linear-gradient(160deg,#EAF6FE 0%,#F7FCFF 100%)}
+  .gbrand{color:var(--text)}
+  .gate h2{color:var(--text);font-weight:800}
+  .gate .gsub{color:var(--faint)}
+  .gfeat div{color:var(--muted)}
+  .gfeat div::before{background:var(--blueDeep)}
+  .glogo{box-shadow:0 10px 24px rgba(22,140,220,.20)}
+}
+
+/* 二级弹窗：桌面居中白卡，手机端统一样式底部抽屉 */
+.modal{background:rgba(5,19,32,.54)}
+.modalbox{border-radius:24px;box-shadow:0 24px 60px rgba(3,20,36,.25)}
+@media (max-width:999px){
+  .modal{align-items:flex-end;padding:0}
+  .modal .modalbox{width:100%;max-width:none;border-radius:28px 28px 0 0;
+    padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));
+    max-height:88vh;overflow-y:auto;box-shadow:0 -18px 50px rgba(3,20,36,.28)}
+  .modal .modalbox::before{content:"";display:block;width:36px;height:4px;border-radius:2px;
+    background:#d4e2ee;margin:0 auto 12px}
+  .modalbox h3{font-size:18px;font-weight:800;letter-spacing:-.01em;margin-bottom:6px}
+  .modalbox .cfmdesc{font-size:12.5px}
+  .modal .qrmodal{padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+  #logModal .logmodal{padding:0;max-width:none}
+  #logModal .logmodal::before{margin:12px auto 0}
+  .logtop{padding:14px 18px 10px}
+  .modalactions button{height:44px;border-radius:12px}
+}
 </style>
 </head>
 <body>
@@ -1118,22 +1287,11 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         </header>
 
         <div class="sheet">
-          <div class="card metrics">
-            <div class="ring">
-              <svg width="78" height="78" viewBox="0 0 78 78">
-                <circle cx="39" cy="39" r="31.5" fill="none" stroke="#E6F2FB" stroke-width="7.5"/>
-                <circle id="ringArc" cx="39" cy="39" r="31.5" fill="none" stroke="url(#rg)" stroke-width="7.5"
-                        stroke-linecap="round" stroke-dasharray="0 197.9"/>
-                <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#63A8F3"/><stop offset="1" stop-color="#1A9DE8"/></linearGradient></defs>
-              </svg>
-              <div class="num"><b id="ringTxt">—</b><span>今日已签</span></div>
-            </div>
-            <div class="mgrid">
-              <div class="cell"><div class="k"><em></em>账号总数</div><div class="v" id="mTotal">-</div></div>
-              <div class="cell"><div class="k"><em></em>今日已签</div><div class="v" id="mToday">-</div></div>
-              <div class="cell w"><div class="k"><em></em>待签到</div><div class="v" id="mWait">-</div></div>
-              <div class="cell e"><div class="k"><em></em>异常</div><div class="v" id="mErr">-</div></div>
-            </div>
+          <div class="admKpis dashKpis" id="dashKpis">
+            <div class="admKpi"><b id="dashKpiTotal">0</b><span>账号</span></div>
+            <div class="admKpi ok"><b id="dashKpiFull">0</b><span>已领满</span></div>
+            <div class="admKpi warn"><b id="dashKpiPart">0</b><span>未领满</span></div>
+            <div class="admKpi"><b id="dashKpiErr">0</b><span>异常</span></div>
           </div>
 
           <div class="card pendingcard" id="pendingCard" hidden>
@@ -1149,6 +1307,13 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
           <div class="searchrow">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.4 10.4 13.6 13.6"/></svg>
             <input id="q" type="text" placeholder="搜索昵称或 userid" autocomplete="off">
+          </div>
+
+          <div class="admFilters dashFilters" id="dashFilters" role="group" aria-label="账号筛选">
+            <button type="button" class="admFilter on" data-f="all">全部 <b id="dashFAll">0</b></button>
+            <button type="button" class="admFilter" data-f="full">已领满 <b id="dashFFull">0</b></button>
+            <button type="button" class="admFilter" data-f="part">未领满 <b id="dashFPart">0</b></button>
+            <button type="button" class="admFilter" data-f="err">异常 <b id="dashFErr">0</b></button>
           </div>
 
           <div class="card listcard">
@@ -1185,6 +1350,9 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <button class="admHeroLog" id="adminLogsM" type="button" title="查看运行日志">
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
                 日志
+              </button>
+              <button class="admHeroGear" id="adminReloadM" type="button" title="刷新账号列表" aria-label="刷新账号列表">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
               </button>
               <button class="admHeroGear" id="adminSettingsBtn" type="button" title="账号与权限" aria-label="打开账号与权限设置">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
@@ -1651,6 +1819,7 @@ let state = { accounts: [], updatedAt: null };
 let quota = null;                // 加号配额（管理员为 unlimited）
 let capacity = null;             // 全局总账号容量 { totalLimit, totalUsed, totalFull }
 let fetchedAt = null;
+let dashFilter = 'all';          // 签到看板筛选：all / full / part / err
 let adminFilter = 'all';         // 手机端管理列表筛选：all / full / part / err
 let acctSheetUid = null;         // 手机端账号操作面板当前 userid
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: true, gen: 0 };
@@ -1726,7 +1895,7 @@ function focusables(root) {
 /* 刷新按钮：按下立刻转，最短转 600ms 再停，避免请求太快看不到动画 */
 const spinAt = {};
 function setSpinning(on) {
-  for (const id of ['reloadBtn', 'adminReload']) {
+  for (const id of ['reloadBtn', 'adminReload', 'adminReloadM']) {
     const btn = $(id);
     if (!btn) continue;
     if (on) {
@@ -2083,11 +2252,12 @@ function renderMe() {
     const chip = $('meChip');
     chip.hidden = false;
     if (acc) {
-      const s = accountStatus(acc, today);
-      chip.className = 'chip ' + s.level;
-      chip.textContent = s.label;
+      const m = adminMetrics(acc, today);
+      const ch = adminChipInfo(acc, m);
+      chip.className = 'admMChip ' + ch.cls;
+      chip.textContent = ch.label;
     } else {
-      chip.className = 'chip wait';
+      chip.className = 'admMChip part';
       chip.textContent = '未加入签到';
     }
 
@@ -2127,65 +2297,73 @@ function renderMe() {
   if (!card.hidden) {
     $('myCount').textContent = claimed.length;
     list.textContent = '';
-    claimed.forEach((c, i) => {
-      const p = c.profile || {};
-      const name = p.nickname || c.nickname || '（未获取昵称）';
-      const acc = (state.accounts || []).find((a) => String(a.userid) === String(c.userid));
-      const row = el('div', 'item myrow' + (c.current ? ' hit' : ''));
-      row.appendChild(mkAvatar(p, name, i));
-
-      const body = el('div', 'body');
-      body.appendChild(el('div', 'name', name + (c.current ? '（当前）' : '')));
-      const bits = [maskId(c.userid)];
-      if (p.level != null) bits.push('Lv.' + p.level);
-      if (p.listenSec != null) bits.push(fmtListen(p.listenSec));
-      body.appendChild(el('div', 'meta', bits.join(' · ')));
-      if (acc) {
-        const p2 = claimText(acc, today);
-        if (p2) body.appendChild(el('div', 'detail muted', p2));
-        const sched = el('button', 'mysched', '签到时间：' + scheduleLabel(acc));
-        sched.type = 'button';
-        sched.title = '设置这个账号的每日签到时间';
-        sched.addEventListener('click', () => openSchedule(acc));
-        body.appendChild(sched);
-      }
-
-      const right = el('div', 'right');
-      if (acc) {
-        const s = accountStatus(acc, today);
-        if (s.key === 'relogin') {
-          const btn = el('button', 'act', '更新凭证');
-          btn.type = 'button';
-          btn.addEventListener('click', openQr);
-          right.appendChild(btn);
-        }
-        right.appendChild(el('span', 'chip ' + s.level, s.label));
-      } else {
-        const btn = el('button', 'act', '重新扫码加入');
-        btn.type = 'button';
-        btn.addEventListener('click', openAddQr);
-        right.appendChild(btn);
-        right.appendChild(el('span', 'chip wait', '未加入'));
-      }
-      row.append(body, right);
-      // 扫码用户：可以把自己验证过的账号从系统里移除（凭证与签到记录一起删）
-      if (role === 'user') {
-        const rm = el('button', 'adel icon');
-        rm.type = 'button';
-        rm.title = '移除这个账号';
-        rm.setAttribute('aria-label', '移除这个账号');
-        rm.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.7 3.3V2.7a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1v.6"/><path d="M3.4 4.4h9.2"/><path d="M4.6 4.4l.5 8.1a1.4 1.4 0 0 0 1.4 1.3h4a1.4 1.4 0 0 0 1.4-1.3l.5-8.1"/><path d="M6.7 7v4M9.3 7v4"/></svg><span>移除</span>';
-        rm.addEventListener('click', () => askDelete(acc || { userid: c.userid, nickname: c.nickname }));
-        row.appendChild(rm);
-      }
-      list.appendChild(row);
-    });
+    claimed.forEach((c, i) => list.appendChild(myAccountRow(c, i, today)));
   }
 
   // ---- 「继续添加账号」：已登录且验证过账号才显示；二维码在弹窗里 ----
   $('addMoreBtn').hidden = !(logged && claimed.length > 0);
   // ---- 退出登录：只看自己的账号的扫码用户才需要（管理员走右上角「退出管理员」）----
   // ---- 退出入口固定在页头右上角，由 applyRoleUI 统一控制 ----
+}
+
+/** 「我的」页里已登录账号的一行：沿用管理页的账号行语言，操作收成小按钮 */
+function myAccountRow(c, i, today) {
+  const p = c.profile || {};
+  const name = p.nickname || c.nickname || '（未获取昵称）';
+  const acc = (state.accounts || []).find((a) => String(a.userid) === String(c.userid));
+  const m = acc ? adminMetrics(acc, today) : null;
+  const row = el('div', 'admMItem myAccountRow' + (c.current ? ' current' : ''));
+  row.appendChild(mkAvatar(p, name, i, 'admMAv'));
+  const body = el('div', 'admMBody');
+  const line = el('div', 'admMLine');
+  line.appendChild(el('span', 'admMName', name));
+  if (c.current) line.appendChild(el('span', 'admMChip cur', '当前'));
+  if (m) {
+    const ch = adminChipInfo(acc, m);
+    line.appendChild(el('span', 'admMChip ' + ch.cls, ch.label));
+  } else {
+    line.appendChild(el('span', 'admMChip part', '未加入'));
+  }
+  body.appendChild(line);
+  const bits = [maskId(c.userid)];
+  if (p.level != null) bits.push('Lv.' + p.level);
+  if (m) bits.push(`${m.adDone}/${m.adTotal}`, `今日 +${m.hours}h`);
+  body.appendChild(el('div', 'admMMeta', bits.join(' · ')));
+  if (m) {
+    const prog = el('div', 'admMProg');
+    prog.appendChild(adminSegEl(m.adDone, m.adTotal));
+    body.appendChild(prog);
+    if (m.st.detail) body.appendChild(el('div', 'admMDetail' + (m.err ? ' err' : ''), m.st.detail));
+  }
+  const acts = el('div', 'myActs');
+  if (acc) {
+    const sched = el('button', 'myActBtn', '签到时间 · ' + scheduleLabel(acc));
+    sched.type = 'button';
+    sched.title = '设置这个账号的每日签到时间';
+    sched.addEventListener('click', () => openSchedule(acc));
+    acts.appendChild(sched);
+    if (m && m.st.key === 'relogin') {
+      const re = el('button', 'myActBtn primary', '更新凭证');
+      re.type = 'button';
+      re.addEventListener('click', openQr);
+      acts.appendChild(re);
+    }
+  } else {
+    const add = el('button', 'myActBtn primary', '重新扫码加入');
+    add.type = 'button';
+    add.addEventListener('click', openAddQr);
+    acts.appendChild(add);
+  }
+  if (role === 'user') {
+    const rm = el('button', 'myActBtn danger', '移除');
+    rm.type = 'button';
+    rm.title = '移除这个账号';
+    rm.addEventListener('click', () => askDelete(acc || { userid: c.userid, nickname: c.nickname }));
+    acts.appendChild(rm);
+  }
+  body.appendChild(acts);
+  row.appendChild(body);
+  return row;
 }
 
 /* ================= 扫码用户权限面板（仅管理员） ================= */
@@ -2506,24 +2684,34 @@ function render() {
   const today = todayStr();
   const isAdmin = role === 'admin';
 
-  const st = new Map(all.map((a) => [String(a.userid), accountStatus(a, today)]));
-  const counts = { all: all.length, relogin: 0, failed: 0, wait: 0, done: 0 };
-  for (const s of st.values()) counts[s.key] += 1;
+  const mets = all.map((a) => adminMetrics(a, today));
+  let fullCount = 0, partCount = 0, errCount = 0;
+  for (const m of mets) {
+    if (m.cls === 'err') errCount += 1;
+    else if (m.cls === 'full') fullCount += 1;
+    else partCount += 1;
+  }
+  $('dashKpiTotal').textContent = all.length;
+  $('dashKpiFull').textContent = fullCount;
+  $('dashKpiPart').textContent = partCount;
+  $('dashKpiErr').textContent = errCount;
+  $('dashFAll').textContent = all.length;
+  $('dashFFull').textContent = fullCount;
+  $('dashFPart').textContent = partCount;
+  $('dashFErr').textContent = errCount;
+  for (const b of $('dashFilters').querySelectorAll('.admFilter')) {
+    b.classList.toggle('on', b.dataset.f === dashFilter);
+  }
 
-  const matched = all.filter((a) => {
-    if (!q) return true;
-    return String(a.nickname || '').toLowerCase().includes(q) || String(a.userid).includes(q);
-  });
-
-  const signed = counts.done;
-  const bad = counts.failed + counts.relogin;
-
-  $('mTotal').textContent = all.length;
-  $('mToday').textContent = signed;
-  $('mWait').textContent = counts.wait;
-  $('mErr').textContent = bad;
-  $('ringTxt').textContent = all.length ? signed + '/' + all.length : '—';
-  $('ringArc').setAttribute('stroke-dasharray', (all.length ? RING_LEN * signed / all.length : 0).toFixed(1) + ' ' + RING_LEN);
+  const matched = [];
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i], m = mets[i];
+    if (dashFilter === 'full' && m.cls !== 'full') continue;
+    if (dashFilter === 'part' && m.cls !== 'part') continue;
+    if (dashFilter === 'err' && m.cls !== 'err') continue;
+    if (q && !String(a.nickname || '').toLowerCase().includes(q) && !String(a.userid).includes(q)) continue;
+    matched.push({ a, m, i });
+  }
 
   list.textContent = '';
   if (!matched.length) {
@@ -2537,29 +2725,7 @@ function render() {
     }
     list.appendChild(box);
   } else {
-    matched.forEach((a, i) => {
-      const s = st.get(String(a.userid));
-      const item = el('div', 'item' + (q ? ' hit' : ''));
-      // 真实头像优先；没有 / 加载失败时 mkAvatar 会用昵称首字渐变兜底
-      const av = mkAvatar({ avatar: a.avatar }, a.nickname, i);
-      const body = el('div', 'body');
-      body.appendChild(el('div', 'name', a.nickname || '（未获取昵称）'));
-      const vip = vipState(a.vipExpiry, today);
-      const meta = el('div', 'meta');
-      meta.textContent = maskId(a.userid) + ' · ' + vip.text;
-      if (vip.level === 'err') meta.style.color = 'var(--err-fg)';
-      else if (vip.level === 'warn') meta.style.color = 'var(--wait-fg)';
-      body.appendChild(meta);
-      if (s.detail) body.appendChild(el('div', 'detail' + (s.level === 'wait' ? ' muted' : ''), s.detail));
-      const prog = claimText(a, today);
-      if (prog) body.appendChild(el('div', 'detail muted', prog));
-
-      const right = el('div', 'right');
-      right.appendChild(el('span', 'chip ' + s.level, s.label));
-
-      item.append(av, body, right);
-      list.appendChild(item);
-    });
+    matched.forEach(({ a, m, i }) => list.appendChild(dashboardRow(a, i, m)));
   }
 
   const upd = state.updatedAt;
@@ -2689,6 +2855,25 @@ function renderAdminMobile(all, today) {
   $('admMFoot').textContent = all.length
     ? `共 ${all.length} 个 · 刷新于 ${fetchedAt ? fmtAgo(fetchedAt) : '—'} · 数据更新于 ${state.updatedAt ? fmtAgo(state.updatedAt) : '—'}`
     : '';
+}
+
+/** 签到看板的账号行：与手机端管理页同款，但没有管理操作按钮 */
+function dashboardRow(a, i, m) {
+  const row = el('div', 'admMItem static');
+  row.appendChild(mkAvatar({ avatar: a.avatar }, a.nickname, i, 'admMAv'));
+  const body = el('div', 'admMBody');
+  const line = el('div', 'admMLine');
+  line.appendChild(el('span', 'admMName', a.nickname || '（未获取昵称）'));
+  const ch = adminChipInfo(a, m);
+  line.appendChild(el('span', 'admMChip ' + ch.cls, ch.label));
+  body.appendChild(line);
+  body.appendChild(el('div', 'admMMeta', `${m.adDone}/${m.adTotal} · 今日 +${m.hours}h · ${fmtVip(a.vipExpiry)}`));
+  const prog = el('div', 'admMProg');
+  prog.appendChild(adminSegEl(m.adDone, m.adTotal));
+  body.appendChild(prog);
+  if (m.st.detail) body.appendChild(el('div', 'admMDetail' + (m.err ? ' err' : ''), m.st.detail));
+  row.appendChild(body);
+  return row;
 }
 
 function adminMobileRow(a, i, m) {
@@ -4012,6 +4197,7 @@ $('qrClose').addEventListener('click', closeQr);
 // 扫码窗口点空白处不关闭（避免扫码途中误触）；右上角 × 与 Esc 可关闭
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
+$('adminReloadM').addEventListener('click', manualRefresh);
 $('adminSched').addEventListener('click', () => openSchedule(null));
 $('adminLogs').addEventListener('click', openLogs);
 // 手机端管理页：日志 / 设置抽屉 / 筛选 / 账号操作面板
@@ -4111,6 +4297,12 @@ document.addEventListener('keydown', (e) => {
   else if (!$('qrModal').hidden) closeQr();
 });
 $('q').addEventListener('input', render);
+$('dashFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('.admFilter');
+  if (!b) return;
+  dashFilter = b.dataset.f || 'all';
+  render();
+});
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });
 
 /* ================= 版本自检 =================
