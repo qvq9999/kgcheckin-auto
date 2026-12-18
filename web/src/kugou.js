@@ -132,6 +132,31 @@ const LITE_CLIENTVER = '10597'
 
 const keyCache = new Map()
 
+/* ---------- 头像字段解析（资料接口 / 扫码返回共用） ---------- */
+
+const AVATAR_KEYS = ['pic', 'photo', 'headimg', 'head_img', 'avatar', 'avatar_url', 'logo', 'user_pic']
+
+/**
+ * 从资料对象里取头像地址：可能是完整 URL，也可能只是图床文件名。
+ * @param {object} obj
+ * @returns {string} https 头像地址；没有/非法时返回空串
+ */
+export function pickAvatar(obj) {
+  let raw = ''
+  for (const k of AVATAR_KEYS) {
+    const v = obj && obj[k]
+    if (typeof v === 'string' && v.trim()) {
+      raw = v.trim()
+      break
+    }
+  }
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://')
+  if (raw.startsWith('//')) return 'https:' + raw
+  if (/[\s/]/.test(raw)) return ''
+  return 'https://c1.kgimg.com/v2/kugouicon/' + raw
+}
+
 function b64ToBytes(b64) {
   const bin = atob(b64)
   const out = new Uint8Array(bin.length)

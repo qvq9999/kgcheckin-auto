@@ -30,7 +30,7 @@
 //   4. "认领查看"与"加入签到"仍是两件事：扫码即认领（不占额度），
 //      只有点「加入自动签到」才消耗配额并把凭证入库。
 import qrcode from 'qrcode-generator'
-import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo } from './kugou.js'
+import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-15-a'
+const APP_VERSION = '2026-12-15-e'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -432,7 +432,6 @@ function claimedList(session, state) {
 
 /* ---------- 账号资料（头像 / 听歌等级 / 听歌时长） ---------- */
 
-const AVATAR_KEYS = ['pic', 'photo', 'headimg', 'head_img', 'avatar', 'avatar_url', 'logo', 'user_pic']
 const NICK_KEYS = ['nickname', 'nick', 'username', 'user_name']
 const SIGN_KEYS = ['signature', 'sign', 'memo']
 
@@ -451,16 +450,6 @@ function pickNum(obj, keys) {
     if (Number.isFinite(n)) return n
   }
   return null
-}
-
-/** 头像可能是完整 URL，也可能只是图床文件名 */
-function normalizeAvatar(raw) {
-  const v = String(raw || '').trim()
-  if (!v) return ''
-  if (/^https?:\/\//i.test(v)) return v.replace(/^http:\/\//i, 'https://')
-  if (v.startsWith('//')) return 'https:' + v
-  if (/[\s/]/.test(v)) return ''
-  return 'https://c1.kgimg.com/v2/kugouicon/' + v
 }
 
 /**
@@ -500,14 +489,15 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
   if (info.data) {
     const d = info.data
     profile.nickname = pickStr(d, NICK_KEYS) || profile.nickname
-    profile.avatar = normalizeAvatar(pickStr(d, AVATAR_KEYS))
+    // 详情接口没给头像时退回扫码返回里的头像，避免登录后头像时有时无
+    profile.avatar = pickAvatar(d) || (qrRaw ? pickAvatar(qrRaw) : '')
     profile.signature = pickStr(d, SIGN_KEYS)
     const province = pickStr(d, ['province', 'province_name'])
     const city = pickStr(d, ['city', 'city_name'])
     profile.region = [province, city].filter(Boolean).join(' ')
   } else if (qrRaw) {
     // 资料接口没拿到就退而求其次：扫码接口的返回里也可能带头像
-    profile.avatar = normalizeAvatar(pickStr(qrRaw, AVATAR_KEYS))
+    profile.avatar = pickAvatar(qrRaw)
   }
 
   if (grade.data) {
@@ -536,6 +526,73 @@ async function fetchProfile({ token, userid, nickname, qrRaw }) {
 /** 「我的」页账号资料后台自动刷新的最小间隔（毫秒） */
 const PROFILE_REFRESH_MS = 5 * 60 * 1000
 const PROFILE_REFRESH_CONCURRENCY = 4
+
+/** 只取头像（签到面板用）：账号记录里没有头像时补一次，避免连带请求等级接口 */
+async function fetchAccountAvatar(env, acc) {
+  if (!acc || !acc.tokenEnc) return ''
+  const token = await openToken(env, acc.tokenEnc)
+  if (!token) return ''
+  try {
+    const res = await getMyUserInfo({ token, userid: acc.userid })
+    // readData 接收的是 Promise.allSettled 的结果形态，这里手工包一层
+    const info = readData({ status: 'fulfilled', value: res }, 'userinfo')
+    return info.data ? pickAvatar(info.data) : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 头像补拉最小间隔：拿不到头像（资料接口失败/没给）也要隔一段时间再试 */
+const AVATAR_RETRY_MS = 6 * 3600 * 1000
+
+/**
+ * 给签到面板里缺头像的账号补真实头像，写回账号记录。
+ * 限制每次请求最多处理 limit 个，避免账号多时把接口拖慢；
+ * 成功写入 avatar，失败/没拿到也写一个时间戳避免每次刷新都打上游。
+ * @returns {Promise<Map<string,string>>} userid -> avatar
+ */
+async function refreshAccountAvatars(env, state, { limit = 4, skip = null } = {}) {
+  const now = Date.now()
+  const found = new Map()
+  const targets = []
+  for (const acc of state.accounts) {
+    const id = String(acc.userid)
+    if (skip && skip.has(id)) continue
+    if (acc.avatar) continue
+    if (!acc.tokenEnc) continue
+    if (acc.avatarFetchedAt && now - Number(acc.avatarFetchedAt) < AVATAR_RETRY_MS) continue
+    targets.push(acc)
+    if (targets.length >= limit) break
+  }
+  if (!targets.length) return found
+
+  const patches = []
+  await Promise.all(
+    targets.map(async (acc) => {
+      const avatar = await fetchAccountAvatar(env, acc)
+      const id = String(acc.userid)
+      if (avatar) found.set(id, avatar)
+      patches.push({
+        userid: id,
+        patch: { ...(avatar ? { avatar } : {}), avatarFetchedAt: Date.now() },
+      })
+    })
+  )
+  if (patches.length) {
+    try {
+      await applyAccountPatches(env, patches, state)
+      // 同步内存里的 state，后面的账号列表直接用上新头像
+      const byId = new Map(patches.map((p) => [p.userid, p.patch]))
+      for (const acc of state.accounts) {
+        const patch = byId.get(String(acc.userid))
+        if (patch) Object.assign(acc, patch)
+      }
+    } catch {
+      // 写失败只影响下次刷新，不影响本次返回
+    }
+  }
+  return found
+}
 
 /**
  * 登录态下自动刷新「我的」页账号资料：
@@ -683,8 +740,69 @@ async function openToken(env, sealed) {
   }
 }
 
+/** 听歌领取每天 +1 天（24 小时）；看广告每次 +3 小时，8 次共 +1 天 */
+const VIP_DAY_HOURS = 24
+const AD_VIP_HOURS_DEFAULT = 3
+
 function emptyCheckin(today) {
-  return { date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, lastAt: 0 }
+  return {
+    date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, lastAt: 0,
+    adHour: AD_VIP_HOURS_DEFAULT, adHours: 0, adDone: 0, adTotal: CLAIM_MAX, vipHours: 0,
+  }
+}
+
+/**
+ * 结算当天实际到账的 VIP 时长（小时），写回 checkin.vipHours。
+ * - 听歌领取成功（含 130012 已领过）：+1 天（24 小时）；
+ * - 看广告每次 +award_vip_hour 小时（接口没给就按 3 小时），8 次共 +1 天；
+ * - 旧记录没有 adHours / vipHours 时按 claims 次数折算，保证老数据也能显示正确天数。
+ */
+function settleVipHours(ck) {
+  if (!ck || typeof ck !== 'object') return 0
+  const adHour = Number(ck.adHour) > 0 ? Number(ck.adHour) : AD_VIP_HOURS_DEFAULT
+  const adTotal = Number(ck.adTotal) > 0 ? Number(ck.adTotal) : CLAIM_MAX
+  ck.adHour = adHour
+  ck.adTotal = adTotal
+  let adHours = Number.isFinite(Number(ck.adHours)) ? Number(ck.adHours) : (Number(ck.claims) || 0) * adHour
+  const adDone = Math.max(Number(ck.claims) || 0, Number(ck.adDone) || 0)
+  adHours = Math.max(adHours, adDone * adHour)
+  if (ck.quota || adDone >= adTotal) adHours = Math.max(adHours, adTotal * adHour)
+  ck.adDone = Math.min(adTotal, Math.max(adDone, ck.quota || adDone >= adTotal ? adTotal : adDone))
+  ck.adHours = adHours
+  ck.vipHours = ((ck.listen === 1 || ck.listen === 2) ? VIP_DAY_HOURS : 0) + adHours
+  return ck.vipHours
+}
+
+/**
+ * 合并看广告接口返回的服务端计数与到账时长。
+ * 接口成功时 data 里可能带 done/total/remain/award_vip_hour；
+ * 30002 表示今天次数用光，按 total 折算广告到账时长（在 APP 里领过的也算）。
+ */
+function mergeAdResponse(ck, r) {
+  const d = r && r.data && typeof r.data === 'object' ? r.data : null
+  const num = (keys) => {
+    if (!d) return null
+    for (const k of keys) {
+      const v = d[k]
+      if (v === undefined || v === null || v === '') continue
+      const n = Number(v)
+      if (Number.isFinite(n)) return n
+    }
+    return null
+  }
+  const award = num(['award_vip_hour', 'awardVipHour', 'vip_hour'])
+  if (award !== null && award > 0 && award <= VIP_DAY_HOURS) ck.adHour = award
+  const total = num(['total'])
+  if (total !== null && total > 0 && total <= 100) ck.adTotal = Math.floor(total)
+  const done = num(['done'])
+  if (done !== null && done >= 0) ck.adDone = Math.max(Number(ck.adDone) || 0, Math.floor(done))
+  const remain = num(['remain'])
+  if (remain !== null && remain <= 0) ck.adDone = Math.max(Number(ck.adDone) || 0, ck.adTotal)
+  if (Number(r?.error_code) === 30002) ck.adDone = Math.max(Number(ck.adDone) || 0, ck.adTotal)
+  ck.adDone = Math.max(Number(ck.adDone) || 0, Number(ck.claims) || 0)
+  const adHour = Number(ck.adHour) > 0 ? Number(ck.adHour) : AD_VIP_HOURS_DEFAULT
+  ck.adHours = Math.max(Number(ck.adHours) || 0, ck.adDone * adHour)
+  return ck
 }
 
 /* ---------- 每日签到时间（一律按北京时间算） ---------- */
@@ -732,6 +850,7 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     // 没有可用凭证（还没导入 / 密钥换了 / 解密失败）：直接判为需要重新扫码，
     // 但只在当天第一次写一次，后面 tick 不再重复写 KV
     if (prev && prev.done && acc.error === RELOGIN_MSG) return { patch: {}, checkin: null, calls: 0 }
+    settleVipHours(ck)
     return {
       patch: { ok: false, error: RELOGIN_MSG },
       checkin: { ...ck, done: true, lastAt: Date.now() },
@@ -809,10 +928,18 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     if (Number(r?.status) === 1) {
       ck.claims += 1
       got += 1
+      // 服务端返回的 done/total/remain/award_vip_hour 才是真实计数与到账时长；
+      // 在 APP 里已经领过的次数也会体现在 done 里，这里以服务端为准。
+      mergeAdResponse(ck, r)
+      if (Number(ck.adDone) >= Number(ck.adTotal) || Number(r?.data?.remain) <= 0) {
+        ck.quota = true
+        ck.done = true
+      }
     } else if (Number(r?.error_code) === 30002) {
       // 今天次数已用光，属于正常完成
       ck.quota = true
       ck.done = true
+      mergeAdResponse(ck, r)
       break
     } else {
       ck.fails += 1
@@ -821,8 +948,9 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
     }
   }
 
-  if (ck.claims >= CLAIM_MAX) ck.done = true
+  if (ck.claims >= (Number(ck.adTotal) || CLAIM_MAX)) ck.done = true
   if (ck.fails >= FAIL_MAX) ck.done = true
+  settleVipHours(ck)
   ck.lastAt = Date.now()
 
   // 3) 收尾：写回当天状态
@@ -886,7 +1014,7 @@ async function applyAccountPatches(env, items, baseState = null) {
 }
 
 /** 新增 / 更新一个账号的凭证（扫码「加入自动签到」时调用） */
-async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
+async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy }) {
   const state = await readState(env)
   assertStateWritable(state)
   const accounts = state.accounts.slice()
@@ -905,11 +1033,13 @@ async function upsertAccount(env, { userid, nickname, tokenEnc, addedBy }) {
       checkin: keep ? prevCk : emptyCheckin(today),
       error: '',
       ...(nickname ? { nickname } : {}),
+      ...(avatar ? { avatar } : {}),
     }
   } else {
     accounts.push({
       userid: String(userid),
       nickname: nickname || '',
+      avatar: avatar || '',
       addedAt: new Date().toISOString(),
       addedBy: addedBy || 'user',
       tokenEnc,
@@ -965,6 +1095,11 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
           userid: acc.userid,
           nickname: acc.nickname || '',
           claims: r.checkin?.claims ?? null,
+          listen: r.checkin?.listen ?? null,
+          vipHours: r.checkin ? settleVipHours(r.checkin) : null,
+          adHours: r.checkin?.adHours ?? null,
+          adDone: r.checkin?.adDone ?? null,
+          adTotal: r.checkin?.adTotal ?? null,
           gained: Number(r.gained || 0),
           ok: r.patch.ok !== false,
           error: r.patch.error || '',
@@ -981,6 +1116,11 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
         userid: acc.userid,
         nickname: acc.nickname || '',
         claims: null,
+        listen: null,
+        vipHours: null,
+        adHours: null,
+        adDone: null,
+        adTotal: null,
         ok: false,
         error: (e && e.message) || '签到异常',
       })
@@ -1232,7 +1372,14 @@ export default {
         const sid = crypto.randomUUID()
         await env.STATE.put(
           sessionKey(sid),
-          JSON.stringify({ userid, tokenEnc: await sealToken(env, st.token), nickname, at: now }),
+          JSON.stringify({
+            userid,
+            tokenEnc: await sealToken(env, st.token),
+            nickname,
+            // 头像随一次性凭证带过去，点「加入签到」时写进账号记录，签到面板才能显示真实头像
+            avatar: (profile && profile.avatar) || '',
+            at: now,
+          }),
           { expirationTtl: SESSION_TTL }
         )
 
@@ -1316,6 +1463,7 @@ export default {
         const up = await upsertAccount(env, {
           userid: cred.userid,
           nickname: cred.nickname,
+          avatar: cred.avatar || '',
           tokenEnc,
           addedBy: admin ? 'admin' : 'user',
         })
@@ -1601,13 +1749,15 @@ export default {
         ])
         const today = cnDate()
         let todayClaims = 0
+        let todayVipHours = 0
         let full = 0
         let relogin = 0
         for (const a of state.accounts) {
           if (RELOGIN_RE.test(String(a.error || ''))) relogin += 1
           if (a.checkin && a.checkin.date === today) {
             todayClaims += Number(a.checkin.claims) || 0
-            if ((Number(a.checkin.claims) || 0) >= 8 || a.checkin.quota) full += 1
+            todayVipHours += settleVipHours({ ...a.checkin })
+            if ((Number(a.checkin.claims) || 0) >= (Number(a.checkin.adTotal) || CLAIM_MAX) || a.checkin.quota) full += 1
           }
         }
         // Cron 状态分两件事：心跳（还在跳）和最近一次真正干了活。
@@ -1636,6 +1786,7 @@ export default {
             today,
             accounts: state.accounts.length,
             todayClaims,
+            todayVipHours,
             full,
             relogin,
             stats: publicStats(state),
@@ -1677,6 +1828,16 @@ export default {
             // 资料刷新失败不影响账号列表
           }
         }
+        // 签到面板要显示真实头像：给缺头像的账号补拉一次（最多 4 个，失败隔 6 小时再试）
+        // 扫码用户只补自己名下账号，不替别人的账号打上游
+        try {
+          const skip = me.role === 'user' && me.session
+            ? new Set(state.accounts.map((a) => String(a.userid)).filter((id) => !me.session.userids.includes(id)))
+            : null
+          await refreshAccountAvatars(env, state, { limit: 4, skip })
+        } catch {
+          // 头像补拉失败不影响账号列表
+        }
         // 签到在 Worker 内就地推进，这里只需要告诉页面"有没有正在跑的批次"
         const now = Date.now()
         const active = state.accounts.some(
@@ -1690,7 +1851,14 @@ export default {
           cronLast = { raw: cronRaw }
         }
 
-        let accounts = state.accounts.map(stripSecret)
+        // 签到面板头像：优先用账号记录里存的头像，旧数据没有就借用会话资料里的头像
+        const sessionProfiles = (me.session && me.session.profiles) || {}
+        const withAvatar = (a) => {
+          const p = sessionProfiles[String(a.userid)]
+          const avatar = a.avatar || (p && p.avatar) || ''
+          return avatar ? { ...a, avatar } : a
+        }
+        let accounts = state.accounts.map(stripSecret).map(withAvatar)
         if (me.role !== 'admin') {
           const mine = new Set(me.session.userids)
           accounts = accounts.filter((a) => mine.has(String(a.userid))).map(stripAdminFields)

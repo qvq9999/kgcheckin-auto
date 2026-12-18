@@ -303,6 +303,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   background:#fff;color:var(--blueDeep);font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit
 }
 .addbtn:active{background:#F0F8FE}
+/* 「我的」页：继续添加账号按钮与上方账号信息卡留出呼吸间距 */
+#mePane #addMoreBtn{margin-top:12px}
 
 /* ================= 第 2 页：我的 / 管理 双面板 ================= */
 .pane{display:flex;flex-direction:column;flex:0 0 auto;min-height:0}
@@ -317,15 +319,21 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   border:1px solid rgba(208,50,58,.22);background:var(--err-bg);color:var(--err-fg)}
 .adel:active{background:#FBE3E4}
 .adel:disabled{opacity:.5;cursor:default}
-/* 我的页：图标版移除按钮，省横向空间 */
+/* 我的页：账号行里的移除按钮，胶囊样式与其他操作按钮统一，默认克制、交互时显红 */
 .adel.icon{
-  width:44px;height:44px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
-  border:1px solid rgba(26,157,232,.18);background:#F5FAFE;color:var(--muted);
-  transition:background .18s,color .18s,border-color .18s
+  width:auto;min-height:44px;padding:0 11px 0 9px;gap:5px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid rgba(208,50,58,.20);background:#FFF8F8;color:var(--err-fg);
+  font-size:12.5px;font-weight:500;font-family:inherit;line-height:1;
+  transition:background .18s,color .18s,border-color .18s,filter .18s
 }
-.adel.icon svg{display:block}
-.adel.icon:hover,.adel.icon:focus-visible{border-color:rgba(208,50,58,.28);background:var(--err-bg);color:var(--err-fg)}
-.adel.icon:active{background:#FBE3E4;color:var(--err-fg)}
+.adel.icon svg{display:block;flex:0 0 14px}
+.adel.icon:hover,.adel.icon:focus-visible{border-color:rgba(208,50,58,.32);background:var(--err-bg);color:var(--err-fg)}
+.adel.icon:active{background:#FBE3E4;color:var(--err-fg);filter:brightness(.98)}
+@media (max-width:360px){
+  .myrow .adel.icon{width:44px;padding:0;gap:0}
+  .myrow .adel.icon span{display:none}
+}
 /* 管理页：每日签到时间按钮 + 时间设置弹窗 */
 .item .right{display:flex;align-items:center;gap:6px}
 .asched{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:9px;cursor:pointer;font-size:12.5px;
@@ -518,7 +526,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .btn:hover:not(:disabled),.guestbtn:hover,.resbtn:hover:not(:disabled),.cfgsave:hover:not(:disabled),.modalactions .ok:hover:not(:disabled){filter:brightness(1.07)}
 .btn:active:not(:disabled),.guestbtn:active,.resbtn:active:not(:disabled),.cfgsave:active:not(:disabled){transform:translateY(1px)}
-.addbtn:hover,.ghostbtn:hover,.cfgreset:hover,.modalactions button:not(.ok):hover{background:#F5FAFE}
+.addbtn:hover,.ghostbtn:hover,.cfgreset:hover{background:#F5FAFE}
+.modalactions button:not(.ok):hover{background:var(--soft)}
 .iconbtn:hover,.modalx:hover{background:#F0F8FE}
 .rbtn:hover{background:rgba(255,255,255,.30)}
 .headlog:hover,.headsched:hover,.asched:hover,.schedpresets button:hover,.schedfoot button:hover,
@@ -526,47 +535,41 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .btn:disabled,.guestbtn:disabled,.addbtn:disabled,.ghostbtn:disabled,.rbtn:disabled,.cfgreset:disabled,
 .modalactions button:disabled,.logfilters button:disabled,.logfoot button:disabled{opacity:.55;cursor:not-allowed}
 
-/* ================= 弹窗 / 提示 ================= */
+/* ================= 弹窗 / 提示 =================
+   全站弹窗统一基础：退出登录、移除账号以及后续新增弹窗都直接继承
+   .modalbox / .modalactions / .cfmdesc，不再按弹窗 id 单独写一套样式。 */
 .modal{position:fixed;inset:0;z-index:60;background:rgba(6,40,64,.46);
   display:flex;align-items:center;justify-content:center;padding:24px}
-.modalbox{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:330px}
-.modalbox h3{font-size:15px;font-weight:600;margin:0 0 10px}
+.modalbox{
+  background:#fff;border-radius:20px;padding:22px 20px 18px;width:100%;max-width:330px;
+  box-shadow:0 18px 44px rgba(22,110,166,.22),0 0 0 1px rgba(26,157,232,.08);
+}
+.modalbox h3{font-size:16px;font-weight:600;letter-spacing:.2px;color:var(--text);margin:0 0 8px}
 .modalbox .who{font-size:14px;margin:0}
 .modalbox .who b{font-weight:600}
 .modalbox .id{font-size:12px;color:var(--faint);margin:2px 0 0}
-.modalbox .warn{font-size:12px;color:var(--err-fg);margin:12px 0 0;line-height:1.55}
-.modalactions{display:flex;gap:8px;margin-top:16px}
-.modalactions button{flex:1;height:44px;border-radius:11px;font-size:14px;cursor:pointer;
-  border:1px solid rgba(26,157,232,.22);background:#fff;color:var(--text)}
-.modalactions .ok{background:var(--err-fg);color:#fff;border-color:var(--err-fg)}
-.modalactions .ok.primary{background:var(--grad-btn);border-color:var(--blueDeep)}
-.modalbox .cfmdesc{font-size:12.5px;color:var(--muted);margin:0;line-height:1.6}
-/* 退出登录确认：与整站蓝色主题一致 */
-#confirm .modalbox{
-  padding:22px 20px 18px;border-radius:20px;
-  box-shadow:0 18px 44px rgba(22,110,166,.22),0 0 0 1px rgba(26,157,232,.08);
-}
-#confirm .modalbox h3{font-size:16px;font-weight:600;letter-spacing:.2px;color:var(--text);margin:0 0 8px}
-#confirm .cfmdesc{font-size:12.5px;line-height:1.75;color:var(--muted)}
-#confirm .modalactions{gap:10px;margin-top:18px}
-#confirm .modalactions button{
-  height:44px;border-radius:13px;font-size:14px;font-weight:500;font-family:inherit;
+.modalbox .warn{font-size:12.5px;color:var(--muted);margin:12px 0 0;line-height:1.75}
+.modalbox .cfmdesc{font-size:12.5px;color:var(--muted);margin:0;line-height:1.75;white-space:pre-line}
+.modalactions{display:flex;gap:10px;margin-top:18px}
+.modalactions button{
+  flex:1;height:44px;border-radius:13px;font-size:14px;font-weight:500;font-family:inherit;cursor:pointer;
   border:1px solid rgba(26,157,232,.22);background:#F5FAFE;color:var(--muted);
   transition:background .18s,border-color .18s,box-shadow .18s
 }
-#confirm .modalactions button:active{background:var(--soft)}
-#confirm .modalactions .ok{
+.modalactions button:active{background:var(--soft)}
+.modalactions .ok{
   border-color:transparent;color:#fff;
   background:var(--grad-danger);
   box-shadow:0 8px 18px rgba(208,50,58,.24)
 }
-#confirm .modalactions .ok.primary{
+.modalactions .ok.primary{
   background:var(--grad-btn);
   box-shadow:0 8px 18px rgba(26,157,232,.28)
 }
-#confirm .modalactions .ok:active{filter:brightness(.97)}
+.modalactions .ok:active{filter:brightness(.97)}
 /* 扫码窗口：二维码统一在弹窗里展示 */
-.qrmodal{position:relative;max-width:340px;padding:16px}
+.qrmodal{position:relative;max-width:340px}
+.modalbox.qrmodal{padding:16px}
 .qrmodal .qrcard{padding:0;margin-top:0}
 .qrmodal .qctop{padding-right:46px}
 .qrmodal .note{margin-top:12px}
@@ -579,7 +582,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 /* ================= 运行日志窗口 ================= */
 .logmodal{
   position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;
-  max-height:min(84vh,680px);padding:0;overflow:hidden;border-radius:18px;background:#fff;
+  max-height:min(84vh,680px);padding:0;overflow:hidden;background:#fff;
 }
 .logtop{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px 12px}
 .logtop h3{margin:0;font-size:15.5px;font-weight:600}
@@ -736,7 +739,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   #mePane{grid-template-columns:minmax(0,436px) minmax(0,1fr);
     grid-template-areas:"me list" "add list" "success list"}
   #meCard,#meEmpty{grid-area:me}
-  #addMoreBtn{grid-area:add;margin:0}
+  #mePane #addMoreBtn{grid-area:add;margin:0}
   #successCard{grid-area:success;margin:0}
   #myListCard{grid-area:list;margin-top:0;max-height:none;overflow:visible}
   #myListCard .list{max-height:none;overflow:visible}
@@ -753,12 +756,16 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   #meVip{font-size:13.5px}
   .meempty{padding:34px 20px}
   .addbtn{height:44px;font-size:14px}
-  #adminPane{grid-template-columns:minmax(0,1fr) 392px;
-    grid-template-areas:"accounts cfg" "foot cfg"}
+  /* 管理页：数据调整（扫码用户权限）固定在最上面，账号列表排在下面 */
+  #adminPane{grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"cfg" "accounts" "foot"}
+  #adminPane .cfgcard{grid-area:cfg;margin-top:0;align-self:start;position:sticky;top:-26px;z-index:6;
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  #adminPane .cfgcard > *{grid-column:1/-1}
+  #adminPane .cfgcard > .cfgrow{grid-column:auto;border-top:none;padding-top:2px}
   #adminPane .adm{grid-area:accounts;margin-top:0}
   #adminPane .adm .list{overflow:visible;max-height:none}
   #adminFoot{grid-area:foot;margin:0}
-  #adminPane .cfgcard{grid-area:cfg;margin-top:0;align-self:start;position:sticky;top:0}
   .cfgcard{padding:18px}
   .cfgrow{padding:11px 0}
   .cfgrow .k b{font-size:13px}
@@ -805,7 +812,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   .gfoot{margin:0;padding-top:22px;font-size:12px}
 
   /* ---------- 弹窗 / 提示 ---------- */
-  .modalbox{max-width:378px;padding:22px}
+  .modalbox{max-width:378px}
   .qrmodal{max-width:360px}
   .toast{bottom:32px;font-size:13px}
 }
@@ -814,8 +821,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 @media (min-width:1000px) and (max-width:1199px){
   .page{padding:22px 26px 26px 282px}
   #mePane{grid-template-columns:minmax(0,1fr);grid-template-areas:"me" "add" "success" "list"}
-  #adminPane{grid-template-columns:minmax(0,1fr);grid-template-areas:"accounts" "foot" "cfg"}
-  #adminPane .cfgcard{position:static}
+  #adminPane{grid-template-columns:minmax(0,1fr);grid-template-areas:"cfg" "accounts" "foot"}
+  #adminPane .cfgcard{position:sticky;top:-22px}
   .item{padding:10px 14px}
   .listhead{padding:10px 14px}
 }
@@ -923,7 +930,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.3v3.6M8 5v.1"/></svg>
               已验证但还没加入签到
             </div>
-            <p class="pd">这些账号你已经扫码确认过身份，但还没加入自动签到。重新扫码即可加入。</p>
+            <p class="pd">这些账号你已经扫码确认过身份，但还没加入自动签到（可能是旧版本登录残留）。再扫一次即可自动加入并检查今日签到。</p>
             <div id="pendingList"></div>
           </div>
 
@@ -1036,26 +1043,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
           <!-- ============ 管理员：同一页改成管理面板 ============ -->
           <div class="pane" id="adminPane" hidden>
-            <div class="card listcard adm">
-              <div class="listhead">
-                <span class="t">全部账号 <b id="adminTotal">0</b></span>
-                <span class="right">
-                  <button class="headlog" id="adminLogs" type="button" title="查看运行日志">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
-                    运行日志
-                  </button>
-                  <button class="headsched" id="adminSched" type="button">统一时间</button>
-                  <span class="time" id="adminTime">—</span>
-                  <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
-                  </button>
-                </span>
-              </div>
-              <div class="list" id="adminList"></div>
-            </div>
-            <p class="admfoot" id="adminFoot" aria-live="polite"></p>
-
-            <!-- 扫码用户权限：管理员可视化调每日加号次数与单 IP 账号数 -->
+            <!-- 数据调整（扫码用户权限）：放在最上面，账号列表在下面 -->
             <div class="card cfgcard">
               <div class="cfghead">
                 <span class="t">
@@ -1103,6 +1091,25 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               </div>
               <p class="cfgnote" id="cfgNote" aria-live="polite"></p>
             </div>
+
+            <div class="card listcard adm">
+              <div class="listhead">
+                <span class="t">全部账号 <b id="adminTotal">0</b></span>
+                <span class="right">
+                  <button class="headlog" id="adminLogs" type="button" title="查看运行日志">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
+                    运行日志
+                  </button>
+                  <button class="headsched" id="adminSched" type="button">统一时间</button>
+                  <span class="time" id="adminTime">—</span>
+                  <button class="iconbtn" id="adminReload" title="刷新" aria-label="刷新账号列表">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.85-4.07"/><path d="M13.7 2.4v3.05h-3.05" stroke-linejoin="round"/></svg>
+                  </button>
+                </span>
+              </div>
+              <div class="list" id="adminList"></div>
+            </div>
+            <p class="admfoot" id="adminFoot" aria-live="polite"></p>
           </div><!-- /adminPane -->
         </div>
       </section>
@@ -1135,19 +1142,6 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   </div>
 
   <!-- ============ 弹窗 / 提示 ============ -->
-  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
-    <div class="modalbox">
-      <h3 id="modalTitle">删除这个账号？</h3>
-      <p class="who" id="modalWho"></p>
-      <p class="id" id="modalId"></p>
-      <p class="warn" id="modalWarn">删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。</p>
-      <div class="modalactions">
-        <button id="modalCancel" type="button">取消</button>
-        <button class="ok" id="modalOk" type="button">确认删除</button>
-      </div>
-    </div>
-  </div>
-
   <!-- ============ 扫码窗口（所有登录二维码都在这里展示） ============ -->
   <div class="modal" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
     <div class="modalbox qrmodal">
@@ -1182,7 +1176,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
       <div class="note">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v3.4M8 5.1v.1" stroke-linecap="round"/></svg>
-        <p>扫码只是确认「你是这个酷狗账号的主人」，不占加号额度。账号还没加入自动签到时，扫码后点「加入自动签到」即可；重复扫同一账号不会重复添加。</p>
+        <p>扫码确认身份后会自动加入签到名单，并立即检查今天的签到（没签会自动补签），无需再手动点「加入签到」。新账号才占加号额度，重复扫同一账号不会重复添加。</p>
       </div>
     </div>
   </div>
@@ -1324,7 +1318,7 @@ function toast(text, isErr = false) {
 }
 
 /* ================= 弹窗焦点管理 ================= */
-const MODAL_IDS = ['confirm', 'logModal', 'modal', 'schedModal', 'qrModal'];
+const MODAL_IDS = ['confirm', 'logModal', 'schedModal', 'qrModal'];
 let modalReturnFocus = null;
 
 function anyModalOpen() {
@@ -1534,7 +1528,7 @@ function renderPending() {
   pend.forEach((c) => {
     const row = el('div', 'prow');
     row.appendChild(el('div', 'pname', (c.nickname || '（未获取昵称）') + ' · ' + maskId(c.userid)));
-    const btn = el('button', 'pbtn', '扫码加入');
+    const btn = el('button', 'pbtn', '重新扫码加入');
     btn.type = 'button';
     btn.addEventListener('click', () => { setTab(1, true); openQr(); });
     row.appendChild(btn);
@@ -1729,7 +1723,7 @@ function renderMe() {
         }
         right.appendChild(el('span', 'chip ' + s.level, s.label));
       } else {
-        const btn = el('button', 'act', '扫码加入');
+        const btn = el('button', 'act', '重新扫码加入');
         btn.type = 'button';
         btn.addEventListener('click', openQr);
         right.appendChild(btn);
@@ -1742,7 +1736,7 @@ function renderMe() {
         rm.type = 'button';
         rm.title = '移除这个账号';
         rm.setAttribute('aria-label', '移除这个账号');
-        rm.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.7 3.3V2.7a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1v.6"/><path d="M3.4 4.4h9.2"/><path d="M4.6 4.4l.5 8.1a1.4 1.4 0 0 0 1.4 1.3h4a1.4 1.4 0 0 0 1.4-1.3l.5-8.1"/><path d="M6.7 7v4M9.3 7v4"/></svg>';
+        rm.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.7 3.3V2.7a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1v.6"/><path d="M3.4 4.4h9.2"/><path d="M4.6 4.4l.5 8.1a1.4 1.4 0 0 0 1.4 1.3h4a1.4 1.4 0 0 0 1.4-1.3l.5-8.1"/><path d="M6.7 7v4M9.3 7v4"/></svg><span>移除</span>';
         rm.addEventListener('click', () => askDelete(acc || { userid: c.userid, nickname: c.nickname }));
         row.appendChild(rm);
       }
@@ -1886,16 +1880,47 @@ function signStateText(a, today) {
   return st.detail ? st.label + ' · ' + st.detail : st.label;
 }
 
-/** 今日领取进度：后台每 5 分钟领一次，8 次领满 */
+/** 把小时数格式化成「X 天 Y 小时」：满 24 小时按天显示 */
+function fmtVipHours(h) {
+  const n = Number(h);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const days = Math.floor(n / 24);
+  const hours = Math.round((n - days * 24) * 10) / 10;
+  if (days && hours) return `${days} 天 ${hours} 小时`;
+  if (days) return `${days} 天`;
+  return `${hours} 小时`;
+}
+
+/**
+ * 当天实际到账的 VIP 小时数（与后端 checkinVipHours/settleVipHours 同口径）：
+ * 听歌 +1 天（24h），看广告每次 +3 小时、8 次共 +1 天；旧数据没 vipHours 时按次数折算。
+ */
+function checkinVipHours(ck) {
+  if (!ck || ck.date !== todayStr()) return 0;
+  if (ck.vipHours !== undefined && ck.vipHours !== null && Number.isFinite(Number(ck.vipHours))) {
+    const v = Number(ck.vipHours);
+    if (v > 0) return v;
+  }
+  const adHour = Number(ck.adHour) > 0 ? Number(ck.adHour) : 3;
+  const adTotal = Number(ck.adTotal) > 0 ? Number(ck.adTotal) : 8;
+  const doneRaw = Math.max(Number(ck.adDone) || 0, Number(ck.claims) || 0);
+  const adDone = ck.quota || doneRaw >= adTotal ? adTotal : doneRaw;
+  const listen = ck.listen === 1 || ck.listen === 2 ? 24 : 0;
+  return listen + adDone * adHour;
+}
+
+/** 今日实际到账的 VIP 天数说明（听歌 1 天 + 广告 8 次共 1 天 = 2 天） */
 function claimText(a, today) {
   const ck = a && a.checkin;
   if (!ck || ck.date !== today || ck.authInvalid) return '';
-  const n = Number(ck.claims) || 0;
-  if (ck.quota || n >= 8) {
-    return n > 0 ? `今日已领 ${n} 次（已领满）` : '今日已领满（此前已领过）';
-  }
-  if (n > 0) return ck.done ? `今日已领 ${n}/8` : `今日已领 ${n}/8 · 后台继续领取`;
-  return '';
+  const hours = checkinVipHours(ck);
+  if (hours <= 0) return '';
+  const text = fmtVipHours(hours);
+  const adDone = Math.min(Number(ck.adTotal) || 8, Math.max(Number(ck.adDone) || 0, Number(ck.claims) || 0));
+  const adTotal = Number(ck.adTotal) > 0 ? Number(ck.adTotal) : 8;
+  const full = ck.quota || adDone >= adTotal;
+  if (full) return `今日到账 ${text}（听歌 + 广告 ${adTotal} 次已领满）`;
+  return `今日到账 ${text} · 后台继续领取`;
 }
 
 /** 现在北京时间是当天第几分钟 */
@@ -1998,8 +2023,8 @@ function render() {
     matched.forEach((a, i) => {
       const s = st.get(String(a.userid));
       const item = el('div', 'item' + (q ? ' hit' : ''));
-      const av = el('div', 'avatar', (a.nickname || '?').slice(0, 1));
-      av.style.background = avatarOf(a.nickname, i);
+      // 真实头像优先；没有 / 加载失败时 mkAvatar 会用昵称首字渐变兜底
+      const av = mkAvatar({ avatar: a.avatar }, a.nickname, i);
       const body = el('div', 'body');
       body.appendChild(el('div', 'name', a.nickname || '（未获取昵称）'));
       const vip = vipState(a.vipExpiry, today);
@@ -2071,8 +2096,7 @@ function renderAdmin() {
 
   all.forEach((a, i) => {
     const item = el('div', 'item');
-    const av = el('div', 'avatar', (a.nickname || '?').slice(0, 1));
-    av.style.background = avatarOf(a.nickname, i);
+    const av = mkAvatar({ avatar: a.avatar }, a.nickname, i);
 
     const body = el('div', 'body');
     const nameRow = el('div', 'name');
@@ -2187,10 +2211,6 @@ async function saveSchedule(opts = {}) {
   }
 }
 
-let deletingTarget = null;
-/** 当前删除动作是不是扫码用户移除自己的账号（决定文案与后续刷新路径） */
-let deletingSelf = false;
-
 /* ================= 运行日志窗口 =================
  * 数据来自 GET /api/logs（仅管理员）：events 是最近的运行事件，
  * runtime 是当前服务端状态（今日领取、Cron 最近一次、配额、版本）。
@@ -2232,8 +2252,11 @@ function logUsersLine(e) {
       if (!u.ok && u.error) {
         return /失效|过期|不存在/i.test(String(u.error)) ? `${name} 凭证失效` : `${name} ${cut(u.error, 14)}`;
       }
-      if (u.claims === null || u.claims === undefined) return `${name} 已推进`;
-      return `${name} 今日 ${u.claims}/8`;
+      const h = Number(u.vipHours) > 0
+        ? Number(u.vipHours)
+        : ((u.listen === 1 || u.listen === 2) ? 24 : 0) + (Number(u.claims) || 0) * 3;
+      if (!h) return `${name} 已推进`;
+      return `${name} 今日到账 ${fmtVipHours(h)}`;
     })
     .join(' · ');
 }
@@ -2282,7 +2305,7 @@ function renderLogs() {
     addChip('定时任务还没跑过', 'warn');
   }
   addChip('版本 ' + (logState.version || '—'));
-  if (rt.todayClaims != null) addChip('今日领取 ' + rt.todayClaims + ' 次');
+  if (rt.todayVipHours != null) addChip('今日到账 ' + fmtVipHours(rt.todayVipHours));
   if (rt.guest) addChip(`游客 ${rt.guest.dailyLimit} 次/天 · ${rt.guest.acctLimit} 个/IP`);
   addChip(rt.customSchedule ? `${rt.customSchedule} 个账号定了时间` : '全部默认 00:00');
   addChip(rt.acctKeySet ? '凭证加密：独立密钥' : '凭证加密：口令派生');
@@ -2362,26 +2385,23 @@ function closeLogs() {
   restoreModalFocus();
 }
 
-function askDelete(acc) {
-  deletingTarget = acc;
-  deletingSelf = role !== 'admin';
-  $('modalTitle').textContent = deletingSelf ? '移除这个账号？' : '删除这个账号？';
-  $('modalWho').textContent = '账号：' + (acc.nickname || '（未获取昵称）');
-  $('modalId').textContent = 'userid：' + maskId(acc.userid);
-  $('modalWarn').textContent = deletingSelf
-    ? '移除后这个账号的登录凭证和签到记录会从服务器删除，不再自动签到，网页里也不再显示。要恢复重新扫码即可。'
-    : '删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。';
-  $('modalOk').textContent = deletingSelf ? '确认移除' : '确认删除';
-  rememberModalFocus();
-  $('modal').hidden = false;
-  setTimeout(() => { try { $('modalCancel').focus(); } catch (_) {} }, 30);
-}
-
-function closeModal() {
-  $('modal').hidden = true;
-  deletingTarget = null;
-  deletingSelf = false;
-  restoreModalFocus();
+/**
+ * 删除 / 移除账号的二次确认。
+ * 复用退出登录的通用确认弹窗（#confirm），保持全站弹窗样式一致。
+ */
+async function askDelete(acc) {
+  const self = role !== 'admin';
+  const who = acc.nickname || '（未获取昵称）';
+  const ok = await confirmDialog({
+    title: self ? '移除这个账号？' : '删除这个账号？',
+    desc: `账号：${who}\nuserid：${maskId(acc.userid)}\n\n` + (self
+      ? '移除后这个账号的登录凭证和签到记录会从服务器删除，不再自动签到，网页里也不再显示。要恢复重新扫码即可。'
+      : '删除后该账号的登录凭证和签到记录会从服务器移除，不再自动签到；需要重新扫码才能恢复。'),
+    okText: self ? '确认移除' : '确认删除',
+    danger: true,
+  });
+  if (!ok) return;
+  await confirmDelete(acc, self);
 }
 
 /* ================= 通用二次确认 ================= */
@@ -2414,13 +2434,9 @@ function closeConfirm(result) {
   if (resolve) resolve(Boolean(result));
 }
 
-async function confirmDelete() {
-  const acc = deletingTarget;
+async function confirmDelete(acc, self) {
   if (!acc) return;
-  const self = deletingSelf;
   const userid = String(acc.userid);
-  $('modalOk').disabled = true;
-  closeModal();
 
   deleting.add(userid);
   if (!self) renderAdmin();
@@ -2460,9 +2476,7 @@ async function confirmDelete() {
     deleting.delete(userid);
     if (!self) renderAdmin();
     if (String(e.message) !== 'unauthorized') toast('删除失败：' + (e.message || '网络错误'), true);
-  } finally {
-    $('modalOk').disabled = false;
-  }
+  } finally { /* 删除结果以 toast 提示 */ }
 }
 
 /* ================= 拉取账号 ================= */
@@ -2682,7 +2696,8 @@ async function pollStatus(gen = qrGen) {
 
 /**
  * 扫码成功：身份已经由服务端确认（Cookie 会话），这里只负责界面。
- * 认领查看不占额度；只有点「加入自动签到」才走 commit。
+ * 扫码成功后自动加入签到名单并检查当天签到（无需再手动点「加入自动签到」）；
+ * 已在名单内的账号只刷新查看状态，凭证失效时自动更新凭证并重新签到。
  */
 async function onVerified(data, gen) {
   if (gen !== undefined && gen !== qrGen) return;
@@ -2724,22 +2739,22 @@ async function onVerified(data, gen) {
     needsRelogin: Boolean(data.needsRelogin),
   };
 
-  if (!data.inList) {
-    setAddState('info', '已确认身份', '待加入', '这个账号还没加入自动签到');
+  if (!data.inList || data.needsRelogin) {
+    // 新账号 / 凭证失效：扫码确认后直接自动加入签到，不再要求用户手动点按钮
+    if (!data.inList) {
+      setAddState('info', '已确认身份', '自动加入中', '正在加入签到名单并检查今日签到');
+    } else {
+      setAddState('err', '登录凭证已失效', '自动更新中', '正在更新凭证并重新签到');
+    }
     showResult(
-      `已确认身份「${who}」`,
-      '该账号尚未加入自动签到。加入后每天自动领取 VIP。',
-      '待加入', 'wait',
-      '加入自动签到', commitPending
+      data.needsRelogin ? `正在自动更新「${who}」的登录凭证` : `正在自动加入「${who}」`,
+      data.needsRelogin
+        ? '登录凭证已失效，正在自动更新凭证并重新检查今天的签到…'
+        : '正在加入签到名单，并检查今天的签到情况（没签会自动补签）…',
+      '处理中', 'wait', null
     );
-  } else if (data.needsRelogin) {
-    setAddState('err', '登录凭证已失效', '待更新', '更新后立即重新签到');
-    showResult(
-      `已确认身份「${who}」`,
-      '该账号的登录凭证已失效，更新后立即重新签到。',
-      '需更新', 'err',
-      '更新登录凭证', commitPending
-    );
+    await commitPending({ auto: true, relogin: Boolean(data.needsRelogin) });
+    return;
   } else {
     setAddState('ok', '已确认身份', '已登录', '可在签到看板查看该账号');
     showResult(
@@ -2753,8 +2768,11 @@ async function onVerified(data, gen) {
   await loadAccounts({ silent: true });
 }
 
-/** 把账号加入签到列表（凭证直接加密入库，服务端当场签一次） */
-async function commitPending() {
+/**
+ * 把账号加入签到列表（凭证直接加密入库，服务端当场检查并补签）。
+ * @param {{auto?: boolean, relogin?: boolean}} opts auto=扫码后自动加入（失败时提供重试）
+ */
+async function commitPending(opts = {}) {
   const p = pendingCommit;
   if (!p) return;
   const btn = $('successBtn');
@@ -2765,11 +2783,11 @@ async function commitPending() {
     pendingCommit = null;
     const who = p.nickname || (res && res.nickname) || maskId(p.userid);
     if (res && res.existed) {
-      setAddState('ok', '登录已更新', '已更新', '已刷新该账号的登录凭证，正在重新签到');
-      showResult(`「${who}」登录凭证已更新`, '未新增账号条目，正在用新凭证重新签到…', '处理中', 'wait', null);
+      setAddState('ok', '登录已更新', '已更新', '已自动刷新该账号的登录凭证，正在重新签到');
+      showResult(`已自动更新「${who}」的登录凭证`, '未新增账号条目，正在用新凭证检查并补签今天的签到…', '处理中', 'wait', null);
     } else {
-      setAddState('ok', '加入成功', '已提交', '正在签到该账号');
-      showResult(`已加入「${who}」`, '正在签到该账号…', '处理中', 'wait', null);
+      setAddState('ok', '已自动加入签到', '已加入', '正在检查今天的签到情况');
+      showResult(`已自动加入「${who}」`, '正在检查今天的签到情况，没签会自动补签…', '处理中', 'wait', null);
     }
     await loadAccounts({ silent: true });
     startCheckinPolling(String((res && res.userid) || p.userid));
@@ -2777,7 +2795,12 @@ async function commitPending() {
     btn.disabled = false;
     if (e.body && e.body.quota) { quota = e.body.quota; renderQuota(); }
     if (String(e.message) === 'unauthorized') return;
-    showResult('加入失败', e.message || '请重试', '失败', 'err', '重试', commitPending);
+    showResult(
+      opts.auto ? '自动加入失败' : '加入失败',
+      (e.message || '请重试') + '；可以点「重试」再加入，或重新扫码。',
+      '失败', 'err',
+      '重试', () => commitPending(opts)
+    );
   }
 }
 
@@ -2795,16 +2818,24 @@ function startCheckinPolling(userid) {
       if (acc && acc.lastCheckin === todayStr()) {
         clearInterval(checkTimer); checkTimer = null;
         const ok = acc.ok !== false;
-        const label = ok ? (acc.note === 'already' ? '今日已领' : '签到成功') : '签到失败';
+        const got = checkinVipHours(acc.checkin);
+        const gotText = got > 0 ? `今日到账 ${fmtVipHours(got)}` : '';
+        const label = ok ? (gotText || (acc.note === 'already' ? '今日已领' : '签到成功')) : '签到失败';
+        const full = acc.checkin && (acc.checkin.quota || Number(acc.checkin.adDone || 0) >= Number(acc.checkin.adTotal || 8));
+        const desc = !ok
+          ? `该账号签到未成功，其他账号不受影响；${acc.error || '稍后会自动重试'}`
+          : (full
+              ? `${gotText} · ${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒`
+              : `${gotText} · 广告 ${Math.min(Number(acc.checkin?.adTotal) || 8, Number(acc.checkin?.adDone) || 0)}/${Number(acc.checkin?.adTotal) || 8}，后台继续领取 · ${fmtVip(acc.vipExpiry)}`);
         showResult(
           `${acc.nickname || '该账号'} · ${label}`,
-          ok ? `${fmtVip(acc.vipExpiry)} · 用时 ${secs} 秒` : `该账号签到未成功，其他账号不受影响；${acc.error || '稍后会自动重试'}`,
+          desc,
           label, ok ? 'ok' : 'err',
           '查看签到看板', () => setTab(0)
         );
         return;
       }
-      $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（每天 8 次，后台每 5 分钟自动领一次）`;
+      $('successDesc').textContent = `正在签到该账号… 已用 ${secs} 秒（听歌 1 天 + 广告 8 次共 1 天，后台每 5 分钟自动领一次）`;
       if (secs > 360) {
         clearInterval(checkTimer); checkTimer = null;
         $('successDesc').textContent = '已加入，签到会在后台继续，稍后点「刷新账号列表」查看';
@@ -3037,8 +3068,6 @@ $('qrClose').addEventListener('click', closeQr);
 // 扫码窗口点空白处不关闭（避免扫码途中误触）；右上角 × 与 Esc 可关闭
 $('reloadBtn').addEventListener('click', manualRefresh);
 $('adminReload').addEventListener('click', manualRefresh);
-$('modalCancel').addEventListener('click', closeModal);
-$('modalOk').addEventListener('click', confirmDelete);
 $('adminSched').addEventListener('click', () => openSchedule(null));
 $('adminLogs').addEventListener('click', openLogs);
 $('logClose').addEventListener('click', closeLogs);
@@ -3065,7 +3094,6 @@ $('schedAll').addEventListener('change', () => {
   $('schedNow').disabled = schedTarget === 'all' || $('schedAll').checked;
 });
 $('schedModal').addEventListener('click', (e) => { if (e.target === $('schedModal')) closeSchedule(); });
-$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
 $('cfmCancel').addEventListener('click', () => closeConfirm(false));
 $('cfmOk').addEventListener('click', () => closeConfirm(true));
 $('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) closeConfirm(false); });
@@ -3089,7 +3117,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('confirm').hidden) closeConfirm(false);
   else if (!$('logModal').hidden) closeLogs();
-  else if (!$('modal').hidden) closeModal();
   else if (!$('schedModal').hidden) closeSchedule();
   else if (!$('qrModal').hidden) closeQr();
 });
