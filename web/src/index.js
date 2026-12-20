@@ -17,6 +17,8 @@
 //   POST /api/commit        用一次性凭证把账号加入签到列表（凭证加密入库，Worker 自己签）
 //   GET  /api/accounts      账号元数据：管理员全部，扫码用户只看自己验证过的
 //   POST /api/remove        删除账号（管理员任意账号 / 扫码用户自己的账号）→ 直接从 KV 删除
+//   GET  /api/announcements 公开读取已发布公告（登录后的主页面拉取）
+//   GET/POST /api/admin/announcements  公告管理：列表 + create/update/publish/repush/unpublish/delete（仅管理员）
 //   POST /api/logout        退出扫码登录（写注销标记 + 清 Cookie）
 //   GET/POST /api/guest-config  扫码用户配额与总账号上限（仅管理员）
 //   POST /internal/import   一次性把旧 USERINFO 里的凭证导入（Bearer SYNC_TOKEN）
@@ -45,7 +47,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-20-c'
+const APP_VERSION = '2026-12-20-e'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1498,6 +1500,173 @@ async function logSignin(env, details, src) {
   })
 }
 
+/* ---------- 公告：公开读取已发布公告；管理员在 /api/admin/announcements 写、发、改、撤、删 ---------- */
+
+const ANN_KEY = 'announcements'
+const ANN_LOCK_KEY = 'ann:lock'
+const ANN_LOCK_TTL = 60
+const ANN_LOCK_LEASE_MS = 15000
+const ANN_LOCK_WAIT_MS = 1800
+const ANN_MAX_ITEMS = 50
+const ANN_TITLE_MAX = 80
+const ANN_CONTENT_MAX = 4000
+const ANN_LINK_MAX = 1000
+const ANN_WAIT_DEFAULT = 5
+const ANN_WAIT_MAX = 60
+const ANN_FREQUENCIES = ['once', 'always']
+const ANN_STATUSES = ['draft', 'published', 'withdrawn']
+
+function annFail(message, status = 400, code = '') {
+  const e = new Error(message)
+  e.status = status
+  if (code) e.code = code
+  return e
+}
+
+/** 只接受 http/https 的绝对地址；不允许带账号口令，也不允许空白/控制字符。 */
+function cleanAnnLink(raw) {
+  const s = String(raw ?? '').trim()
+  if (!s) return ''
+  if (s.length > ANN_LINK_MAX) throw annFail(`分享链接最长 ${ANN_LINK_MAX} 个字符`)
+  if (/[\s\u0000-\u001f\u007f]/.test(s)) throw annFail('分享链接不能包含空格或控制字符')
+  let u
+  try {
+    u = new URL(s)
+  } catch {
+    throw annFail('分享链接格式不正确，请填写以 http:// 或 https:// 开头的完整网址')
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw annFail('分享链接只支持 http:// 或 https:// 开头的网址')
+  if (u.username || u.password) throw annFail('分享链接不能包含账号或口令信息')
+  if (u.href.length > ANN_LINK_MAX) throw annFail(`分享链接最长 ${ANN_LINK_MAX} 个字符`)
+  return u.href
+}
+
+function cleanAnnText(raw, max, label, { singleLine = false } = {}) {
+  let s = String(raw ?? '').replace(/\r\n?/g, '\n')
+  if (singleLine) s = s.replace(/[\s\u0000-\u001f\u007f]+/g, ' ')
+  else s = s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+  s = s.trim()
+  if (!s) throw annFail(`请填写公告${label}`)
+  if (Array.from(s).length > max) throw annFail(`公告${label}最长 ${max} 个字符`)
+  return s
+}
+
+function cleanAnnWait(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback
+  const n = typeof raw === 'number' ? raw : (typeof raw === 'string' ? Number(raw.trim()) : NaN)
+  if (!Number.isInteger(n) || n < 0 || n > ANN_WAIT_MAX) {
+    throw annFail(`强制阅读时间需为 0–${ANN_WAIT_MAX} 之间的整数秒`)
+  }
+  return n
+}
+
+/** 把请求体规范成可入库的字段；base 存在时表示更新，缺省字段沿用旧值。 */
+function normalizeAnnouncement(body, base = null) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k)
+  const pick = (k, fallback) => (has(k) ? body[k] : (base && base[k] !== undefined ? base[k] : fallback))
+  const title = cleanAnnText(pick('title', ''), ANN_TITLE_MAX, '标题', { singleLine: true })
+  const content = cleanAnnText(pick('content', ''), ANN_CONTENT_MAX, '正文')
+  const link = cleanAnnLink(pick('link', ''))
+  const waitSeconds = cleanAnnWait(pick('waitSeconds', undefined), base && base.waitSeconds !== undefined ? base.waitSeconds : ANN_WAIT_DEFAULT)
+  const frequencyRaw = pick('frequency', 'once')
+  if (!ANN_FREQUENCIES.includes(frequencyRaw)) throw annFail('展示频率只能选择「仅展示一次」或「每次打开都展示」')
+  return { title, content, link, waitSeconds, frequency: frequencyRaw }
+}
+
+function sortAdminAnnouncements(items) {
+  return items.slice().sort((a, b) => {
+    const rank = (s) => (s === 'published' ? 0 : 1)
+    const r = rank(a.status) - rank(b.status)
+    if (r) return r
+    return (Date.parse(b.updatedAt || b.createdAt || '') || 0) - (Date.parse(a.updatedAt || a.createdAt || '') || 0)
+  })
+}
+
+async function readAnnouncements(env) {
+  const raw = await env.STATE.get(ANN_KEY)
+  if (!raw) return { items: [], updatedAt: null }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('公告数据解析失败（KV announcements 键损坏），已停止处理；请检查 KV 中的 announcements 键')
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+    throw new Error('公告数据格式异常（KV announcements 键），已停止处理；请检查 KV 中的 announcements 键')
+  }
+  return { items: parsed.items, updatedAt: parsed.updatedAt || null }
+}
+
+async function acquireAnnLock(env) {
+  const token = crypto.randomUUID()
+  const deadline = Date.now() + ANN_LOCK_WAIT_MS
+  while (Date.now() < deadline) {
+    const raw = await env.STATE.get(ANN_LOCK_KEY)
+    let until = 0
+    if (raw) {
+      const i = String(raw).lastIndexOf('|')
+      until = i >= 0 ? Number(String(raw).slice(i + 1)) || 0 : 0
+    }
+    if (until > Date.now()) {
+      await sleep(70)
+      continue
+    }
+    const value = `${token}|${Date.now() + ANN_LOCK_LEASE_MS}`
+    await env.STATE.put(ANN_LOCK_KEY, value, { expirationTtl: ANN_LOCK_TTL })
+    await sleep(30)
+    const seen = await env.STATE.get(ANN_LOCK_KEY)
+    if (seen === value) return { value }
+    await sleep(50)
+  }
+  return null
+}
+
+async function releaseAnnLock(env, lock) {
+  if (!lock) return
+  try {
+    const seen = await env.STATE.get(ANN_LOCK_KEY)
+    if (seen === lock.value) await env.STATE.delete(ANN_LOCK_KEY)
+  } catch {
+    // 释放失败由 TTL 兜底
+  }
+}
+
+/**
+ * 公告的读—改—写放在同一把 KV 锁里（管理员操作频率低，KV 写额度可控）。
+ * mutate 抛错时不写回；KV 数据损坏时 readAnnouncements 会直接报错，不会把原数据覆盖成空列表。
+ */
+async function mutateAnnouncements(env, mutate) {
+  const lock = await acquireAnnLock(env)
+  if (!lock) throw annFail('公告正在被其他操作修改，请稍后重试', 409, 'ann_busy')
+  try {
+    const cur = await readAnnouncements(env)
+    const res = mutate(cur.items.slice())
+    if (!res) return null
+    const updatedAt = new Date().toISOString()
+    const next = { v: 1, items: res.items, updatedAt }
+    await env.STATE.put(ANN_KEY, JSON.stringify(next))
+    return { items: res.items, item: res.item || null, updatedAt }
+  } finally {
+    await releaseAnnLock(env, lock)
+  }
+}
+
+function publicAnnouncement(a) {
+  const wait = Number(a && a.waitSeconds)
+  let link = ''
+  try { link = cleanAnnLink(a && a.link || '') } catch { link = '' }
+  return {
+    id: String(a && a.id || ''),
+    title: String(a && a.title || ''),
+    content: String(a && a.content || ''),
+    link,
+    waitSeconds: Number.isFinite(wait) ? Math.min(ANN_WAIT_MAX, Math.max(0, Math.floor(wait))) : ANN_WAIT_DEFAULT,
+    frequency: a && a.frequency === 'always' ? 'always' : 'once',
+    publishedAt: a && a.publishedAt ? String(a.publishedAt) : null,
+    rev: Number(a && a.rev) || 0,
+  }
+}
+
 export default {
   /**
    * Cron Trigger 入口：每 5 分钟推进一次签到。
@@ -1565,6 +1734,17 @@ export default {
     const path = url.pathname
 
     try {
+      /* ---------- 站点公告：公开读取已发布公告（未登录访客也能看到） ---------- */
+      if (path === '/api/announcements') {
+        if (request.method !== 'GET') return bad('method not allowed', 405)
+        const data = await readAnnouncements(env)
+        const items = data.items
+          .filter((a) => a && a.status === 'published' && a.id && a.title && a.publishedAt)
+          .map(publicAnnouncement)
+          .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0))
+        return json({ ok: true, now: Date.now(), items })
+      }
+
       /* ---------- 当前身份 + 公共统计（登录页 / 启动时用） ---------- */
       if (path === '/api/session') {
         const me = await whoami(request, env)
@@ -2386,6 +2566,148 @@ export default {
             adminTokenSet: Boolean(env.ADMIN_TOKEN),
           },
         })
+      }
+
+      /* ---------- 公告管理（仅管理员）：列表 + create / update / publish / repush / unpublish / delete ---------- */
+      if (path === '/api/admin/announcements') {
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, '只有管理员可以管理公告')
+
+        if (request.method === 'GET') {
+          const data = await readAnnouncements(env)
+          return json({
+            ok: true,
+            now: Date.now(),
+            items: sortAdminAnnouncements(data.items.filter((a) => a && typeof a === 'object')),
+            updatedAt: data.updatedAt,
+            limits: {
+              maxItems: ANN_MAX_ITEMS,
+              titleMax: ANN_TITLE_MAX,
+              contentMax: ANN_CONTENT_MAX,
+              linkMax: ANN_LINK_MAX,
+              waitDefault: ANN_WAIT_DEFAULT,
+              waitMax: ANN_WAIT_MAX,
+            },
+          })
+        }
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+
+        const body = await request.json().catch(() => null)
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('请求格式不正确')
+        const action = String(body.action || '')
+        const now = new Date().toISOString()
+        let logText = ''
+
+        try {
+          if (action === 'create') {
+            const input = normalizeAnnouncement(body)
+            const publishNow = body.publish === true
+            const result = await mutateAnnouncements(env, (items) => {
+              if (items.length >= ANN_MAX_ITEMS) {
+                throw annFail(`公告数量已达上限（${ANN_MAX_ITEMS} 条），请先删除不再需要的公告`, 409, 'ann_limit')
+              }
+              const item = {
+                id: 'ann_' + crypto.randomUUID(),
+                ...input,
+                status: publishNow ? 'published' : 'draft',
+                createdAt: now,
+                updatedAt: now,
+                publishedAt: publishNow ? now : null,
+                rev: publishNow ? 1 : 0,
+              }
+              return { items: [...items, item], item }
+            })
+            logText = publishNow ? `管理员发布公告《${result.item.title}》` : `管理员保存公告草稿《${result.item.title}》`
+            await appendLog(env, { kind: 'cfg', level: 'ok', text: logText, meta: { announcement: result.item.id, action } })
+            return json({ ok: true, action, item: result.item, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          const id = String(body.id || '')
+          if (!id) return bad('缺少公告 id')
+
+          if (action === 'update') {
+            const result = await mutateAnnouncements(env, (items) => {
+              const idx = items.findIndex((a) => a && a.id === id)
+              if (idx < 0) throw annFail('公告不存在或已被删除', 404)
+              const input = normalizeAnnouncement(body, items[idx])
+              const item = { ...items[idx], ...input, updatedAt: now }
+              const next = items.slice()
+              next[idx] = item
+              return { items: next, item }
+            })
+            await appendLog(env, { kind: 'cfg', level: 'ok', text: `管理员更新公告《${result.item.title}》`, meta: { announcement: id, action } })
+            return json({ ok: true, action, item: result.item, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          if (action === 'publish') {
+            const result = await mutateAnnouncements(env, (items) => {
+              const idx = items.findIndex((a) => a && a.id === id)
+              if (idx < 0) throw annFail('公告不存在或已被删除', 404)
+              const cur = items[idx]
+              if (cur.status === 'published') throw annFail('公告已经发布，如需再次提醒请使用「再次推送」', 409, 'ann_already_published')
+              // 发布时一并保存编辑中的内容：草稿/已撤回公告可以「改完直接发布」
+              const input = normalizeAnnouncement(body, cur)
+              const item = {
+                ...cur,
+                ...input,
+                status: 'published',
+                updatedAt: now,
+                publishedAt: now,
+                rev: (Number(cur.rev) || 0) + 1,
+              }
+              const next = items.slice()
+              next[idx] = item
+              return { items: next, item }
+            })
+            await appendLog(env, { kind: 'cfg', level: 'ok', text: `管理员发布公告《${result.item.title}》`, meta: { announcement: id, action } })
+            return json({ ok: true, action, item: result.item, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          if (action === 'repush') {
+            const result = await mutateAnnouncements(env, (items) => {
+              const idx = items.findIndex((a) => a && a.id === id)
+              if (idx < 0) throw annFail('公告不存在或已被删除', 404)
+              const cur = items[idx]
+              if (cur.status !== 'published') throw annFail('只有已发布的公告可以再次推送', 400)
+              const item = { ...cur, updatedAt: now, publishedAt: now, rev: (Number(cur.rev) || 0) + 1 }
+              const next = items.slice()
+              next[idx] = item
+              return { items: next, item }
+            })
+            await appendLog(env, { kind: 'cfg', level: 'ok', text: `管理员再次推送公告《${result.item.title}》`, meta: { announcement: id, action } })
+            return json({ ok: true, action, item: result.item, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          if (action === 'unpublish') {
+            const result = await mutateAnnouncements(env, (items) => {
+              const idx = items.findIndex((a) => a && a.id === id)
+              if (idx < 0) throw annFail('公告不存在或已被删除', 404)
+              const cur = items[idx]
+              if (cur.status !== 'published') throw annFail('只有已发布的公告可以撤回', 400)
+              const item = { ...cur, status: 'withdrawn', updatedAt: now }
+              const next = items.slice()
+              next[idx] = item
+              return { items: next, item }
+            })
+            await appendLog(env, { kind: 'cfg', level: 'warn', text: `管理员撤回公告《${result.item.title}》`, meta: { announcement: id, action } })
+            return json({ ok: true, action, item: result.item, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          if (action === 'delete') {
+            const result = await mutateAnnouncements(env, (items) => {
+              const target = items.find((a) => a && a.id === id)
+              if (!target) throw annFail('公告不存在或已被删除', 404)
+              return { items: items.filter((a) => !(a && a.id === id)), item: target }
+            })
+            await appendLog(env, { kind: 'cfg', level: 'warn', text: `管理员删除公告《${result.item.title}》`, meta: { announcement: id, action } })
+            return json({ ok: true, action, deleted: id, items: sortAdminAnnouncements(result.items), updatedAt: result.updatedAt })
+          }
+
+          return bad('不支持的公告操作')
+        } catch (e) {
+          if (e && e.status) return json({ ok: false, code: e.code || undefined, error: e.message }, e.status)
+          throw e
+        }
       }
 
       /* ---------- 账号列表 ---------- */

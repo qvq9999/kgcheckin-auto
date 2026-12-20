@@ -1333,6 +1333,326 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     display:none!important
   }
 }
+/* ================= 公告弹窗（站点公告） ================= */
+.modal.annModal{
+  z-index:130;padding:22px;align-items:center;justify-content:center;
+  background:rgba(5,19,32,.56);
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+  overflow-y:auto;overscroll-behavior:contain;
+}
+.annCard{
+  position:relative;width:100%;max-width:430px;max-height:calc(100vh - 36px);
+  display:flex;flex-direction:column;overflow:hidden;outline:none;
+  background:#fff;border-radius:28px;
+  box-shadow:0 30px 80px rgba(3,20,36,.34),0 0 0 1px rgba(255,255,255,.16);
+  animation:annCardIn .38s cubic-bezier(.22,1,.36,1) both;
+}
+.modal.annModal:not([hidden]){animation:annMaskIn .26s ease both}
+.modal.annModal.is-leaving{animation:annMaskOut .24s ease both}
+.modal.annModal.is-leaving .annCard{animation:annCardOut .22s ease both}
+.annHead{
+  position:relative;overflow:hidden;flex:0 0 auto;color:#fff;
+  padding:22px 24px 24px;background:var(--grad-main);
+}
+.annHead::before{
+  content:"";position:absolute;right:-58px;top:-74px;width:210px;height:210px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.32),rgba(255,255,255,0) 68%);
+}
+.annHead::after{
+  content:"";position:absolute;left:-42px;bottom:-96px;width:190px;height:190px;border-radius:50%;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.18),rgba(255,255,255,0) 70%);
+}
+.annMeta{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;animation:annRise .42s var(--ease) .04s both}
+.annBadge{
+  display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:5px 11px 5px 9px;border-radius:999px;
+  background:rgba(255,255,255,.20);border:1px solid rgba(255,255,255,.30);
+  font-size:12px;font-weight:600;letter-spacing:.05em;
+}
+.annBadge svg{width:14px;height:14px;display:block}
+.annTime{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:rgba(255,255,255,.90);
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.annTime svg{width:13px;height:13px;flex:0 0 13px;opacity:.9}
+.annTitle{
+  position:relative;z-index:2;margin:15px 0 0;padding:0;font-size:22px;line-height:1.42;font-weight:800;
+  letter-spacing:.01em;color:#fff;overflow-wrap:anywhere;word-break:break-word;
+  animation:annRise .46s var(--ease) .09s both;
+}
+.annArt{
+  position:absolute;right:2px;bottom:-16px;z-index:1;width:124px;height:124px;color:#fff;opacity:.15;
+  transform:rotate(-12deg);pointer-events:none;
+}
+.annArt svg{width:100%;height:100%;display:block}
+.annBody{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:22px 24px 8px;
+}
+.annText{
+  font-size:14.5px;line-height:1.88;color:#28455b;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+  animation:annRise .46s var(--ease) .13s both;
+}
+.annLinkRow{display:flex;align-items:center;gap:10px;margin-top:18px;padding-top:14px;border-top:1px dashed rgba(26,157,232,.16);animation:annRise .46s var(--ease) .17s both}
+.annLinkLabel{font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.annLinkNote{font-size:11.5px;color:var(--faint);line-height:1.5;min-width:0}
+.annLinkIcon{
+  flex:0 0 44px;width:44px;height:44px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--blueDeep);text-decoration:none;background:linear-gradient(135deg,#EAF6FE,#F8FCFF);
+  border:1px solid rgba(26,157,232,.24);box-shadow:0 6px 14px rgba(22,110,166,.10);
+  transition:transform .2s var(--ease),box-shadow .2s,background .2s,border-color .2s;
+}
+.annLinkIcon svg{width:20px;height:20px;display:block}
+.annLinkIcon:hover{transform:translateY(-2px) rotate(-3deg);box-shadow:0 10px 20px rgba(22,110,166,.18);background:linear-gradient(135deg,#E1F3FE,#F4FAFF);border-color:rgba(26,157,232,.36)}
+.annLinkIcon:active{transform:scale(.94)}
+.annFoot{flex:0 0 auto;padding:10px 24px calc(22px + env(safe-area-inset-bottom,0px))}
+.annProgress{height:4px;border-radius:999px;background:#E7F2FA;overflow:hidden;margin-bottom:12px;transition:opacity .24s ease,height .24s ease,margin .24s ease}
+.annProgress i{display:block;height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#4DB7F4,#1A9DE8);transition:width .12s linear}
+.annModal.is-ready .annProgress{opacity:0;height:0;margin-bottom:0;pointer-events:none}
+.annClose{
+  width:100%;height:48px;padding:0 16px;border:1px solid rgba(26,157,232,.14);border-radius:15px;
+  background:#EEF5FB;color:#51718B;font:inherit;font-size:14px;font-weight:700;letter-spacing:.02em;
+  display:flex;align-items:center;justify-content:center;gap:8px;cursor:not-allowed;
+  transition:transform .16s var(--ease),background .22s,color .22s,box-shadow .22s,filter .18s,border-color .22s;
+}
+.annClose svg{width:17px;height:17px;display:block}
+.annClose .annLockIco,.annClose .annXIco{display:inline-flex;align-items:center}
+.annClose .annXIco{display:none}
+.annClose:not(.is-ready) .annLockIco svg{animation:annLockPulse 1.6s ease-in-out infinite}
+.annClose.is-ready{cursor:pointer;color:#fff;border-color:transparent;background:var(--grad-btn);box-shadow:0 10px 22px rgba(26,157,232,.30);animation:annReady .34s var(--ease) both}
+.annClose.is-ready .annLockIco{display:none}
+.annClose.is-ready .annXIco{display:inline-flex}
+.annClose.is-ready:hover{filter:brightness(1.06);box-shadow:0 12px 26px rgba(26,157,232,.36);transform:translateY(-1px)}
+.annClose.is-ready:active{transform:translateY(0) scale(.98)}
+.annClose:focus-visible{outline:2px solid var(--blueDeep);outline-offset:3px}
+.annHint{margin-top:10px;text-align:center;font-size:12px;color:var(--faint);line-height:1.5;min-height:18px}
+
+/* ================= 公告管理（管理员） ================= */
+.modal.annAdminModal{z-index:120;align-items:center;justify-content:center;padding:22px;background:rgba(5,19,32,.54);overflow-y:auto;overscroll-behavior:contain}
+.modalbox.annAdminBox{
+  width:100%;max-width:680px;max-height:min(89vh,800px);padding:0;margin:0;overflow:hidden;
+  display:flex;flex-direction:column;border-radius:26px;background:#fff;
+  box-shadow:0 26px 70px rgba(3,20,36,.30);
+}
+.annAdminHead{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 18px 14px 22px;border-bottom:1px solid rgba(26,157,232,.10);
+  background:linear-gradient(180deg,#F6FAFE,#FFFFFF);
+}
+.annAdminHeadMain{display:flex;align-items:center;gap:11px;min-width:0}
+.annAdminIco{
+  flex:0 0 40px;width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  color:#fff;background:var(--grad-main);box-shadow:0 8px 18px rgba(26,157,232,.26);
+}
+.annAdminIco svg{width:20px;height:20px;display:block}
+.annAdminHead h2{margin:0;font-size:17px;font-weight:800;letter-spacing:.01em;line-height:1.35}
+.annAdminSub{font-size:12px;color:var(--faint);margin-top:2px;line-height:1.45}
+.annAdminHead .modalx{position:static;flex:0 0 36px;width:36px;height:36px;background:#EEF6FC}
+.annAdminBody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px}
+.annAdminBody::-webkit-scrollbar{width:5px}
+.annAdminBody::-webkit-scrollbar-thumb{background:rgba(26,157,232,.25);border-radius:3px}
+.annAdmBar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.annAdmSummary{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.annStat{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;background:#EEF6FC;color:#42657E}
+.annStat b{font-weight:800;color:var(--text)}
+.annStat.live{background:#E7F7EF;color:#0E7A57}
+.annStat.live b{color:#0E7A57}
+.annAdmWrite{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;
+  border:0;border-radius:12px;background:var(--grad-btn);color:#fff;font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;box-shadow:0 8px 18px rgba(26,157,232,.26);
+  transition:transform .16s var(--ease),box-shadow .2s,filter .18s;
+}
+.annAdmWrite svg{width:15px;height:15px;display:block}
+.annAdmWrite:hover{filter:brightness(1.05);transform:translateY(-1px);box-shadow:0 10px 22px rgba(26,157,232,.32)}
+.annAdmWrite:active{transform:scale(.97)}
+.annAdmList{display:flex;flex-direction:column;gap:10px}
+.annAdmCard{
+  position:relative;padding:14px 15px 12px;border:1px solid rgba(26,157,232,.12);border-radius:16px;background:#FBFDFF;
+  transition:border-color .18s,box-shadow .22s,transform .22s var(--ease),background .22s;
+  animation:annRise .32s var(--ease) both;
+}
+.annAdmCard:nth-child(2){animation-delay:.035s}
+.annAdmCard:nth-child(3){animation-delay:.07s}
+.annAdmCard:nth-child(4){animation-delay:.105s}
+.annAdmCard:nth-child(n+5){animation-delay:.13s}
+.annAdmCard:hover{border-color:rgba(26,157,232,.24);box-shadow:0 8px 22px rgba(22,110,166,.08);transform:translateY(-1px);background:#fff}
+.annAdmCard.is-live{background:linear-gradient(135deg,#F5FBFF,#FFFFFF 60%)}
+.annAdmCard.is-live::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--grad-main)}
+.annAdmCardTop{display:flex;align-items:center;gap:8px;min-width:0}
+.annAdmStatus{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.4}
+.annAdmStatus.published{background:#E7F7EF;color:#0E7A57}
+.annAdmStatus.draft{background:#EEF4FA;color:#4E6B80}
+.annAdmStatus.withdrawn{background:#FDF3E2;color:#8A5A0E}
+.annAdmCardTitle{margin:0;min-width:0;font-size:14.5px;font-weight:700;color:var(--text);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.annAdmCardText{margin:7px 0 0;font-size:12.5px;color:var(--muted);line-height:1.65;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.annAdmMeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:9px;font-size:11.5px;color:var(--faint)}
+.annAdmMetaItem{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.annAdmMetaItem svg{width:12px;height:12px;flex:0 0 12px;display:block}
+.annAdmActions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:11px;padding-top:10px;border-top:1px dashed rgba(26,157,232,.14)}
+.annAdmBtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 12px;
+  border:1px solid rgba(26,157,232,.20);border-radius:10px;background:#fff;color:var(--blueDeep);
+  font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
+  transition:background .18s,border-color .18s,color .18s,transform .16s var(--ease),box-shadow .18s,opacity .18s,filter .18s;
+}
+.annAdmBtn svg{width:14px;height:14px;flex:0 0 14px;display:block}
+.annAdmBtn:hover{background:#F2F9FE;border-color:rgba(26,157,232,.32)}
+.annAdmBtn:active{transform:scale(.96)}
+.annAdmBtn:disabled{opacity:.5;cursor:default;transform:none;filter:none;box-shadow:none}
+.annAdmBtn.primary{border-color:transparent;background:var(--grad-btn);color:#fff;box-shadow:0 6px 14px rgba(26,157,232,.22)}
+.annAdmBtn.primary:hover{filter:brightness(1.05);background:var(--grad-btn)}
+.annAdmBtn.danger{border-color:rgba(208,50,58,.18);background:#FFF8F8;color:var(--err-fg)}
+.annAdmBtn.danger:hover{background:var(--err-bg);border-color:rgba(208,50,58,.28)}
+.annAdmBtn.soft{background:#EEF6FC;border-color:transparent;color:#345A76}
+.annAdmBtn.soft:hover{background:#E3F1FC}
+.annAdmBtn.ghost{background:#fff}
+.annAdmBtn.is-busy::before{content:"";width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.annSpacer{flex:1 1 auto}
+.annAdmState{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 18px 46px;color:var(--faint)}
+.annAdmEmptyIco{
+  width:64px;height:64px;border-radius:22px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;
+  background:linear-gradient(135deg,#EAF6FE,#F8FCFF);color:var(--blue);box-shadow:0 10px 24px rgba(22,110,166,.08);
+}
+.annAdmEmptyIco svg{width:30px;height:30px;display:block}
+.annAdmState b{font-size:15px;color:var(--text);font-weight:700}
+.annAdmState p{font-size:12.5px;line-height:1.7;margin:6px 0 16px;max-width:310px}
+.annAdmState.is-loading .annAdmEmptyIco svg{animation:spin 1.1s linear infinite}
+.annAdmState.is-error .annAdmEmptyIco{background:var(--err-bg);color:var(--err-fg)}
+
+/* 公告编辑器 */
+.annForm{display:flex;flex-direction:column;gap:14px;animation:annRise .28s var(--ease) both}
+.annFormTop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:0}
+.annBackBtn{
+  display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px 0 6px;border:0;border-radius:10px;
+  background:transparent;color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;
+  transition:background .18s,color .18s,transform .16s var(--ease);
+}
+.annBackBtn svg{width:15px;height:15px;display:block}
+.annBackBtn:hover{background:#F1F8FE;color:var(--blueDeep)}
+.annBackBtn:active{transform:scale(.97)}
+.annFormMode{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.annField{display:block;min-width:0}
+.annLabel{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px;font-size:12.5px;color:var(--text);font-weight:600;line-height:1.5}
+.annLabel b{font-weight:700}
+.annLabel small{font-weight:400;color:var(--faint);font-size:11.5px;margin-left:4px}
+.annLabel em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.annInput,.annTextarea{
+  width:100%;border:1px solid rgba(26,157,232,.18);border-radius:12px;background:#F7FBFE;
+  font:inherit;font-size:13.5px;color:var(--text);outline:none;
+  transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.annInput{height:44px;padding:0 12px}
+.annTextarea{min-height:122px;padding:11px 12px;line-height:1.75;resize:vertical;display:block}
+.annInput::placeholder,.annTextarea::placeholder{color:#91A8BA}
+.annInput:focus,.annTextarea:focus{border-color:var(--blueDeep);background:#fff;box-shadow:0 0 0 3px rgba(26,157,232,.18)}
+.annLinkWrap{position:relative}
+.annLinkWrap>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--faint);pointer-events:none;display:block}
+.annLinkWrap .annInput{padding-left:36px}
+.annFieldHint{font-size:11.5px;color:var(--faint);line-height:1.6;margin:6px 0 0}
+.annFormGrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}
+.annWaitRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.annWaitInput{
+  display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 10px;flex:0 0 auto;
+  border:1px solid rgba(26,157,232,.18);border-radius:12px;background:#F7FBFE;
+  transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.annWaitInput:focus-within{border-color:var(--blueDeep);background:#fff;box-shadow:0 0 0 3px rgba(26,157,232,.18)}
+.annWaitInput input{width:38px;height:40px;border:0;background:transparent;text-align:right;font:inherit;font-size:15px;font-weight:700;color:var(--text);outline:none;-moz-appearance:textfield}
+.annWaitInput input::-webkit-outer-spin-button,.annWaitInput input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.annWaitInput span{font-size:12px;color:var(--muted)}
+.annWaitChips{display:flex;gap:5px;flex-wrap:wrap}
+.annWaitChip{
+  min-height:34px;padding:0 9px;border-radius:999px;border:1px solid rgba(26,157,232,.16);background:#fff;
+  color:#56748B;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;
+  transition:background .18s,border-color .18s,color .18s,transform .16s var(--ease);
+}
+.annWaitChip:hover{background:#F2F9FE}
+.annWaitChip:active{transform:scale(.95)}
+.annWaitChip.on{background:#E5F4FE;border-color:rgba(26,157,232,.40);color:var(--blueDeep)}
+.annFreq{border:0;padding:0;margin:0;min-width:0}
+.annFreqOpt{
+  position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;margin-top:6px;
+  border:1px solid rgba(26,157,232,.12);border-radius:11px;background:#FBFDFF;cursor:pointer;
+  transition:border-color .18s,background .18s,box-shadow .18s;
+}
+.annFreqOpt:hover{background:#F5FAFE}
+.annFreqOpt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.annFreqDot{flex:0 0 16px;width:16px;height:16px;border-radius:50%;border:2px solid #B7CDDD;margin-top:2px;position:relative;transition:border-color .18s,background .18s,box-shadow .18s}
+.annFreqOpt input:checked+.annFreqDot{border-color:var(--blue);background:var(--blue);box-shadow:inset 0 0 0 3px #fff}
+.annFreqOpt:has(input:focus-visible){outline:2px solid var(--blueDeep);outline-offset:2px}
+.annFreqOpt:has(input:checked){border-color:rgba(26,157,232,.34);background:#F3FAFF}
+.annFreqOpt b{display:block;font-size:12.5px;font-weight:700;color:var(--text);line-height:1.5}
+.annFreqOpt small{display:block;font-size:11px;color:var(--faint);margin-top:1px;line-height:1.45}
+.annFormMsg{font-size:12.5px;color:var(--err-fg);min-height:18px;line-height:1.5;margin:0}
+.annFormActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:0;padding-top:12px;border-top:1px solid rgba(26,157,232,.09)}
+.annFormActions .annAdmBtn{min-height:40px;padding:0 14px}
+.annFormNote{font-size:11.5px;color:var(--faint);line-height:1.6;margin:0}
+
+/* ================= 全站轻量交互动效：按钮按压、弹窗进出、内容浮现、Toast ================= */
+:where(button,a,input,textarea,select,[role="button"]){
+  transition:background-color .18s ease,color .18s ease,border-color .18s ease,box-shadow .2s ease,opacity .18s ease,filter .18s ease,transform .16s var(--ease);
+}
+:where(button:not(:disabled),[role="button"]:not([aria-disabled="true"])):active{transform:scale(.97)}
+.admMItem:not(.static){transition:background-color .18s ease,transform .16s var(--ease),box-shadow .2s ease}
+.admMItem:not(.static):hover{background:#F7FBFF}
+.admMItem:not(.static):active{transform:scale(.995)}
+.toast{z-index:150;transform:translate(-50%,10px);transition:opacity .2s ease,transform .24s var(--ease)}
+.toast.show{transform:translate(-50%,0)}
+.tab svg{transition:transform .2s var(--ease)}
+.tab:hover svg{transform:translateY(-1px)}
+.tab:active svg{transform:scale(.92)}
+.iconbtn.spin svg{animation:spin .7s linear infinite}
+@keyframes annMaskIn{from{opacity:0}to{opacity:1}}
+@keyframes annMaskOut{from{opacity:1}to{opacity:0}}
+@keyframes annCardIn{from{opacity:0;transform:translateY(24px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes annCardOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(12px) scale(.97)}}
+@keyframes annRise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes annReady{0%{transform:scale(.98)}55%{transform:scale(1.025)}100%{transform:scale(1)}}
+@keyframes annLockPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes uiMaskIn{from{opacity:0}to{opacity:1}}
+@keyframes uiMaskOut{from{opacity:1}to{opacity:0}}
+@keyframes uiModalIn{from{opacity:0;transform:translateY(14px) scale(.965)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes uiModalOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(10px) scale(.975)}}
+@keyframes uiRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.modal:not([hidden]){animation:uiMaskIn .22s ease both}
+.modal:not([hidden]) .modalbox{animation:uiModalIn .28s var(--ease) both}
+.modal.is-closing{animation:uiMaskOut .18s ease both}
+.modal.is-closing .modalbox{animation:uiModalOut .18s ease both}
+.admSheetModal:not([hidden]){animation:uiMaskIn .22s ease both}
+.admSheetModal:not([hidden]) .admSheet{animation:uiModalIn .28s var(--ease) both}
+.admSheetModal.is-closing{animation:uiMaskOut .18s ease both}
+.admSheetModal.is-closing .admSheet{animation:uiModalOut .18s ease both}
+#confirm{z-index:140}
+.page.is-cur #p1 .sheet>*,.page.is-cur #mePane>*{animation:uiRise .32s var(--ease) both}
+.page.is-cur #p1 .sheet>*:nth-child(2),.page.is-cur #mePane>*:nth-child(2){animation-delay:.035s}
+.page.is-cur #p1 .sheet>*:nth-child(3),.page.is-cur #mePane>*:nth-child(3){animation-delay:.07s}
+.page.is-cur #p1 .sheet>*:nth-child(4),.page.is-cur #mePane>*:nth-child(4){animation-delay:.105s}
+.page.is-cur #p1 .sheet>*:nth-child(n+5),.page.is-cur #mePane>*:nth-child(n+5){animation-delay:.13s}
+@media (max-width:999px){
+  .modal.annModal{align-items:flex-end;padding:0}
+  .annCard{max-width:none;width:100%;max-height:92vh;border-radius:28px 28px 0 0}
+  .annCard::before{content:"";position:absolute;top:9px;left:50%;transform:translateX(-50%);width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.6);z-index:4}
+  .annHead{padding:22px 20px 22px}
+  .annTitle{font-size:20px}
+  .annBody{padding:18px 20px 4px}
+  .annFoot{padding:8px 20px calc(18px + env(safe-area-inset-bottom,0px))}
+  .modal.annAdminModal{align-items:flex-end;padding:0}
+  .modalbox.annAdminBox{max-width:none;width:100%;max-height:92vh;border-radius:26px 26px 0 0;padding:0;box-shadow:0 -18px 50px rgba(3,20,36,.28)}
+  .annAdminModal .annAdminBox::before{display:none}
+  .annAdminHead{padding:14px 14px 12px 18px}
+  .annAdminBody{padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+  .annAdmCard{padding:13px 13px 11px}
+  .annAdmActions .annAdmBtn{min-height:38px}
+  .annFormGrid{grid-template-columns:minmax(0,1fr);gap:12px}
+}
+@media (max-width:560px){
+  .annFormActions{gap:6px}
+  .annFormActions .annAdmBtn{padding:0 11px;font-size:11.5px}
+  .annFormActions .annSpacer{display:none}
+  .annFormActions #annPreviewBtn{margin-right:auto}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-delay:0s!important;transition-delay:0s!important}
+  .annLockIco svg,.tab svg{animation:none!important}
+}
 </style>
 </head>
 <body>
@@ -1471,6 +1791,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             </div>
             <!-- 手机端管理页：日志 / 设置入口（桌面端仍用账号列表头的按钮） -->
             <div class="admHeroActs admOnlyM" id="admHeroActs" hidden>
+              <button class="admHeroLog" id="adminAnnBtn" type="button" title="公告管理" aria-haspopup="dialog" aria-controls="annAdminModal">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h2l4.2 2.8a.8.8 0 0 0 1.3-.7V6.9a.8.8 0 0 0-1.3-.7L6 9H4a1 1 0 0 0-1 1Z"/><path d="M14.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17 6.6a8 8 0 0 1 0 10.8"/></svg>
+                <span>公告</span>
+              </button>
               <button class="admHeroLog" id="adminLogsM" type="button" title="查看运行日志">
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.6 3.6h10.8M2.6 8h10.8M2.6 12.4h6.6"/></svg>
                 日志
@@ -1666,6 +1990,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
               </div>
 
               <div class="admCfgLinks admOnlyM">
+                <button type="button" id="adminAnnLink"><span>公告管理<span class="sub">写公告 · 发布与推送</span></span><span class="chev">›</span></button>
                 <button type="button" id="adminSchedLink"><span>统一设置签到时间</span><span class="chev">›</span></button>
                 <button type="button" id="adminPwLink"><span>修改管理员口令</span><span class="chev">›</span></button>
                 <button type="button" id="adminLogsLink"><span>查看运行日志<span class="sub">最近 120 条</span></span><span class="chev">›</span></button>
@@ -1954,6 +2279,68 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     </div>
   </div>
 
+  <!-- ============ 站点公告弹窗（打开网页时展示；倒计时结束后才能手动关闭） ============ -->
+  <div class="modal annModal" id="annModal" role="dialog" aria-modal="true" aria-labelledby="annTitle" aria-describedby="annText" hidden>
+    <div class="annCard" id="annBox" role="document" tabindex="-1">
+      <div class="annHead">
+        <div class="annMeta">
+          <span class="annBadge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h2l4.2 2.8a.8.8 0 0 0 1.3-.7V6.9a.8.8 0 0 0-1.3-.7L6 9H4a1 1 0 0 0-1 1Z"/><path d="M14.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17 6.6a8 8 0 0 1 0 10.8"/></svg>
+            <span id="annBadgeText">站点公告</span>
+          </span>
+          <span class="annTime">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/></svg>
+            <span id="annTime"></span>
+          </span>
+        </div>
+        <h2 class="annTitle" id="annTitle"></h2>
+        <span class="annArt" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l4.2 2.8a.8.8 0 0 0 1.3-.7V6.9a.8.8 0 0 0-1.3-.7L6 9H4a1 1 0 0 0-1 1Z"/><path d="M14.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17 6.6a8 8 0 0 1 0 10.8"/></svg>
+        </span>
+      </div>
+      <div class="annBody">
+        <div class="annText" id="annText"></div>
+        <div class="annLinkRow" id="annLinkRow" hidden>
+          <span class="annLinkLabel">相关网页</span>
+          <a class="annLinkIcon" id="annLink" href="#" target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开公告中的分享链接" title="打开分享的网页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.94 0l2.83-2.83a4.2 4.2 0 0 0-5.94-5.94l-1.2 1.2"/><path d="M13.8 10.2a4.2 4.2 0 0 0-5.94 0L5.03 13.03a4.2 4.2 0 0 0 5.94 5.94l1.2-1.2"/></svg>
+          </a>
+          <span class="annLinkNote">点击图标在新标签页打开</span>
+        </div>
+      </div>
+      <div class="annFoot">
+        <div class="annProgress" id="annProgress" aria-hidden="true"><i id="annProgressFill"></i></div>
+        <button class="annClose" id="annClose" type="button" disabled>
+          <span class="annLockIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.4" width="14" height="10" rx="2.6"/><path d="M8.2 10.4V7.8a3.8 3.8 0 0 1 7.6 0v2.6"/></svg></span>
+          <span class="annXIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span>
+          <span id="annCloseText">请稍候…</span>
+        </button>
+        <div class="annHint" id="annHint" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 公告管理（仅管理员）：写公告 / 草稿 / 发布 / 撤回 / 再次推送 / 删除 ============ -->
+  <div class="modal annAdminModal" id="annAdminModal" role="dialog" aria-modal="true" aria-labelledby="annAdminTitle" hidden>
+    <div class="modalbox annAdminBox">
+      <div class="annAdminHead">
+        <div class="annAdminHeadMain">
+          <span class="annAdminIco" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l4.2 2.8a.8.8 0 0 0 1.3-.7V6.9a.8.8 0 0 0-1.3-.7L6 9H4a1 1 0 0 0-1 1Z"/><path d="M14.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17 6.6a8 8 0 0 1 0 10.8"/></svg>
+          </span>
+          <div style="min-width:0">
+            <h2 id="annAdminTitle">公告管理</h2>
+            <div class="annAdminSub" id="annAdminSub">发布站点公告，访客打开网页时会看到</div>
+          </div>
+        </div>
+        <button class="modalx" id="annAdminClose" type="button" aria-label="关闭公告管理">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <div class="annAdminBody" id="annAdminList"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </div>
 
@@ -2025,7 +2412,7 @@ function toast(text, isErr = false) {
 }
 
 /* ================= 弹窗焦点管理 ================= */
-const MODAL_IDS = ['confirm', 'pwModal', 'logModal', 'schedModal', 'qrModal', 'acctSheet'];
+const MODAL_IDS = ['confirm', 'annModal', 'annAdminModal', 'pwModal', 'logModal', 'schedModal', 'qrModal', 'acctSheet'];
 let modalReturnFocus = null;
 
 function anyModalOpen() {
@@ -2047,6 +2434,41 @@ function restoreModalFocus() {
 function focusables(root) {
   return Array.from(root.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'))
     .filter((n) => !n.disabled && !n.hidden && n.getClientRects().length > 0);
+}
+
+/* 全站弹窗进出场：关闭时先播一遍淡出/下移，再真正 hidden；打开时取消未完成的关闭。 */
+const MODAL_CLOSE_MS = 190;
+const modalCloseTimers = new WeakMap();
+function prefersReducedMotion() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+}
+function cancelModalClose(node) {
+  if (!node) return;
+  const t = modalCloseTimers.get(node);
+  if (t) { clearTimeout(t); modalCloseTimers.delete(node); }
+  node.classList.remove('is-closing');
+}
+function showModalEl(node) {
+  cancelModalClose(node);
+  node.hidden = false;
+}
+function hideModalNow(node) {
+  if (!node) return;
+  cancelModalClose(node);
+  node.hidden = true;
+}
+function hideModalAnimated(node, done) {
+  cancelModalClose(node);
+  if (!node || node.hidden) { if (done) done(); return; }
+  const finish = () => {
+    node.classList.remove('is-closing');
+    modalCloseTimers.delete(node);
+    node.hidden = true;
+    if (done) done();
+  };
+  if (prefersReducedMotion()) { finish(); return; }
+  node.classList.add('is-closing');
+  modalCloseTimers.set(node, setTimeout(finish, MODAL_CLOSE_MS));
 }
 
 /* 刷新按钮：按下立刻转，最短转 600ms 再停，避免请求太快看不到动画 */
@@ -2116,6 +2538,7 @@ function stopAll() {
   clearInterval(checkTimer);
   clearInterval(mineTimer);
   clearTimeout(autoTimer);
+  clearScheduleBoundaryWatch();
   mineTimer = null;
   checkTimer = null;
   autoTimer = null;
@@ -2124,14 +2547,17 @@ function stopAll() {
   qr = { key: null, deadline: 0, timer: null, polling: false, done: true, gen: 0 };
   qrOpen = false;
   scanFromGate = false;
-  $('qrModal').hidden = true;
+  hideModalNow($('qrModal'));
   modalReturnFocus = null;
   pendingCommit = null;
   deleting.clear();
-  $('acctSheet').hidden = true;
+  hideModalNow($('acctSheet'));
+  hideModalNow($('annAdminModal'));
   document.body.classList.remove('adm-settings-open', 'adm-acct-open');
   acctSheetUid = null;
   setSpinning(false);
+  // 回到登录页：立即收起公告并清空本轮队列，公告只在登录成功后的主页面展示
+  resetAnnouncementsForGate();
 }
 
 function showGate(msg, openAdmin) {
@@ -2352,30 +2778,35 @@ function stopQr() {
 function openQr() {
   rememberModalFocus();
   qrOpen = true;
-  $('qrModal').hidden = false;
+  showModalEl($('qrModal'));
   renderMe();
   newQr();
   setTimeout(() => { try { $('qrClose').focus(); } catch (_) {} }, 30);
 }
 
 /** 只关窗口、停轮询，不决定去哪一页（扫码成功时也用它） */
-function hideQr() {
+function hideQr(onDone) {
   qrOpen = false;
-  $('qrModal').hidden = true;
   stopQr();
+  hideModalAnimated($('qrModal'), () => {
+    if (typeof onDone === 'function') onDone();
+    else restoreModalFocus();
+  });
 }
 
 /** 点 × 关闭：未登录就留在登录页，已登录回到「我的」页 */
 function closeQr() {
-  hideQr();
-  if (!role) {
-    showGate('');
-    const back = $('scanBtn');
-    if (back) setTimeout(() => { try { back.focus(); } catch (_) {} }, 30);
-    return;
-  }
-  renderMe();
-  restoreModalFocus();
+  const logged = Boolean(role);
+  hideQr(() => {
+    if (!logged) {
+      showGate('');
+      const back = $('scanBtn');
+      if (back) setTimeout(() => { try { back.focus(); } catch (_) {} }, 30);
+      return;
+    }
+    renderMe();
+    restoreModalFocus();
+  });
 }
 
 function renderMe() {
@@ -2461,6 +2892,8 @@ function renderMe() {
   $('addMoreBtn').hidden = !(logged && claimed.length > 0);
   // ---- 退出登录：只看自己的账号的扫码用户才需要（管理员走右上角「退出管理员」）----
   // ---- 退出入口固定在页头右上角，由 applyRoleUI 统一控制 ----
+  if (role === 'user') scheduleBoundaryWatch();
+  else clearScheduleBoundaryWatch();
 }
 
 /** 「我的」页里已登录账号的一行：沿用管理页的账号行语言，操作收成小按钮 */
@@ -2496,15 +2929,20 @@ function myAccountRow(c, i, today) {
   if (acc) {
     if (m && !m.full && m.st.key !== 'relogin') {
       const retry = m.st.key === 'verify' || m.st.key === 'failed';
-      const busy = resigning.has(String(acc.userid));
-      const manual = el('button', 'myActBtn primary', busy ? (retry ? '补签中…' : '签到中…') : (retry ? '补签' : '立即签到'));
-      manual.type = 'button';
-      manual.disabled = busy;
-      manual.title = retry
-        ? '手动重试一次；风控账号请先在酷狗概念版完成安全验证'
-        : '不用等定时，立即为这个账号签到一次';
-      manual.addEventListener('click', () => resignAccount(acc, retry ? 'resign' : 'now'));
-      acts.appendChild(manual);
+      // 立即签到只在「还没到今天的自动签到时间」时出现。
+      // 到点后（待签到 / 已签但未领满）由后台自动推进，正在签到中的账号不再显示立即签到。
+      const canNow = !retry && m.st.key === 'wait' && beforeCheckinStart(acc, today);
+      if (retry || canNow) {
+        const busy = resigning.has(String(acc.userid));
+        const manual = el('button', 'myActBtn primary', busy ? (retry ? '补签中…' : '签到中…') : (retry ? '补签' : '立即签到'));
+        manual.type = 'button';
+        manual.disabled = busy;
+        manual.title = retry
+          ? '手动重试一次；风控账号请先在酷狗概念版完成安全验证'
+          : '还没到今天的自动签到时间，可立即为这个账号签到一次';
+        manual.addEventListener('click', () => resignAccount(acc, retry ? 'resign' : 'now'));
+        acts.appendChild(manual);
+      }
     }
     const sched = el('button', 'myActBtn', '签到时间 · ' + scheduleLabel(acc));
     sched.type = 'button';
@@ -2776,6 +3214,55 @@ function randomScheduleMinute(a, date) {
   const slots = Math.floor((last - first) / 5) + 1;
   const h = scheduleHash(`${date}|${a.userid}|${w.start}|${w.end}`);
   return first + (h % slots) * 5;
+}
+
+/** 今天这个账号的自动签到开始时间（北京时间第几分钟）；默认 00:00 */
+function checkinStartMinuteToday(a, today) {
+  const w = scheduleWindowOf(a);
+  if (w) return randomScheduleMinute(a, today);
+  const at = hhmmToMin(a && a.checkinAt);
+  return at === null ? 0 : at;
+}
+
+/** 现在是否还没到今天的自动签到开始时间（随机时段按当天抽中的时间算） */
+function beforeCheckinStart(a, today) {
+  const start = checkinStartMinuteToday(a, today);
+  return start !== null && bjNowMin() < start;
+}
+
+let scheduleBoundaryTimer = null;
+function clearScheduleBoundaryWatch() {
+  if (scheduleBoundaryTimer) {
+    clearTimeout(scheduleBoundaryTimer);
+    scheduleBoundaryTimer = null;
+  }
+}
+
+/**
+ * 「我的」页的立即签到只在未到开始时间时显示。
+ * 页面一直开着时，在最近的开始时间边界重绘一次，让按钮到点自动收起；
+ * 下一次边界（或跨天后）由重绘时重新排期。
+ */
+function scheduleBoundaryWatch() {
+  clearScheduleBoundaryWatch();
+  if (role !== 'user') return;
+  const today = todayStr();
+  const nowMin = bjNowMin();
+  let next = null;
+  for (const a of state.accounts || []) {
+    const start = checkinStartMinuteToday(a, today);
+    if (start !== null && start > nowMin && (next === null || start < next)) next = start;
+  }
+  if (next === null) return;
+  const bjMs = Date.now() + 8 * 3600 * 1000;
+  const intoDay = ((bjMs % 86400000) + 86400000) % 86400000;
+  const delay = next * 60000 - intoDay + 150;
+  if (delay <= 0) return;
+  scheduleBoundaryTimer = setTimeout(() => {
+    scheduleBoundaryTimer = null;
+    if (role !== 'user') return;
+    renderMe();
+  }, Math.min(delay, 2147483647));
 }
 
 function scheduleLabel(a) {
@@ -3405,7 +3892,7 @@ function openAccountSheet(userid) {
   acctSheetUid = String(userid);
   if (!acctSheetAccount()) { acctSheetUid = null; return; }
   rememberModalFocus();
-  $('acctSheet').hidden = false;
+  showModalEl($('acctSheet'));
   document.body.classList.add('adm-acct-open');
   renderAccountSheet();
   setTimeout(() => { try { $('acctSheetClose').focus(); } catch (_) {} }, 30);
@@ -3413,10 +3900,9 @@ function openAccountSheet(userid) {
 
 function closeAccountSheet() {
   if (!acctSheetUid && $('acctSheet').hidden) return;
-  $('acctSheet').hidden = true;
   document.body.classList.remove('adm-acct-open');
   acctSheetUid = null;
-  restoreModalFocus();
+  hideModalAnimated($('acctSheet'), () => restoreModalFocus());
 }
 
 /* ================= 手机端账号与权限抽屉 ================= */
@@ -3481,14 +3967,13 @@ function openSchedule(acc) {
   $('schedNow').title = batch ? '批量设置下不支持立即签到' : '';
   $('schedClear').disabled = false;
   rememberModalFocus();
-  $('schedModal').hidden = false;
+  showModalEl($('schedModal'));
   setTimeout(() => { try { (win ? $('schedStart') : $('schedTime')).focus(); } catch (_) {} }, 30);
 }
 
 function closeSchedule() {
-  $('schedModal').hidden = true;
   schedTarget = null;
-  restoreModalFocus();
+  hideModalAnimated($('schedModal'), () => restoreModalFocus());
 }
 
 /**
@@ -3717,7 +4202,7 @@ async function loadLogs() {
 
 function openLogs() {
   rememberModalFocus();
-  $('logModal').hidden = false;
+  showModalEl($('logModal'));
   renderLogs();
   loadLogs();
   setTimeout(() => { try { $('logClose').focus(); } catch (_) {} }, 30);
@@ -3729,10 +4214,9 @@ function openLogs() {
 }
 
 function closeLogs() {
-  $('logModal').hidden = true;
   clearInterval(logTimer);
   logTimer = null;
-  restoreModalFocus();
+  hideModalAnimated($('logModal'), () => restoreModalFocus());
 }
 
 /**
@@ -3772,16 +4256,15 @@ function confirmDialog({ title, desc, okText = '确认', cancelText = '取消', 
     $('cfmCancel').textContent = cancelText;
     $('cfmCancel').hidden = !cancelText;
     rememberModalFocus();
-    $('confirm').hidden = false;
+    showModalEl($('confirm'));
     setTimeout(() => { try { (danger && cancelText ? $('cfmCancel') : $('cfmOk')).focus(); } catch (_) {} }, 30);
   });
 }
 
 function closeConfirm(result) {
-  $('confirm').hidden = true;
   const resolve = confirmResolver;
   confirmResolver = null;
-  restoreModalFocus();
+  hideModalAnimated($('confirm'), () => restoreModalFocus());
   if (resolve) resolve(Boolean(result));
 }
 
@@ -3803,16 +4286,15 @@ function openPasswordDialog() {
   $('pwCancel').disabled = false;
   $('pwSave').textContent = '确认修改';
   rememberModalFocus();
-  $('pwModal').hidden = false;
+  showModalEl($('pwModal'));
   setTimeout(() => { try { $('pwCurrent').focus(); } catch (_) {} }, 30);
 }
 
 function closePasswordDialog() {
   if (pwSaving) return;
-  $('pwModal').hidden = true;
   for (const id of ['pwCurrent', 'pwNew', 'pwConfirm']) $(id).value = '';
   setPwMessage('');
-  restoreModalFocus();
+  hideModalAnimated($('pwModal'), () => restoreModalFocus());
 }
 
 async function saveAdminPassword() {
@@ -4169,6 +4651,8 @@ async function onVerified(data, gen) {
     applyRoleUI();
     render();
   }
+  // 扫码登录成功进入主页面后展示公告；已登录时继续加号不会重复触发
+  if (role) loadAnnouncementsForVisit();
 
   const who = data.nickname || maskId(data.userid);
   pendingCommit = {
@@ -4316,6 +4800,7 @@ async function enter() {
     if (sess.capacity) capacity = sess.capacity;
     showMain();
     setTab(0, true);
+    loadAnnouncementsForVisit();
     await loadAccounts({ silent: true });
     return;
   }
@@ -4629,7 +5114,11 @@ document.addEventListener('keydown', (e) => {
     if (!openId) return;
     const box = $(openId);
     const list = focusables(box);
-    if (!list.length) return;
+    if (!list.length) {
+      // 公告倒计时未结束时只有说明文字可读：把焦点留在卡片上，不能 Tab 到背景页面。
+      if (openId === 'annModal') { e.preventDefault(); try { $('annBox').focus(); } catch (_) {} }
+      return;
+    }
     const first = list[0];
     const last = list[list.length - 1];
     const active = document.activeElement;
@@ -4642,6 +5131,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Escape') return;
   if (!$('confirm').hidden) closeConfirm(false);
+  else if (!$('annModal').hidden) { if (annCanClose()) closeAnnouncement(); }
+  else if (!$('annAdminModal').hidden) requestCloseAnnAdmin();
   else if (!$('pwModal').hidden) closePasswordDialog();
   else if (!$('logModal').hidden) closeLogs();
   else if (!$('schedModal').hidden) closeSchedule();
@@ -4657,6 +5148,897 @@ $('dashFilters').addEventListener('click', (e) => {
   render();
 });
 $('list').addEventListener('scroll', syncScrollHint, { passive: true });
+
+/* ================= 站点公告：打开网页时展示；读完倒计时后才能手动关闭 ======
+ * 已读记录保存在本机 localStorage（按公告 id + 版本号 rev 区分）。
+ * 「仅展示一次」的公告读完后不再自动弹出；「每次打开都展示」的公告再次打开时可直接关闭。
+ * 强制阅读倒计时结束前，关闭按钮、Esc、点击遮罩都不会关闭弹窗。
+ */
+const ANN_SEEN_KEY = 'kgcheckin_ann_seen';
+const ANN_OUT_MS = 240;
+let annMemorySeen = {};
+let annStorageFailed = false;
+let annBootStarted = false;
+let annVisit = {
+  queue: [], current: null, preview: false, locked: false, deadline: 0, totalMs: 0,
+  timer: null, leaving: false, shownSecs: -1, closeTimer: null, nextTimer: null, gen: 0,
+};
+
+function readAnnSeen() {
+  if (annStorageFailed) return { ...annMemorySeen };
+  try {
+    const raw = localStorage.getItem(ANN_SEEN_KEY);
+    if (!raw) return {};
+    const obj = JSON.parse(raw);
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+  } catch (_) {
+    return { ...annMemorySeen };
+  }
+}
+
+function writeAnnSeen(map) {
+  annMemorySeen = map;
+  try {
+    localStorage.setItem(ANN_SEEN_KEY, JSON.stringify(map));
+    annStorageFailed = false;
+  } catch (_) {
+    annStorageFailed = true;
+  }
+}
+
+function annAcked(item) {
+  if (!item || !item.id) return false;
+  const rec = readAnnSeen()[item.id];
+  return Boolean(rec && Number(rec.rev) === Number(item.rev) && rec.ack);
+}
+
+function markAnnAcked(item) {
+  if (!item || !item.id) return;
+  const map = readAnnSeen();
+  map[item.id] = { rev: Number(item.rev) || 0, ack: true, at: Date.now() };
+  const keys = Object.keys(map);
+  if (keys.length > 200) {
+    keys.sort((a, b) => (Number(map[a] && map[a].at) || 0) - (Number(map[b] && map[b].at) || 0));
+    for (const k of keys.slice(0, keys.length - 200)) delete map[k];
+  }
+  writeAnnSeen(map);
+}
+
+function fmtAnnTime(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t + 8 * 3600 * 1000);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${hh}:${mm}`;
+}
+
+function safeAnnLink(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    if (u.username || u.password) return '';
+    return u.href;
+  } catch (_) {
+    return '';
+  }
+}
+
+/** 只在登录成功后的主页面调用；每次登录只拉取一次，网络失败静默忽略，不影响登录与签到。 */
+async function loadAnnouncementsForVisit() {
+  if (!role || annBootStarted) return;
+  annBootStarted = true;
+  const gen = annVisit.gen;
+  let data = null;
+  try {
+    const res = await fetch('/api/announcements', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return;
+    data = await res.json();
+  } catch (_) {
+    return;
+  }
+  // 请求期间可能已退出登录 / 回到登录页：丢弃过期响应，不能把公告弹到登录页上
+  if (!role || gen !== annVisit.gen) return;
+  const items = data && Array.isArray(data.items) ? data.items : [];
+  if (!items.length) return;
+  const seen = readAnnSeen();
+  const queue = items.filter((it) => {
+    if (!it || !it.id || !it.title) return false;
+    if (it.frequency === 'always') return true;
+    const rec = seen[it.id];
+    return !(rec && Number(rec.rev) === Number(it.rev));
+  });
+  if (!queue.length) return;
+  annVisit.queue = queue;
+  const delay = prefersReducedMotion() ? 0 : 300;
+  clearTimeout(annVisit.nextTimer);
+  annVisit.nextTimer = setTimeout(() => {
+    annVisit.nextTimer = null;
+    if (role && gen === annVisit.gen && !annVisit.current && !annVisit.leaving) showNextAnnouncement();
+  }, delay);
+}
+
+/** 回到登录页时立即收起公告、清空队列并作废在途的公告请求；已读记录保留在本机。 */
+function resetAnnouncementsForGate() {
+  annVisit.gen += 1;
+  annBootStarted = false;
+  clearInterval(annVisit.timer); annVisit.timer = null;
+  clearTimeout(annVisit.closeTimer); annVisit.closeTimer = null;
+  clearTimeout(annVisit.nextTimer); annVisit.nextTimer = null;
+  annVisit.queue = [];
+  annVisit.current = null;
+  annVisit.preview = false;
+  annVisit.locked = false;
+  annVisit.leaving = false;
+  annVisit.shownSecs = -1;
+  const node = $('annModal');
+  if (node) {
+    node.classList.remove('is-leaving', 'is-ready');
+    hideModalNow(node);
+  }
+}
+
+function showNextAnnouncement() {
+  if (annVisit.current || annVisit.leaving) return;
+  const next = annVisit.queue.shift();
+  if (next) openAnnouncement(next, { preview: false });
+}
+
+function openAnnouncement(item, { preview = false } = {}) {
+  if (!item) return;
+  clearTimeout(annVisit.closeTimer); annVisit.closeTimer = null;
+  clearTimeout(annVisit.nextTimer); annVisit.nextTimer = null;
+  clearInterval(annVisit.timer); annVisit.timer = null;
+  const node = $('annModal');
+  node.classList.remove('is-leaving', 'is-ready');
+  showModalEl(node);
+
+  const waitRaw = Number(item.waitSeconds);
+  const waitTotal = Number.isFinite(waitRaw) ? Math.min(60, Math.max(0, Math.floor(waitRaw))) : 5;
+  const wait = preview ? 0 : (annAcked(item) ? 0 : waitTotal);
+  annVisit.current = item;
+  annVisit.preview = preview;
+  annVisit.leaving = false;
+  annVisit.locked = wait > 0;
+  annVisit.totalMs = wait * 1000;
+  annVisit.deadline = Date.now() + wait * 1000;
+  annVisit.shownSecs = -1;
+
+  $('annBadgeText').textContent = preview ? '公告预览' : '站点公告';
+  $('annTime').textContent = preview
+    ? '预览 · ' + fmtAnnTime(item.publishedAt || new Date().toISOString())
+    : fmtAnnTime(item.publishedAt);
+  $('annTitle').textContent = item.title || '';
+  $('annText').textContent = item.content || '';
+  const href = safeAnnLink(item.link);
+  if (href) {
+    $('annLink').href = href;
+    $('annLinkRow').hidden = false;
+  } else {
+    $('annLink').removeAttribute('href');
+    $('annLinkRow').hidden = true;
+  }
+  const close = $('annClose');
+  close.disabled = annVisit.locked;
+  close.classList.toggle('is-ready', !annVisit.locked);
+  $('annCloseText').textContent = annVisit.locked ? '' : (preview ? '关闭预览' : '关闭公告');
+  $('annHint').textContent = '';
+  node.dataset.state = annVisit.locked ? 'locked' : 'ready';
+  if (!annVisit.locked) node.classList.add('is-ready');
+  $('annProgressFill').style.width = annVisit.locked ? '100%' : '0%';
+  const body = node.querySelector('.annBody');
+  if (body) body.scrollTop = 0;
+  try { $('annBox').focus({ preventScroll: true }); } catch (_) { try { $('annBox').focus(); } catch (__) {} }
+
+  if (annVisit.locked) {
+    annTick();
+    annVisit.timer = setInterval(annTick, 100);
+  } else {
+    annUnlock();
+  }
+}
+
+function annTick() {
+  if (!annVisit.current || annVisit.leaving) return;
+  const left = annVisit.deadline - Date.now();
+  if (left <= 0) { annUnlock(); return; }
+  const secs = Math.ceil(left / 1000);
+  if (secs !== annVisit.shownSecs) {
+    annVisit.shownSecs = secs;
+    $('annCloseText').textContent = `请先阅读公告 · ${secs} 秒后可关闭`;
+  }
+  const pct = annVisit.totalMs > 0 ? Math.max(0, Math.min(100, (left / annVisit.totalMs) * 100)) : 0;
+  $('annProgressFill').style.width = pct.toFixed(1) + '%';
+}
+
+function annUnlock() {
+  if (!annVisit.current || annVisit.leaving) return;
+  clearInterval(annVisit.timer); annVisit.timer = null;
+  const wasLocked = annVisit.locked;
+  annVisit.locked = false;
+  // 倒计时完成即记为已读：即使此刻刷新，也不会再强制重复看同一条。
+  if (!annVisit.preview) markAnnAcked(annVisit.current);
+  const close = $('annClose');
+  close.disabled = false;
+  close.classList.add('is-ready');
+  $('annCloseText').textContent = annVisit.preview ? '关闭预览' : '关闭公告';
+  $('annProgressFill').style.width = '0%';
+  $('annModal').classList.add('is-ready');
+  $('annModal').dataset.state = 'ready';
+  if (annVisit.preview) $('annHint').textContent = '预览不会展示给访客，也不会记录已读';
+  else if (annVisit.queue.length) $('annHint').textContent = `关闭后还有 ${annVisit.queue.length} 条公告`;
+  else $('annHint').textContent = wasLocked ? '感谢阅读，现在可以关闭公告了' : '感谢阅读，可以关闭公告了';
+}
+
+function annCanClose() {
+  return Boolean(annVisit.current && !annVisit.locked && !annVisit.leaving);
+}
+
+function closeAnnouncement() {
+  if (!annCanClose()) return false;
+  const node = $('annModal');
+  const item = annVisit.current;
+  const wasPreview = annVisit.preview;
+  annVisit.leaving = true;
+  clearInterval(annVisit.timer); annVisit.timer = null;
+  if (item && !wasPreview) markAnnAcked(item);
+  const finish = () => {
+    node.classList.remove('is-leaving', 'is-ready');
+    hideModalNow(node);
+    annVisit.current = null;
+    annVisit.preview = false;
+    annVisit.leaving = false;
+    annVisit.locked = false;
+    annVisit.closeTimer = null;
+    if (wasPreview) {
+      const pv = $('annPreviewBtn');
+      if (pv && !$('annAdminModal').hidden) {
+        try { pv.focus({ preventScroll: true }); } catch (_) { try { pv.focus(); } catch (__) {} }
+      }
+      return;
+    }
+    restoreModalFocus();
+    if (annVisit.queue.length) {
+      annVisit.nextTimer = setTimeout(() => {
+        annVisit.nextTimer = null;
+        if (!annVisit.current && !annVisit.leaving) showNextAnnouncement();
+      }, prefersReducedMotion() ? 0 : 230);
+    }
+  };
+  if (prefersReducedMotion()) { finish(); return true; }
+  node.classList.add('is-leaving');
+  annVisit.closeTimer = setTimeout(finish, ANN_OUT_MS);
+  return true;
+}
+
+$('annClose').addEventListener('click', closeAnnouncement);
+$('annModal').addEventListener('click', (e) => { if (e.target === $('annModal')) closeAnnouncement(); });
+
+/* ================= 公告管理（管理员）：写 / 存草稿 / 发布 / 撤回 / 再次推送 / 删除 ====== */
+const ANN_SVG = {
+  megaphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h2l4.2 2.8a.8.8 0 0 0 1.3-.7V6.9a.8.8 0 0 0-1.3-.7L6 9H4a1 1 0 0 0-1 1Z"/><path d="M14.2 9.2a4 4 0 0 1 0 5.6"/><path d="M17 6.6a8 8 0 0 1 0 10.8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/></svg>',
+  timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.4" r="7.6"/><path d="M12 9.4v4l2.6 1.6M9.6 2.8h4.8M12 2.8v3"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.94 0l2.83-2.83a4.2 4.2 0 0 0-5.94-5.94l-1.2 1.2"/><path d="M13.8 10.2a4.2 4.2 0 0 0-5.94 0L5.03 13.03a4.2 4.2 0 0 0 5.94 5.94l1.2-1.2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.6 18-3.9-7.5L3 9.6 21 3Z"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5"/><path d="M4.6 9a8 8 0 1 1 1.8 8.3"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.2h9.4L17.5 7M10 11v5M14 11v5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  arrowLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-4.3"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4.3"/><path d="M20 20v-4h-4"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4L12 3.5Z"/><path d="M12 9.5v4.5M12 17v.1"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+};
+
+function annSvg(name, size = 16) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = ANN_SVG[name] || '';
+  const node = tpl.content.firstElementChild;
+  if (node) {
+    node.setAttribute('width', String(size));
+    node.setAttribute('height', String(size));
+  }
+  return node || document.createTextNode('');
+}
+
+let annAdmin = {
+  items: [], loaded: false, loading: false, error: '',
+  view: 'list', editingId: null, form: null, dirty: false, saving: false, busy: null,
+};
+
+function annAdminDefaultForm() {
+  return { title: '', content: '', link: '', waitSeconds: 5, frequency: 'once' };
+}
+
+function annAdminFormFrom(item) {
+  const wait = Number(item && item.waitSeconds);
+  return {
+    title: String(item && item.title || ''),
+    content: String(item && item.content || ''),
+    link: String(item && item.link || ''),
+    waitSeconds: Number.isFinite(wait) ? wait : 5,
+    frequency: item && item.frequency === 'always' ? 'always' : 'once',
+  };
+}
+
+function annEditingItem() {
+  if (!annAdmin.editingId) return null;
+  return (annAdmin.items || []).find((x) => x && x.id === annAdmin.editingId) || null;
+}
+
+function openAnnAdmin() {
+  if (role !== 'admin') return;
+  annAdmin.view = 'list';
+  annAdmin.editingId = null;
+  annAdmin.form = null;
+  annAdmin.dirty = false;
+  annAdmin.error = '';
+  annAdmin.busy = null;
+  annAdmin.saving = false;
+  rememberModalFocus();
+  showModalEl($('annAdminModal'));
+  renderAnnAdmin();
+  setTimeout(() => { try { $('annAdminClose').focus(); } catch (_) {} }, 30);
+  loadAnnAdmin();
+}
+
+async function loadAnnAdmin() {
+  if (annAdmin.loading) return;
+  annAdmin.loading = true;
+  if (annAdmin.view === 'list') {
+    annAdmin.error = '';
+    if (!annAdmin.loaded) renderAnnAdmin();
+  }
+  try {
+    const data = await api('/api/admin/announcements');
+    annAdmin.items = Array.isArray(data.items) ? data.items : [];
+    annAdmin.loaded = true;
+    annAdmin.error = '';
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') annAdmin.error = e.message || '读取失败，请稍后重试';
+  } finally {
+    annAdmin.loading = false;
+    if (!$('annAdminModal').hidden && annAdmin.view === 'list') renderAnnAdmin();
+  }
+}
+
+async function requestCloseAnnAdmin() {
+  if ($('annAdminModal').hidden || $('annAdminModal').classList.contains('is-closing')) return;
+  if (annAdmin.saving) return;
+  if (annAdmin.view === 'edit' && annAdmin.dirty) {
+    const ok = await confirmDialog({
+      title: '放弃未保存的修改？',
+      desc: '公告还没有保存，关闭后这次填写的内容会丢失。',
+      okText: '放弃修改', cancelText: '继续编辑', danger: true,
+    });
+    if (!ok) {
+      const back = document.querySelector('#annAdminList [data-ann-action="back"]');
+      if (back) { try { back.focus({ preventScroll: true }); } catch (_) { try { back.focus(); } catch (__) {} } }
+      return;
+    }
+  }
+  hideModalAnimated($('annAdminModal'), () => {
+    annAdmin.view = 'list';
+    annAdmin.editingId = null;
+    annAdmin.form = null;
+    annAdmin.dirty = false;
+    annAdmin.error = '';
+    restoreModalFocus();
+  });
+}
+
+function openAnnEditor(id) {
+  const item = id ? (annAdmin.items || []).find((x) => x && x.id === id) : null;
+  if (id && !item) { toast('公告不存在或已被删除', true); return; }
+  annAdmin.view = 'edit';
+  annAdmin.editingId = item ? item.id : null;
+  annAdmin.form = item ? annAdminFormFrom(item) : annAdminDefaultForm();
+  annAdmin.dirty = false;
+  annAdmin.error = '';
+  renderAnnAdmin();
+  setTimeout(() => {
+    const title = $('annFTitle');
+    if (title) { try { title.focus({ preventScroll: true }); } catch (_) { try { title.focus(); } catch (__) {} } }
+  }, 40);
+}
+
+async function requestAnnEditorBack() {
+  if (annAdmin.saving) return;
+  if (annAdmin.dirty) {
+    const ok = await confirmDialog({
+      title: '放弃未保存的修改？',
+      desc: '公告还没有保存，返回列表后这次填写的内容会丢失。',
+      okText: '放弃修改', cancelText: '继续编辑', danger: true,
+    });
+    if (!ok) {
+      const back = document.querySelector('#annAdminList [data-ann-action="back"]');
+      if (back) { try { back.focus({ preventScroll: true }); } catch (_) { try { back.focus(); } catch (__) {} } }
+      return;
+    }
+  }
+  annAdmin.view = 'list';
+  annAdmin.editingId = null;
+  annAdmin.form = null;
+  annAdmin.dirty = false;
+  annAdmin.error = '';
+  renderAnnAdmin();
+  setTimeout(() => {
+    const b = $('annAdminList').querySelector('[data-ann-action="write"]');
+    if (b) { try { b.focus({ preventScroll: true }); } catch (_) { try { b.focus(); } catch (__) {} } }
+  }, 30);
+}
+
+function annFocusListAction(id, action) {
+  const btns = Array.from($('annAdminList').querySelectorAll('[data-ann-action]'));
+  const b = btns.find((x) => x.dataset.annAction === action && x.dataset.id === id);
+  if (b) { try { b.focus({ preventScroll: true }); } catch (_) { try { b.focus(); } catch (__) {} } }
+}
+
+function annAdminCardEl(item) {
+  const card = el('article', 'annAdmCard' + (item.status === 'published' ? ' is-live' : ''));
+  card.dataset.id = item.id || '';
+  const top = el('div', 'annAdmCardTop');
+  const status = item.status === 'published' ? 'published' : (item.status === 'withdrawn' ? 'withdrawn' : 'draft');
+  const statusText = status === 'published' ? '已发布' : (status === 'withdrawn' ? '已撤回' : '草稿');
+  top.append(el('span', 'annAdmStatus ' + status, statusText), el('h3', 'annAdmCardTitle', item.title || '（无标题）'));
+  card.append(top);
+
+  const content = String(item.content || '');
+  const excerpt = content.length > 150 ? content.slice(0, 150) + '…' : content;
+  card.append(el('p', 'annAdmCardText', excerpt));
+
+  const meta = el('div', 'annAdmMeta');
+  const addMeta = (icon, text) => {
+    const s = el('span', 'annAdmMetaItem');
+    s.append(annSvg(icon, 12), document.createTextNode(text));
+    meta.append(s);
+  };
+  if (status === 'published' && item.publishedAt) addMeta('clock', '发布于 ' + fmtAnnTime(item.publishedAt));
+  else if (status === 'withdrawn') addMeta('clock', item.publishedAt ? '已撤回 · 上次发布于 ' + fmtAnnTime(item.publishedAt) : '已撤回');
+  else addMeta('clock', '创建于 ' + fmtAnnTime(item.createdAt || item.updatedAt));
+  const wait = Number(item.waitSeconds);
+  addMeta('timer', Number.isFinite(wait) && wait > 0 ? `强制阅读 ${wait} 秒` : '无需等待');
+  addMeta('repeat', item.frequency === 'always' ? '每次打开都展示' : '仅展示一次');
+  if (item.link) addMeta('link', '含链接图标');
+  card.append(meta);
+
+  const acts = el('div', 'annAdmActions');
+  const mkBtn = (action, label, cls, icon) => {
+    const b = el('button', 'annAdmBtn' + (cls ? ' ' + cls : ''));
+    b.type = 'button';
+    b.dataset.annAction = action;
+    b.dataset.id = item.id || '';
+    b.setAttribute('aria-label', `${label}：${item.title || '公告'}`);
+    b.disabled = Boolean(annAdmin.busy);
+    if (annAdmin.busy === item.id + ':' + action) b.classList.add('is-busy');
+    b.append(annSvg(icon, 14), document.createTextNode(label));
+    acts.append(b);
+    return b;
+  };
+  if (status === 'published') {
+    mkBtn('repush', '再次推送', 'primary', 'send');
+    mkBtn('edit', '编辑', 'ghost', 'edit');
+    mkBtn('unpublish', '撤回', 'ghost', 'undo');
+  } else {
+    mkBtn('publish', '发布', 'primary', 'send');
+    mkBtn('edit', '编辑', 'ghost', 'edit');
+  }
+  acts.append(el('span', 'annSpacer'));
+  mkBtn('delete', '删除', 'danger', 'trash');
+  card.append(acts);
+  return card;
+}
+
+function renderAnnAdmin() {
+  const box = $('annAdminList');
+  if (!box) return;
+  if (annAdmin.view === 'edit' && annAdmin.form) { renderAnnEditor(box); return; }
+  $('annAdminTitle').textContent = '公告管理';
+  $('annAdminSub').textContent = '发布站点公告，访客打开网页时会看到';
+  box.textContent = '';
+
+  const wrap = el('div', 'annAdmWrap');
+  const bar = el('div', 'annAdmBar');
+  const summary = el('div', 'annAdmSummary');
+  const items = annAdmin.items || [];
+  const live = items.filter((x) => x && x.status === 'published').length;
+  const other = items.length - live;
+  const s1 = el('span', 'annStat live');
+  s1.append(el('b', '', String(live)), document.createTextNode(' 已发布'));
+  const s2 = el('span', 'annStat');
+  s2.append(el('b', '', String(other)), document.createTextNode(' 草稿 / 已撤回'));
+  summary.append(s1, s2);
+  const writeBtn = el('button', 'annAdmWrite');
+  writeBtn.type = 'button';
+  writeBtn.dataset.annAction = 'write';
+  writeBtn.append(annSvg('plus', 15), document.createTextNode('写公告'));
+  bar.append(summary, writeBtn);
+  wrap.append(bar);
+
+  if (annAdmin.loading && !annAdmin.loaded) {
+    const st = el('div', 'annAdmState is-loading');
+    const ico = el('span', 'annAdmEmptyIco'); ico.append(annSvg('refresh', 30));
+    st.append(ico, el('b', '', '正在读取公告…'), el('p', '', '马上就好，请稍候片刻'));
+    wrap.append(st);
+    box.append(wrap);
+    return;
+  }
+  if (annAdmin.error) {
+    const st = el('div', 'annAdmState is-error');
+    const ico = el('span', 'annAdmEmptyIco'); ico.append(annSvg('alert', 30));
+    const retry = el('button', 'annAdmBtn primary');
+    retry.type = 'button'; retry.dataset.annAction = 'retry';
+    retry.append(annSvg('refresh', 14), document.createTextNode('重新读取'));
+    st.append(ico, el('b', '', '公告读取失败'), el('p', '', annAdmin.error), retry);
+    wrap.append(st);
+    box.append(wrap);
+    return;
+  }
+  if (!items.length) {
+    const st = el('div', 'annAdmState');
+    const ico = el('span', 'annAdmEmptyIco'); ico.append(annSvg('megaphone', 30));
+    const cta = el('button', 'annAdmWrite');
+    cta.type = 'button'; cta.dataset.annAction = 'write';
+    cta.append(annSvg('plus', 15), document.createTextNode('写第一条公告'));
+    st.append(ico, el('b', '', '还没有公告'),
+      el('p', '', '写一条公告并发布，访客打开网页时就会看到。可以设置强制阅读时间、分享链接和展示频率。'), cta);
+    wrap.append(st);
+    box.append(wrap);
+    return;
+  }
+  const list = el('div', 'annAdmList');
+  for (const item of items) list.append(annAdminCardEl(item));
+  wrap.append(list);
+  box.append(wrap);
+}
+
+function annEditorSkeleton() {
+  return `
+    <form class="annForm" id="annForm" novalidate autocomplete="off">
+      <div class="annFormTop">
+        <button type="button" class="annBackBtn" data-ann-action="back">${ANN_SVG.arrowLeft}返回列表</button>
+        <span class="annFormMode" id="annFormMode"></span>
+      </div>
+      <label class="annField" for="annFTitle">
+        <span class="annLabel"><b>标题</b><em id="annFTitleCount">0 / 80</em></span>
+        <input class="annInput" id="annFTitle" type="text" maxlength="80" placeholder="例如：签到规则更新说明" autocomplete="off">
+      </label>
+      <label class="annField" for="annFContent">
+        <span class="annLabel"><b>正文</b><em id="annFContentCount">0 / 4000</em></span>
+        <textarea class="annTextarea" id="annFContent" rows="5" maxlength="4000" placeholder="写下要告诉用户的内容…"></textarea>
+      </label>
+      <div class="annField">
+        <label class="annLabel" for="annFLink"><b>分享链接<small>可选</small></b><em>显示为图标</em></label>
+        <span class="annLinkWrap">${ANN_SVG.link}<input class="annInput" id="annFLink" type="url" inputmode="url" maxlength="1000" placeholder="https://…（粘贴要分享的网页地址）" autocomplete="off" spellcheck="false"></span>
+        <p class="annFieldHint">公告里只显示一个可点击的链接图标，不会展示你填写的网址；仅支持 http / https，在新标签页打开。</p>
+      </div>
+      <div class="annFormGrid">
+        <div class="annField">
+          <span class="annLabel" id="annFWaitLabel"><b>强制阅读</b><em>结束后才能关闭</em></span>
+          <div class="annWaitRow" role="group" aria-labelledby="annFWaitLabel">
+            <div class="annWaitInput"><input id="annFWait" type="number" min="0" max="60" step="1" inputmode="numeric" value="5" aria-label="强制阅读秒数"><span>秒</span></div>
+            <div class="annWaitChips" id="annWaitChips">
+              <button type="button" class="annWaitChip" data-ann-action="wait" data-wait="0">0 秒</button>
+              <button type="button" class="annWaitChip" data-ann-action="wait" data-wait="3">3 秒</button>
+              <button type="button" class="annWaitChip" data-ann-action="wait" data-wait="5">5 秒</button>
+              <button type="button" class="annWaitChip" data-ann-action="wait" data-wait="10">10 秒</button>
+            </div>
+          </div>
+          <p class="annFieldHint">默认 5 秒；设为 0 秒则打开后可直接关闭。</p>
+        </div>
+        <fieldset class="annFreq" id="annFreq">
+          <legend class="annLabel"><b>展示频率</b><em>默认仅一次</em></legend>
+          <label class="annFreqOpt"><input type="radio" name="annFreq" value="once"><span class="annFreqDot"></span><span><b>仅展示一次</b><small>默认 · 每位访客只自动看到一次</small></span></label>
+          <label class="annFreqOpt"><input type="radio" name="annFreq" value="always"><span class="annFreqDot"></span><span><b>每次打开都展示</b><small>已读过后再次打开可直接关闭</small></span></label>
+        </fieldset>
+      </div>
+      <p class="annFormMsg" id="annFormMsg" role="alert" aria-live="assertive"></p>
+      <p class="annFormNote" id="annFormNote"></p>
+      <div class="annFormActions">
+        <button type="button" class="annAdmBtn soft" id="annPreviewBtn" data-ann-action="preview">${ANN_SVG.eye}预览</button>
+        <span class="annSpacer"></span>
+        <button type="button" class="annAdmBtn ghost" id="annSaveDraftBtn" data-ann-action="save-draft"></button>
+        <button type="button" class="annAdmBtn primary" id="annPublishBtn" data-ann-action="publish"></button>
+      </div>
+    </form>`;
+}
+
+function annSyncCounters() {
+  const t = $('annFTitle'); const c = $('annFContent');
+  if (t && $('annFTitleCount')) $('annFTitleCount').textContent = `${t.value.length} / 80`;
+  if (c && $('annFContentCount')) $('annFContentCount').textContent = `${c.value.length} / 4000`;
+}
+
+function annSyncWaitChips() {
+  const input = $('annFWait');
+  if (!input) return;
+  const raw = String(input.value || '').trim();
+  const n = Number(raw);
+  const valid = raw !== '' && Number.isInteger(n);
+  for (const chip of document.querySelectorAll('#annWaitChips .annWaitChip')) {
+    chip.classList.toggle('on', valid && Number(chip.dataset.wait) === n);
+  }
+}
+
+function renderAnnEditor(box) {
+  const cur = annEditingItem();
+  const status = cur ? (cur.status || 'draft') : 'draft';
+  const published = status === 'published';
+  const form = annAdmin.form;
+  $('annAdminTitle').textContent = annAdmin.editingId ? '编辑公告' : '写公告';
+  $('annAdminSub').textContent = published ? '修改会保存到已发布的公告' : '保存草稿，或直接发布给访客';
+  box.innerHTML = annEditorSkeleton();
+  $('annFTitle').value = form.title || '';
+  $('annFContent').value = form.content || '';
+  $('annFLink').value = form.link || '';
+  $('annFWait').value = String(Number.isFinite(Number(form.waitSeconds)) ? Number(form.waitSeconds) : 5);
+  const freq = form.frequency === 'always' ? 'always' : 'once';
+  const radio = box.querySelector(`input[name="annFreq"][value="${freq}"]`);
+  if (radio) radio.checked = true;
+  $('annFormMode').textContent = !cur
+    ? '新公告'
+    : status === 'published' ? '编辑已发布公告' : status === 'withdrawn' ? '编辑已撤回公告' : '编辑草稿';
+  $('annFormNote').textContent = published
+    ? '修改会同步给还没看过的访客；已读过的访客不会再次弹出。如需重新提醒，请返回列表使用「再次推送」。'
+    : status === 'withdrawn'
+      ? '已撤回的公告不会展示给访客；修改后可重新发布。'
+      : status === 'draft' && cur
+        ? '草稿只有你能看到；发布后访客打开网页时才会看到。'
+        : '发布后，访客下次打开网页时会看到这条公告。';
+  if (published) {
+    $('annSaveDraftBtn').hidden = true;
+    const pb = $('annPublishBtn');
+    pb.dataset.annAction = 'save';
+    pb.textContent = '';
+    pb.append(annSvg('edit', 14), document.createTextNode('保存修改'));
+  } else {
+    const db = $('annSaveDraftBtn');
+    db.textContent = '';
+    db.append(annSvg('edit', 14), document.createTextNode(cur ? '保存修改' : '存为草稿'));
+    const pb = $('annPublishBtn');
+    pb.textContent = '';
+    pb.append(annSvg('send', 14), document.createTextNode('发布公告'));
+  }
+  annSyncCounters();
+  annSyncWaitChips();
+}
+
+function annCollectForm() {
+  const f = annAdmin.form || annAdminDefaultForm();
+  const val = (id, fallback) => { const node = $(id); return node ? node.value : fallback; };
+  const checked = document.querySelector('#annAdminList input[name="annFreq"]:checked');
+  return {
+    title: String(val('annFTitle', f.title) || '').trim(),
+    content: String(val('annFContent', f.content) || '').trim(),
+    link: String(val('annFLink', f.link) || '').trim(),
+    waitRaw: String(val('annFWait', f.waitSeconds) || '').trim(),
+    frequency: checked ? (checked.value === 'always' ? 'always' : 'once') : (f.frequency === 'always' ? 'always' : 'once'),
+  };
+}
+
+function annFormError(msg, focusId) {
+  const box = $('annFormMsg');
+  if (box) box.textContent = msg || '';
+  if (focusId) {
+    const t = $(focusId);
+    if (t) { try { t.focus({ preventScroll: true }); } catch (_) { try { t.focus(); } catch (__) {} } }
+  }
+  return null;
+}
+
+/** 读取并校验编辑器；返回可直接提交的字段，校验失败返回 null 并把焦点移到出错项。 */
+function annReadEditor() {
+  const raw = annCollectForm();
+  if (!raw.title) return annFormError('请填写公告标题', 'annFTitle');
+  if (Array.from(raw.title).length > 80) return annFormError('公告标题最长 80 个字符', 'annFTitle');
+  if (!raw.content) return annFormError('请填写公告正文', 'annFContent');
+  if (Array.from(raw.content).length > 4000) return annFormError('公告正文最长 4000 个字符', 'annFContent');
+  let link = '';
+  if (raw.link) {
+    if (raw.link.length > 1000) return annFormError('分享链接最长 1000 个字符', 'annFLink');
+    if (/[\s\u0000-\u001f\u007f]/.test(raw.link)) return annFormError('分享链接不能包含空格或控制字符', 'annFLink');
+    try {
+      const u = new URL(raw.link);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return annFormError('分享链接只支持 http:// 或 https:// 开头的网址', 'annFLink');
+      if (u.username || u.password) return annFormError('分享链接不能包含账号或口令信息', 'annFLink');
+      if (u.href.length > 1000) return annFormError('分享链接最长 1000 个字符', 'annFLink');
+      link = u.href;
+    } catch (_) {
+      return annFormError('分享链接格式不正确，请填写以 http:// 或 https:// 开头的完整网址', 'annFLink');
+    }
+  }
+  const wait = Number(raw.waitRaw);
+  if (raw.waitRaw === '' || !Number.isInteger(wait) || wait < 0 || wait > 60) {
+    return annFormError('强制阅读时间需为 0–60 之间的整数秒', 'annFWait');
+  }
+  const box = $('annFormMsg'); if (box) box.textContent = '';
+  return { title: raw.title, content: raw.content, link, waitSeconds: wait, frequency: raw.frequency };
+}
+
+function setAnnFormBusy(on, primary) {
+  annAdmin.saving = on;
+  const box = $('annAdminList');
+  if (!box) return;
+  for (const n of box.querySelectorAll('.annForm button, .annForm input, .annForm textarea')) {
+    if (n.tagName === 'BUTTON') n.disabled = on;
+    else if (n.tagName === 'INPUT' && n.type === 'radio') n.disabled = on;
+    else n.readOnly = on;
+  }
+  const pb = primary === 'publish' ? $('annPublishBtn') : ($('annSaveDraftBtn') && !$('annSaveDraftBtn').hidden ? $('annSaveDraftBtn') : $('annPublishBtn'));
+  if (pb) pb.classList.toggle('is-busy', on);
+}
+
+async function submitAnnEditor(mode) {
+  if (annAdmin.saving) return;
+  const payload = annReadEditor();
+  if (!payload) return;
+  const editing = annEditingItem();
+  if (annAdmin.editingId && !editing) {
+    annFormError('这条公告已不存在，请返回列表刷新后再试', null);
+    return;
+  }
+  let body;
+  if (!editing) body = { action: 'create', ...payload, publish: mode === 'publish' };
+  else if (mode === 'publish') body = { action: 'publish', id: editing.id, ...payload };
+  else body = { action: 'update', id: editing.id, ...payload };
+  setAnnFormBusy(true, mode);
+  try {
+    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify(body) });
+    if (data && Array.isArray(data.items)) annAdmin.items = data.items;
+    annAdmin.loaded = true;
+    annAdmin.view = 'list';
+    annAdmin.editingId = null;
+    annAdmin.form = null;
+    annAdmin.dirty = false;
+    annAdmin.saving = false;
+    renderAnnAdmin();
+    toast(!editing ? (mode === 'publish' ? '公告已发布' : '已存为草稿') : (mode === 'publish' ? '公告已发布' : '公告已更新'));
+    setTimeout(() => {
+      const b = $('annAdminList').querySelector('[data-ann-action="write"]');
+      if (b) { try { b.focus({ preventScroll: true }); } catch (_) { try { b.focus(); } catch (__) {} } }
+    }, 30);
+  } catch (e) {
+    annAdmin.saving = false;
+    setAnnFormBusy(false, mode);
+    if (String(e.message) !== 'unauthorized') {
+      const m = $('annFormMsg');
+      if (m) m.textContent = e.message || '保存失败，请稍后重试';
+    }
+  }
+}
+
+function previewAnnFromEditor() {
+  const payload = annReadEditor();
+  if (!payload) return;
+  const editing = annEditingItem();
+  const nowIso = new Date().toISOString();
+  openAnnouncement({
+    id: 'preview',
+    title: payload.title,
+    content: payload.content,
+    link: payload.link,
+    waitSeconds: payload.waitSeconds,
+    frequency: payload.frequency,
+    publishedAt: (editing && editing.publishedAt) || nowIso,
+    rev: 0,
+  }, { preview: true });
+}
+
+async function annAdminAct(id, action) {
+  if (annAdmin.busy) return;
+  annAdmin.busy = id + ':' + action;
+  renderAnnAdmin();
+  try {
+    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ action, id }) });
+    if (data && Array.isArray(data.items)) annAdmin.items = data.items;
+    annAdmin.loaded = true;
+    const msgMap = { unpublish: '公告已撤回', delete: '公告已删除', publish: '公告已发布' };
+    toast(msgMap[action] || '操作成功');
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast(e.message || '操作失败', true);
+  } finally {
+    annAdmin.busy = null;
+    if (!$('annAdminModal').hidden && annAdmin.view === 'list') {
+      renderAnnAdmin();
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || !active.getClientRects().length) {
+          const b = $('annAdminList').querySelector('[data-ann-action="write"]');
+          if (b) { try { b.focus({ preventScroll: true }); } catch (_) {} }
+        }
+      }, 30);
+    }
+  }
+}
+
+async function askAnnDelete(id) {
+  const item = (annAdmin.items || []).find((x) => x && x.id === id);
+  if (!item) return;
+  const ok = await confirmDialog({
+    title: '删除这条公告？',
+    desc: `《${item.title || '公告'}》\n\n删除后不可恢复；如果只是暂时不想展示，可以改用「撤回」。`,
+    okText: '删除公告', danger: true,
+  });
+  if (!ok) { annFocusListAction(id, 'delete'); return; }
+  await annAdminAct(id, 'delete');
+}
+
+async function askAnnRepush(id) {
+  const item = (annAdmin.items || []).find((x) => x && x.id === id);
+  if (!item) return;
+  const ok = await confirmDialog({
+    title: '再次推送这条公告？',
+    desc: `《${item.title || '公告'}》\n\n已读过的访客也会重新看到这条公告，并重新等待强制阅读时间；发布时间会更新为现在。`,
+    okText: '再次推送', danger: false,
+  });
+  if (!ok) { annFocusListAction(id, 'repush'); return; }
+  await annAdminAct(id, 'repush');
+}
+
+$('annAdminList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ann-action]');
+  if (!b || !$('annAdminList').contains(b)) return;
+  const action = b.dataset.annAction;
+  const id = b.dataset.id || '';
+  if (action === 'wait') {
+    if (annAdmin.saving || !annAdmin.form) return;
+    const w = Number(b.dataset.wait);
+    $('annFWait').value = String(w);
+    annAdmin.form.waitSeconds = w;
+    annAdmin.dirty = true;
+    annSyncWaitChips();
+    const m = $('annFormMsg'); if (m) m.textContent = '';
+    return;
+  }
+  if (action === 'write') { openAnnEditor(null); return; }
+  if (action === 'retry') { loadAnnAdmin(); return; }
+  if (action === 'back') { requestAnnEditorBack(); return; }
+  if (annAdmin.view === 'edit') {
+    if (annAdmin.saving) return;
+    if (action === 'preview') { previewAnnFromEditor(); return; }
+    if (action === 'publish') { submitAnnEditor('publish'); return; }
+    if (action === 'save-draft' || action === 'save') { submitAnnEditor('save'); return; }
+    return;
+  }
+  if (action === 'edit') { openAnnEditor(id); return; }
+  if (action === 'publish') { annAdminAct(id, 'publish'); return; }
+  if (action === 'unpublish') { annAdminAct(id, 'unpublish'); return; }
+  if (action === 'repush') { askAnnRepush(id); return; }
+  if (action === 'delete') { askAnnDelete(id); return; }
+});
+
+$('annAdminList').addEventListener('input', (e) => {
+  if (annAdmin.view !== 'edit' || !annAdmin.form) return;
+  const t = e.target;
+  if (t.id === 'annFTitle') annAdmin.form.title = t.value;
+  else if (t.id === 'annFContent') annAdmin.form.content = t.value;
+  else if (t.id === 'annFLink') annAdmin.form.link = t.value;
+  else if (t.id === 'annFWait') annAdmin.form.waitSeconds = t.value;
+  else return;
+  annAdmin.dirty = true;
+  if (t.id === 'annFWait') annSyncWaitChips();
+  annSyncCounters();
+  const m = $('annFormMsg'); if (m && m.textContent) m.textContent = '';
+});
+
+$('annAdminList').addEventListener('change', (e) => {
+  if (annAdmin.view !== 'edit' || !annAdmin.form) return;
+  if (e.target && e.target.name === 'annFreq') {
+    annAdmin.form.frequency = e.target.value === 'always' ? 'always' : 'once';
+    annAdmin.dirty = true;
+  }
+});
+// 编辑器按钮全是 type=button；表单本身没有提交动作，回车不能触发页面刷新
+$('annAdminList').addEventListener('submit', (e) => { e.preventDefault(); });
+
+$('adminAnnBtn').addEventListener('click', openAnnAdmin);
+$('adminAnnLink').addEventListener('click', () => { closeAdminSettings(); openAnnAdmin(); });
+$('annAdminClose').addEventListener('click', requestCloseAnnAdmin);
+$('annAdminModal').addEventListener('click', (e) => { if (e.target === $('annAdminModal')) requestCloseAnnAdmin(); });
 
 /* ================= 版本自检 =================
  * /api/session 会带 version。页面记住上次见到的版本，
@@ -4716,6 +6098,8 @@ async function handleLogoutParam() {
     if (!role) { showGate(''); return; }
     showMain();
     setTab(0, true);
+    // 只有登录成功进入主页面后才拉取并展示公告；登录页不显示公告
+    loadAnnouncementsForVisit();
     await loadAccounts({ silent: true });
   } catch (e) {
     showGate('连接失败：' + (e.message || '网络异常'));
