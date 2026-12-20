@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-20-b'
+const APP_VERSION = '2026-12-20-c'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -68,14 +68,20 @@ const json = (data, status = 200, extraHeaders = {}) =>
 
 const bad = (msg, status = 400, extra = {}) => json({ ok: false, error: msg, ...extra }, status)
 
-function timingSafeEqual(a, b) {
-  const sa = String(a ?? '')
-  const sb = String(b ?? '')
-  const n = Math.max(sa.length, sb.length)
-  let diff = sa.length ^ sb.length
-  for (let i = 0; i < n; i++) {
-    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0)
-  }
+/**
+ * 常数时间比较：先各自 SHA-256 成固定 32 字节再逐字节异或。
+ * 这样比较耗时与两个输入的长度都无关（原来的写法循环次数 = 两串长度的最大值，会泄漏长度）。
+ */
+async function timingSafeEqual(a, b) {
+  const enc = new TextEncoder()
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(String(a ?? ''))),
+    crypto.subtle.digest('SHA-256', enc.encode(String(b ?? ''))),
+  ])
+  const ua = new Uint8Array(ha)
+  const ub = new Uint8Array(hb)
+  let diff = 0
+  for (let i = 0; i < ua.length; i++) diff |= ua[i] ^ ub[i]
   return diff === 0
 }
 
@@ -137,10 +143,10 @@ async function makeAdminAuthRecord(env, password) {
 async function verifyAdminPassword(password, env) {
   if (typeof password !== 'string' || !password) return false
   const rec = await readAdminAuthRecord(env)
-  if (!rec) return Boolean(env.ADMIN_TOKEN) && timingSafeEqual(password, env.ADMIN_TOKEN)
+  if (!rec) return Boolean(env.ADMIN_TOKEN) && (await timingSafeEqual(password, env.ADMIN_TOKEN))
   if (rec.invalid) return false
   try {
-    return timingSafeEqual(await adminPasswordMac(env, rec.salt, password), rec.mac)
+    return await timingSafeEqual(await adminPasswordMac(env, rec.salt, password), rec.mac)
   } catch {
     return false
   }
@@ -184,6 +190,24 @@ function clientIp(request) {
   // Cloudflare 会在边缘写入不可伪造的 CF-Connecting-IP；X-Forwarded-For 客户端可以随意伪造，
   // 只收紧到前者，避免限流/锁定按伪造 IP 绕过。
   return (request.headers.get('CF-Connecting-IP') || '').trim() || 'unknown'
+}
+
+/**
+ * 扫码接口的进程内限速（不占 KV 写额度；同一 isolate 生效，换 isolate 会重置）。
+ * 只用来挡住「反复刷二维码 / 轮询」这类滥用，正常扫码轮询（2.5 秒一次 = 24 次/分）远低于阈值。
+ */
+const qrRateBuckets = new Map()
+function qrRateLimited(bucket, ip, limit, windowMs = 60000) {
+  const now = Date.now()
+  const key = `${bucket}:${ip}`
+  const cur = qrRateBuckets.get(key)
+  if (!cur || now - cur.start >= windowMs) {
+    if (qrRateBuckets.size > 5000) qrRateBuckets.clear()
+    qrRateBuckets.set(key, { start: now, count: 1 })
+    return false
+  }
+  cur.count += 1
+  return cur.count > limit
 }
 
 const failKey = (ip) => `authfail:${ip}`
@@ -1013,6 +1037,18 @@ function isDue(acc, nowMin = bjMinutes(), date = cnDate()) {
 }
 
 /**
+ * 今天这个账号还有没有活要干。scheduled() 的 due 预判与 runSigninTick 的过滤必须用同一套条件，
+ * 否则「预判有活」但实际全被过滤掉 → 每跳白拿一次 cron:lock（288 次写/天）。
+ */
+function isPending(acc, today, nowMin, nowMs = Date.now()) {
+  if (acc.checkin && acc.checkin.date === today) {
+    if (acc.checkin.done) return false
+    if (acc.checkin.risk && Number(acc.checkin.nextRetryAt || 0) > nowMs) return false
+  }
+  return isDue(acc, nowMin, today)
+}
+
+/**
  * 推进一个账号的当天领取进度（一次只领 maxClaims 次，默认 1）。
  * 听歌：0 未做 / 1 成功 / 2 今日已领过
  * @returns {Promise<{patch: object, checkin: object|null, calls: number}>}
@@ -1144,6 +1180,13 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
       ck.done = true
       mergeAdResponse(ck, r)
       break
+    } else if (Number(r?.error_code) === 51002) {
+      // 看广告领取也会触发风控：与听歌同口径，进入风控状态并延迟重试，不按普通失败收尾
+      ck.risk = true
+      ck.fails = 0
+      ck.nextRetryAt = Date.now() + RISK_RETRY_MS
+      ck.lastError = RISK_MSG
+      break
     } else {
       ck.fails += 1
       ck.lastError = `领取 status=${r?.status} code=${r?.error_code ?? '-'}${apiErrorText(r) ? ` msg=${apiErrorText(r)}` : ''}`
@@ -1192,36 +1235,51 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
 }
 
 /**
+ * 所有「读整键 accounts → 改 → 写回」的路径统一走这里：拿锁 → 读最新 → mutate → 写回。
+ * 以前只有 upsertAccount 拿锁，其它写入（删号 / 改时间 / 签到补丁 / 认领元数据）都是
+ * 无锁读改写，并发时会互相覆盖（KV 没有 CAS）。mutate(state) 返回要写回的 state；
+ * 返回 null 表示本次不写。
+ */
+async function mutateAccounts(env, mutate) {
+  const lock = await acquireAccountLock(env)
+  if (!lock) throw quotaError('account_busy', '当前操作较多，请稍后重试')
+  try {
+    const state = await readState(env)
+    assertStateWritable(state)
+    const next = await mutate(state)
+    if (next) await env.STATE.put('accounts', JSON.stringify(next))
+    return next
+  } finally {
+    await releaseAccountLock(env, lock)
+  }
+}
+
+/**
  * 按 userid 打补丁；账号期间被删掉就跳过，不会被签到写回来。
- * 写之前重新读一次最新 accounts：一轮 tick 要跑好几秒，期间网页可能加号/删号/改时间，
- * 用 tick 开头读的旧快照整数组回写会把那些改动覆盖掉（KV 没有 CAS）。
- * 多花 1 次 KV 读换更小的丢更新窗口，读额度（10 万/天）远比写宽裕。
+ * 现在整段读改写都在账号锁里，不会和删号 / 改时间 / 认领元数据互相覆盖。
  */
 async function applyAccountPatches(env, items) {
   if (!items.length) return
-  const state = await readState(env)
-  assertStateWritable(state)
-  const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
-  let touched = false
-  for (const it of items) {
-    const cur = byId.get(String(it.userid))
-    if (!cur) continue
-    const next = { ...cur, ...it.patch }
-    if (it.checkin) next.checkin = it.checkin
-    if (it.patch && it.patch.lastCheckin === cnDate()) touched = true
-    byId.set(String(it.userid), next)
-  }
-  const accounts = [...byId.values()].sort((a, b) =>
-    String(a.addedAt || '').localeCompare(String(b.addedAt || ''))
-  )
-  await env.STATE.put(
-    'accounts',
-    JSON.stringify({
+  await mutateAccounts(env, (state) => {
+    const byId = new Map(state.accounts.map((a) => [String(a.userid), a]))
+    let touched = false
+    for (const it of items) {
+      const cur = byId.get(String(it.userid))
+      if (!cur) continue
+      const next = { ...cur, ...it.patch }
+      if (it.checkin) next.checkin = it.checkin
+      if (it.patch && it.patch.lastCheckin === cnDate()) touched = true
+      byId.set(String(it.userid), next)
+    }
+    const accounts = [...byId.values()].sort((a, b) =>
+      String(a.addedAt || '').localeCompare(String(b.addedAt || ''))
+    )
+    return {
       accounts,
       updatedAt: touched ? new Date().toISOString() : state.updatedAt,
       source: touched ? 'checkin' : state.source,
-    })
-  )
+    }
+  })
 }
 
 /** 新增 / 更新一个账号的凭证（扫码「加入自动签到」时调用） */
@@ -1283,7 +1341,7 @@ async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy 
  * @param {{only?: string, maxClaims?: number, limit?: number, src?: string, silent?: boolean}} opts
  *        silent=true 时只在有账号失败时才写运行日志（定时任务走这条，省掉每跳的 oplog 读写）
  */
-async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron', silent = false } = {}, preloadedState = null) {
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron', silent = false, manual = false } = {}, preloadedState = null) {
   const state = preloadedState || (await readState(env))
   assertStateWritable(state)
   const today = cnDate()
@@ -1294,9 +1352,7 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
     list = list.filter((a) => String(a.userid) === String(only))
   } else {
     list = list
-      .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
-      .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.risk && Number(a.checkin.nextRetryAt || 0) > Date.now()))
-      .filter((a) => isDue(a, nowMin, today))
+      .filter((a) => isPending(a, today, nowMin))
       .sort((a, b) => Number(a.checkin?.lastAt || 0) - Number(b.checkin?.lastAt || 0))
   }
 
@@ -1315,6 +1371,8 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
         }
       }
       const r = await signinStep(env, target, { maxClaims })
+      // 手动触发的时间戳单独记，供 /api/resign 的 30 秒防连点使用（不再借用会被 Cron 刷新的 lastAt）
+      if (manual && r.checkin) r.checkin.lastManualAt = Date.now()
       calls += r.calls
       totalGained += Number(r.gained || 0)
       if (r.checkin || Object.keys(r.patch).length) {
@@ -1461,9 +1519,7 @@ export default {
         try {
           const state = await readState(env)
           assertStateWritable(state)
-          const due = state.accounts.some(
-            (a) => !(a.checkin && a.checkin.date === today && a.checkin.done) && isDue(a, nowMin, today)
-          )
+          const due = state.accounts.some((a) => isPending(a, today, nowMin))
           if (due) {
             // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
             // 一轮可能跑超过 5 分钟，靠它避免两轮重叠、互相覆盖进度。
@@ -1623,6 +1679,9 @@ export default {
       /* ---------- 扫码：生成二维码 ---------- */
       if (path === '/api/qr/new') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
+        if (qrRateLimited('qrnew', clientIp(request), 20)) {
+          return json({ ok: false, error: '操作过于频繁，请稍后再试' }, 429)
+        }
         const { key, url: qrUrl } = await createQrKey()
         return json({ ok: true, key, svg: qrSvg(qrUrl) })
       }
@@ -1631,6 +1690,9 @@ export default {
       if (path === '/api/qr/status') {
         const key = url.searchParams.get('key')
         if (!key) return bad('缺少 key')
+        if (qrRateLimited('qrstat', clientIp(request), 90)) {
+          return json({ ok: false, error: '查询过于频繁，请稍后再试' }, 429)
+        }
         const st = await checkQrKey(key)
         if (!(st.status === 4 && st.token && st.userid)) {
           return json({ ok: true, status: st.status ?? 0 })
@@ -1957,9 +2019,24 @@ export default {
           return bad('只能移除你自己扫码登录的账号', 403)
         }
 
-        const state = await readState(env)
-        assertStateWritable(state)
-        const target = state.accounts.find((a) => String(a.userid) === userid)
+        let target = null
+        try {
+          await mutateAccounts(env, (state) => {
+            target = state.accounts.find((a) => String(a.userid) === userid)
+            if (!target) return null
+            return {
+              accounts: state.accounts.filter((a) => String(a.userid) !== userid),
+              updatedAt: new Date().toISOString(),
+              source: 'remove',
+            }
+          })
+        } catch (e) {
+          if (e && e.code === 'account_busy') {
+            return json({ ok: false, code: 'account_busy', error: e.message }, 409)
+          }
+          throw e
+        }
+
         if (!target) {
           // 账号不在签到列表但属于当前扫码会话：允许从自己的「已验证列表」里摘掉
           if (!admin && session) {
@@ -1987,14 +2064,7 @@ export default {
         }
 
         // 凭证也在 KV 里，Worker 自己就能删干净：丢一条记录 = 不再签到、页面也不再显示
-        await env.STATE.put(
-          'accounts',
-          JSON.stringify({
-            accounts: state.accounts.filter((a) => String(a.userid) !== userid),
-            updatedAt: new Date().toISOString(),
-            source: 'remove',
-          })
-        )
+        // （账号已在上面的 mutateAccounts 里删掉）
 
         // 扫码用户删完自己的账号，会话里也要摘掉，否则刷新后还会挂在"已验证列表"里
         if (!admin && session) {
@@ -2102,29 +2172,39 @@ export default {
           }
         }
 
-        const state = await readState(env)
-        assertStateWritable(state)
+        let state = null
+        let accounts = []
         let updated = 0
-        const accounts = state.accounts.map((a) => {
-          if (!all && String(a.userid) !== userid) return a
-          updated += 1
-          const next = { ...a }
-          delete next.checkinAt
-          delete next.checkinWindow
-          if (mode === 'fixed') next.checkinAt = at
-          else if (mode === 'random') next.checkinWindow = { start: randomStart, end: randomEnd }
-          return next
-        })
+        try {
+          await mutateAccounts(env, (s) => {
+            state = s
+            updated = 0
+            accounts = s.accounts.map((a) => {
+              if (!all && String(a.userid) !== userid) return a
+              updated += 1
+              const next = { ...a }
+              delete next.checkinAt
+              delete next.checkinWindow
+              if (mode === 'fixed') next.checkinAt = at
+              else if (mode === 'random') next.checkinWindow = { start: randomStart, end: randomEnd }
+              return next
+            })
+            if (!updated) return null
+            return { accounts, updatedAt: s.updatedAt, source: s.source, corrupt: false }
+          })
+        } catch (e) {
+          if (e && e.code === 'account_busy') {
+            return json({ ok: false, code: 'account_busy', error: e.message }, 409)
+          }
+          throw e
+        }
         if (!updated) return bad('该账号不在列表中', 404)
-
-        const nextState = { accounts, updatedAt: state.updatedAt, source: state.source, corrupt: false }
-        await env.STATE.put('accounts', JSON.stringify(nextState))
 
         // 管理员单账号可以顺手立即签到；普通用户只能改时间
         let tick = null
         if (admin && body.runNow && !all && userid) {
           try {
-            tick = await runSigninTick(env, { only: userid, maxClaims: 1, src: 'manual' }, nextState)
+            tick = await runSigninTick(env, { only: userid, maxClaims: 1, src: 'manual' })
           } catch {
             // 签到失败不影响时间设置的结果
           }
@@ -2158,6 +2238,8 @@ export default {
           },
         })
 
+        // 普通扫码用户只回自己这一行；不能把全站账号的 userid / 昵称带出去
+        const visibleAccounts = admin ? accounts : accounts.filter((a) => String(a.userid) === userid)
         return json({
           ok: true,
           mode,
@@ -2166,7 +2248,7 @@ export default {
           updated,
           runNow: Boolean(body.runNow),
           tick,
-          accounts: accounts.map((a) => {
+          accounts: visibleAccounts.map((a) => {
             const s = stripSecret(a)
             return {
               userid: s.userid,
@@ -2205,13 +2287,18 @@ export default {
           return json({ ok: true, full: true, userid, message: '今日已领满，无需补签' })
         }
         if (prev && prev.authInvalid) return json({ ok: false, userid, error: RELOGIN_MSG }, 409)
+        // 风控冷却期内非管理员不再打上游（避免反复触发风控）；管理员可以强制重试
+        if (!admin && prev && prev.risk && Number(prev.nextRetryAt || 0) > Date.now()) {
+          const mins = Math.ceil((Number(prev.nextRetryAt) - Date.now()) / 60000)
+          return json({ ok: false, userid, error: `风控冷却中，请先在酷狗概念版完成验证，约 ${mins} 分钟后再试` }, 429)
+        }
         // 扫码用户防连点：同一账号 30 秒内只允许一次手动触发；管理员不受限
-        if (!admin && prev && Date.now() - Number(prev.lastAt || 0) < 30 * 1000) {
+        if (!admin && prev && Date.now() - Number(prev.lastManualAt || 0) < 30 * 1000) {
           return json({ ok: false, userid, error: '刚刚才尝试过，请 30 秒后再试' }, 429)
         }
 
         // runSigninTick 的 only 分支会先清掉「失败提前 done」的标记，再不受签到时间限制地补一次
-        const r = await runSigninTick(env, { only: userid, maxClaims: 1, limit: 1, src: 'manual' })
+        const r = await runSigninTick(env, { only: userid, maxClaims: 1, limit: 1, src: 'manual', manual: true })
         const after = await readState(env)
         const acc = after.accounts.find((a) => String(a.userid) === userid)
         const ck = acc && acc.checkin && acc.checkin.date === today ? acc.checkin : null
@@ -2335,7 +2422,12 @@ export default {
         const active = state.accounts.some(
           (a) => a.checkin && a.checkin.lastAt && now - a.checkin.lastAt < 120000 && !a.checkin.done
         )
-        const run = active ? { status: 'in_progress' } : { status: 'completed', conclusion: 'success' }
+        // 今天有账号失败/需重新扫码时，最近一轮不能显示「成功」
+        const today = cnDate()
+        const failedToday = state.accounts.some((a) => a.lastCheckin === today && a.ok === false)
+        const run = active
+          ? { status: 'in_progress' }
+          : { status: 'completed', conclusion: failedToday ? 'failed' : 'success' }
         // 最近一轮定时签到摘要（来自每小时一次的 cron:beat；没有就是 null）
         const cronLast = parseCronBeat(beatRaw).work
 
@@ -2372,7 +2464,7 @@ export default {
       /* ---------- 一次性迁移：把旧 Actions 里的 USERINFO 凭证导入（Bearer SYNC_TOKEN） ---------- */
       if (path === '/internal/import') {
         const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-        if (!env.SYNC_TOKEN || !timingSafeEqual(token, env.SYNC_TOKEN)) return bad('forbidden', 403)
+        if (!env.SYNC_TOKEN || !(await timingSafeEqual(token, env.SYNC_TOKEN))) return bad('forbidden', 403)
 
         const body = await request.json().catch(() => null)
         if (!body || !Array.isArray(body.accounts)) return bad('accounts 必须是数组')
@@ -2406,7 +2498,7 @@ export default {
       if (path === '/internal/sign') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
         const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-        const byToken = Boolean(env.SYNC_TOKEN) && timingSafeEqual(token, env.SYNC_TOKEN)
+        const byToken = Boolean(env.SYNC_TOKEN) && (await timingSafeEqual(token, env.SYNC_TOKEN))
         if (!byToken) {
           const gate = await adminGuard(request, env)
           if (!gate.admin) return adminDenied(gate, 'forbidden')
@@ -2421,7 +2513,9 @@ export default {
         // dry=1 只校验凭证是否还能用，不产生任何签到请求
         if (body?.dry) {
           const checks = []
-          for (const acc of targets) {
+          // 每账号 1 次上游 fetch；未指定 userid 时一次最多校验 8 个，避免撞 50 子请求上限
+          const dryTargets = userid ? targets : targets.slice(0, 8)
+          for (const acc of dryTargets) {
             const tk = await openToken(env, acc.tokenEnc)
             if (!tk) {
               checks.push({ userid: acc.userid, ok: false, error: '没有已导入的凭证' })
@@ -2434,11 +2528,15 @@ export default {
               checks.push({ userid: acc.userid, ok: false, error: (e && e.message) || '校验失败' })
             }
           }
-          return json({ ok: true, dry: true, checks })
+          return json({ ok: true, dry: true, checks, total: targets.length, truncated: targets.length > dryTargets.length })
         }
 
         const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(body?.max) || 1))
-        const r = await runSigninTick(env, { only: userid, maxClaims, limit: 20, src: 'manual' })
+        // 单次调用最多 50 个子请求：每账号按「听歌 1 + 广告 maxClaims + 收尾 1」估算并留出 KV 余量。
+        // 指定了 userid 就只处理 1 个；批量时按预算封顶，不再固定 20 个。
+        const batchLimit = Math.max(1, Math.min(8, Number(body?.limit) || 8, Math.floor(30 / (2 + maxClaims)) || 1))
+        const limit = userid ? 1 : batchLimit
+        const r = await runSigninTick(env, { only: userid, maxClaims, limit, src: 'manual' })
         const after = await readState(env)
         return json({
           ok: true,
@@ -2472,20 +2570,21 @@ export default {
 async function readState(env) {
   const raw = await env.STATE.get('accounts')
   if (!raw) return { accounts: [], updatedAt: null, source: null, corrupt: false }
+  let parsed
   try {
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts)) {
-      return { accounts: [], updatedAt: null, source: null, corrupt: true }
-    }
-    return {
-      accounts: parsed.accounts,
-      updatedAt: parsed.updatedAt || null,
-      source: parsed.source || null,
-      corrupt: false,
-    }
+    parsed = JSON.parse(raw)
   } catch {
-    // 数据损坏时不能当成空列表继续写回，否则会把全部账号清掉。
-    return { accounts: [], updatedAt: null, source: null, corrupt: true }
+    // 数据损坏时不能当成空列表继续写回，也不能当空列表返回给页面（会显示「没有账号」误导人）。
+    throw new Error('账号数据解析失败（KV accounts 键损坏），已停止处理；请检查 KV 中的 accounts 键')
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts)) {
+    throw new Error('账号数据格式异常（KV accounts 键），已停止处理；请检查 KV 中的 accounts 键')
+  }
+  return {
+    accounts: parsed.accounts,
+    updatedAt: parsed.updatedAt || null,
+    source: parsed.source || null,
+    corrupt: false,
   }
 }
 
@@ -2500,15 +2599,30 @@ function assertStateWritable(state) {
  * 只改某一条账号的元数据，不动 updatedAt（避免把"数据更新时间"刷成管理操作时间）
  */
 async function patchAccountMeta(env, userid, patch) {
-  const state = await readState(env)
-  assertStateWritable(state)
-  const idx = state.accounts.findIndex((a) => String(a.userid) === String(userid))
-  if (idx < 0) return false
-  const accounts = state.accounts.slice()
-  accounts[idx] = { ...accounts[idx], ...patch }
-  await env.STATE.put(
-    'accounts',
-    JSON.stringify({ accounts, updatedAt: state.updatedAt, source: state.source })
-  )
-  return true
+  let found = false
+  await mutateAccounts(env, (state) => {
+    const idx = state.accounts.findIndex((a) => String(a.userid) === String(userid))
+    if (idx < 0) return null
+    found = true
+    const accounts = state.accounts.slice()
+    accounts[idx] = { ...accounts[idx], ...patch }
+    return { accounts, updatedAt: state.updatedAt, source: state.source }
+  })
+  return found
+}
+
+/** 仅供本地测试使用：导出纯函数与状态机入口（不参与 Worker 路由，不影响线上行为） */
+export const __test = {
+  isPending,
+  isDue,
+  settleVipHours,
+  scheduleHash,
+  randomTargetMinute,
+  parseHM,
+  cnDate,
+  signinStep,
+  sealToken,
+  openToken,
+  emptyCheckin,
+  mutateAccounts,
 }

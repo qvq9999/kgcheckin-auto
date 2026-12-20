@@ -136,6 +136,9 @@ const keyCache = new Map()
 
 const AVATAR_KEYS = ['pic', 'photo', 'headimg', 'head_img', 'avatar', 'avatar_url', 'logo', 'user_pic']
 
+/** 只认酷狗自己的图床域名；上游数据被污染时不能把任意 https 地址当头像 */
+const AVATAR_HOST_RE = /(^|\.)(kgimg\.com|kugou\.com)$/i
+
 /**
  * 从资料对象里取头像地址：可能是完整 URL，也可能只是图床文件名。
  * @param {object} obj
@@ -151,8 +154,17 @@ export function pickAvatar(obj) {
     }
   }
   if (!raw) return ''
-  if (/^https?:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://')
-  if (raw.startsWith('//')) return 'https:' + raw
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('//')) {
+    let u
+    try {
+      u = new URL(raw.startsWith('//') ? `https:${raw}` : raw.replace(/^http:\/\//i, 'https://'))
+    } catch {
+      return ''
+    }
+    if (u.protocol !== 'https:') return ''
+    if (!AVATAR_HOST_RE.test(u.hostname)) return ''
+    return u.toString()
+  }
   if (/[\s/]/.test(raw)) return ''
   return 'https://c1.kgimg.com/v2/kugouicon/' + raw
 }
@@ -244,26 +256,16 @@ function signParamsKey(clienttime, appid = APPID, clientver = CLIENTVER) {
 
 /**
  * 带超时的 JSON 请求。
- * 优先走 https（凭证在 query / Cookie 里，不能明文裸奔）；https 不通时才回退 http，
- * 兼容历史域名。
+ * 凭证在 query / Cookie 里，只走 https；失败直接报错，不再回退到明文 http。
  */
 async function fetchJson(url, init, timeoutMs = 4000) {
-  const urls = url.startsWith('https://') ? [url, url.replace('https://', 'http://')] : [url]
-  let lastErr = null
-  for (const u of urls) {
-    try {
-      const resp = await fetch(u, { ...init, signal: AbortSignal.timeout(timeoutMs) })
-      const text = await resp.text()
-      try {
-        return JSON.parse(text)
-      } catch {
-        throw new Error(`酷狗接口返回非 JSON（HTTP ${resp.status}）：${text.slice(0, 120)}`)
-      }
-    } catch (e) {
-      lastErr = e
-    }
+  const resp = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  const text = await resp.text()
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`酷狗接口返回非 JSON（HTTP ${resp.status}）：${text.slice(0, 120)}`)
   }
-  throw lastErr || new Error('酷狗接口请求失败')
 }
 
 /**

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev -c wrangler.worker.toml",
-    "deploy": "wrangler deploy -c wrangler.worker.toml"
+    "deploy": "wrangler deploy -c wrangler.worker.toml",
+    "test": "node --test test/review-fixes.test.mjs"
   },
   "dependencies": {
     "qrcode-generator": "^1.4.4"

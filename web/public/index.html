@@ -4709,6 +4709,8 @@ async function handleLogoutParam() {
       return;
     }
     role = sess.role;
+    // 本机残留的管理员口令已失效（例如在别处改过密码）：清掉，别再让每个请求都带错口令被计失败
+    if (role !== 'admin' && adminToken) { adminToken = ''; sessionStorage.removeItem(LS_ADMIN); }
     claimed = sess.claimed || [];
     pub = sess.public || null;
     if (!role) { showGate(''); return; }

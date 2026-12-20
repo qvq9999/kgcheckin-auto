@@ -48,9 +48,15 @@ function bytesToB64(bytes) {
 
 function randomString(len = 16) {
   const chars = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-  const rnd = crypto.getRandomValues(new Uint8Array(len))
+  // 拒绝采样，避免 256 % 36 的模偏差
+  const limit = Math.floor(256 / chars.length) * chars.length // 252
   let out = ''
-  for (let i = 0; i < len; i++) out += chars[rnd[i] % chars.length]
+  while (out.length < len) {
+    const rnd = crypto.getRandomValues(new Uint8Array(len - out.length))
+    for (let i = 0; i < rnd.length && out.length < len; i++) {
+      if (rnd[i] < limit) out += chars[rnd[i] % chars.length]
+    }
+  }
   return out
 }
 
