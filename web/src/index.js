@@ -45,7 +45,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-18-i'
+const APP_VERSION = '2026-12-20-b'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -809,6 +809,8 @@ async function refreshSessionProfiles(env, session, state, { force = false } = {
 const RELOGIN_MSG = '登录凭证已失效，重新扫码即可恢复'
 const CLAIM_MAX = 8
 const FAIL_MAX = 3
+const RISK_MSG = '风控/需验证（51002）'
+const RISK_RETRY_MS = 60 * 60 * 1000
 
 /** 上游错误响应里的可读文案：只用于 lastError，方便定位 error_code */
 function apiErrorText(r) {
@@ -887,7 +889,7 @@ const AD_VIP_HOURS_DEFAULT = 3
 
 function emptyCheckin(today) {
   return {
-    date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, lastAt: 0,
+    date: today, listen: 0, claims: 0, quota: false, done: false, fails: 0, risk: false, nextRetryAt: 0, lastAt: 0,
     adHour: AD_VIP_HOURS_DEFAULT, adHours: 0, adDone: 0, adTotal: CLAIM_MAX, vipHours: 0,
   }
 }
@@ -1070,25 +1072,43 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
       if (Number(r?.status) === 1) {
         ck.listen = 1
         ck.fails = 0
-      }
-      else if (Number(r?.error_code) === 130012) ck.listen = 2
-      else {
+        ck.risk = false
+        delete ck.nextRetryAt
+        ck.lastError = ''
+      } else if (Number(r?.error_code) === 130012) {
+        ck.listen = 2
+        ck.fails = 0
+        ck.risk = false
+        delete ck.nextRetryAt
+        ck.lastError = ''
+      } else if (Number(r?.error_code) === 51002) {
+        // 酷狗风控/需要安全验证：不要按普通失败累计到 done，隔一小时再试
+        ck.risk = true
+        ck.fails = 0
+        ck.nextRetryAt = Date.now() + RISK_RETRY_MS
+        ck.lastError = RISK_MSG
+      } else {
         ck.fails += 1
+        ck.risk = false
+        delete ck.nextRetryAt
         ck.lastError = `听歌 status=${r?.status} code=${r?.error_code ?? '-'}${apiErrorText(r) ? ` msg=${apiErrorText(r)}` : ''}`
       }
     } catch {
       ck.fails += 1
+      ck.risk = false
+      delete ck.nextRetryAt
       ck.lastError = '听歌请求失败'
     }
 
-    // 第一次失败就顺手验一下凭证：能确认是 token 废了就直接让用户重扫，
-    // 不用等 3 次失败（那样要等 15 分钟才给提示）
-    if (ck.fails === 1 && ck.listen === 0) {
+    // 听歌失败就顺手验一下凭证：能确认是 token 废了就直接让用户重扫，不用等 3 次失败。
+    if (ck.listen === 0 && !ck.authInvalid) {
       calls++
       const c = await checkAccount(cred)
       if (!c.ok && c.authInvalid) {
         ck.authInvalid = true
         ck.done = true
+        ck.risk = false
+        delete ck.nextRetryAt
       }
     }
   }
@@ -1132,7 +1152,7 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
   }
 
   if (ck.claims >= (Number(ck.adTotal) || CLAIM_MAX)) ck.done = true
-  if (ck.fails >= FAIL_MAX) ck.done = true
+  if (!ck.risk && ck.fails >= FAIL_MAX) ck.done = true
   settleVipHours(ck)
   ck.lastAt = Date.now()
 
@@ -1141,6 +1161,7 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
   const gotAny = ck.claims > 0 || ck.quota || already
   // 已经领到过就算今天成功（哪怕后面被限流/失败提前收工），失败只在"一次都没领到"时才报
   const ok = gotAny && !ck.authInvalid
+  const risk = Boolean(ck.risk) && !ck.authInvalid
 
   if (ck.done) {
     let vipExpiry = acc.vipExpiry || ''
@@ -1160,6 +1181,8 @@ async function signinStep(env, acc, { maxClaims = 1 } = {}) {
       vipExpiry,
       error: ck.authInvalid ? RELOGIN_MSG : ok ? '' : ck.lastError || '今日未领取成功',
     })
+  } else if (risk) {
+    Object.assign(patch, { lastCheckin: today, ok: false, note: '', error: RISK_MSG })
   } else if (gotAny) {
     // 已经领到至少一次就先记成"今日已签"，后台继续把 8 次领满
     Object.assign(patch, { lastCheckin: today, ok: true, note: already ? 'already' : '', error: '' })
@@ -1272,6 +1295,7 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
   } else {
     list = list
       .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.done))
+      .filter((a) => !(a.checkin && a.checkin.date === today && a.checkin.risk && Number(a.checkin.nextRetryAt || 0) > Date.now()))
       .filter((a) => isDue(a, nowMin, today))
       .sort((a, b) => Number(a.checkin?.lastAt || 0) - Number(b.checkin?.lastAt || 0))
   }
@@ -2154,15 +2178,19 @@ export default {
         })
       }
 
-      /* ---------- 管理员手动补签（立即再领一轮，并把提前 done 的账号放回队列） ---------- */
+      /* ---------- 手动签到 / 补签（管理员任意账号；扫码用户只能操作自己验证过的账号） ---------- */
       if (path === '/api/resign') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        const gate = await adminGuard(request, env)
-        if (!gate.admin) return adminDenied(gate, '只有管理员可以手动补签')
+        const me = await whoami(request, env)
+        if (!me.role) return bad('请先登录', 401)
+        const admin = me.role === 'admin'
 
         const body = await request.json().catch(() => null)
         const userid = String(body?.userid || '').trim()
         if (!userid) return bad('缺少 userid')
+        if (!admin && (!me.session || !me.session.userids.includes(userid))) {
+          return bad('只能补签自己扫码验证过的账号', 403)
+        }
 
         const state = await readState(env)
         assertStateWritable(state)
@@ -2177,6 +2205,10 @@ export default {
           return json({ ok: true, full: true, userid, message: '今日已领满，无需补签' })
         }
         if (prev && prev.authInvalid) return json({ ok: false, userid, error: RELOGIN_MSG }, 409)
+        // 扫码用户防连点：同一账号 30 秒内只允许一次手动触发；管理员不受限
+        if (!admin && prev && Date.now() - Number(prev.lastAt || 0) < 30 * 1000) {
+          return json({ ok: false, userid, error: '刚刚才尝试过，请 30 秒后再试' }, 429)
+        }
 
         // runSigninTick 的 only 分支会先清掉「失败提前 done」的标记，再不受签到时间限制地补一次
         const r = await runSigninTick(env, { only: userid, maxClaims: 1, limit: 1, src: 'manual' })

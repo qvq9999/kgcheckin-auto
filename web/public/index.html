@@ -1206,6 +1206,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   background:#eaf4fb;color:#54738c}
 .admMChip.full{background:#e7f7ef;color:#0e8f63}
 .admMChip.part{background:#fdf2dc;color:#96600b}
+.admMChip.verify{background:var(--wait-bg);color:var(--wait-fg)}
 .admMChip.err{background:var(--err-bg);color:var(--err-fg)}
 .admMMeta{margin-top:3px;font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .admMProg{display:flex;align-items:center;gap:8px;margin-top:6px}
@@ -1233,6 +1234,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .myActBtn.primary{border-color:transparent;background:var(--grad-btn);color:#fff}
 .myActBtn.danger{border-color:rgba(208,50,58,.20);background:#fff8f8;color:var(--err-fg)}
 .myActBtn:active{filter:brightness(.97)}
+.myActBtn:disabled{opacity:.55;cursor:default;filter:none}
 
 #p1 .searchrow input{height:42px;padding-left:34px;border:1px solid var(--line);border-radius:14px;
   background:#fff;box-shadow:none;font-size:12.5px}
@@ -2492,6 +2494,18 @@ function myAccountRow(c, i, today) {
   }
   const acts = el('div', 'myActs');
   if (acc) {
+    if (m && !m.full && m.st.key !== 'relogin') {
+      const retry = m.st.key === 'verify' || m.st.key === 'failed';
+      const busy = resigning.has(String(acc.userid));
+      const manual = el('button', 'myActBtn primary', busy ? (retry ? '补签中…' : '签到中…') : (retry ? '补签' : '立即签到'));
+      manual.type = 'button';
+      manual.disabled = busy;
+      manual.title = retry
+        ? '手动重试一次；风控账号请先在酷狗概念版完成安全验证'
+        : '不用等定时，立即为这个账号签到一次';
+      manual.addEventListener('click', () => resignAccount(acc, retry ? 'resign' : 'now'));
+      acts.appendChild(manual);
+    }
     const sched = el('button', 'myActBtn', '签到时间 · ' + scheduleLabel(acc));
     sched.type = 'button';
     sched.title = '设置这个账号的每日签到时间';
@@ -2776,6 +2790,15 @@ function accountStatus(a, today) {
   if (/token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i.test(err)) {
     return { key: 'relogin', level: 'err', label: '需重新扫码', detail: '登录凭证已失效，重新扫码即可恢复' };
   }
+  const riskText = `${err} ${a.checkin && a.checkin.lastError ? a.checkin.lastError : ''}`;
+  if (/51002|风控|需验证|验证码/i.test(riskText)) {
+    return {
+      key: 'verify',
+      level: 'warn',
+      label: '风控/需验证',
+      detail: '账号触发了酷狗安全验证：请在酷狗概念版 App 完成验证后，再点「补签」重试',
+    };
+  }
   if (a.lastCheckin === today && a.ok !== false) {
     return a.note === 'already'
       ? { key: 'done', level: 'ok', label: '今日已领', detail: '' }
@@ -2926,13 +2949,15 @@ function adminMetrics(a, today) {
   adDone = Math.min(adTotal, adDone);
   const full = Boolean(ck && (ck.quota || adDone >= adTotal));
   const st = accountStatus(a, today);
-  const err = st.key === 'relogin' || st.key === 'failed';
+  const risk = st.key === 'verify';
+  const err = st.key === 'relogin' || st.key === 'failed' || risk;
   const hours = ck ? checkinVipHours(ck) : 0;
   const cls = err ? 'err' : full ? 'full' : 'part';
-  return { ck, adTotal, adDone, full, err, st, hours, cls };
+  return { ck, adTotal, adDone, full, err, risk, st, hours, cls };
 }
 
 function adminChipInfo(a, m) {
+  if (m.risk) return { label: '风控/需验证', cls: 'verify' };
   if (m.cls === 'err') return { label: m.st.label, cls: 'err' };
   if (m.cls === 'full') return { label: '已领满', cls: 'full' };
   return { label: '未领满', cls: 'part' };
@@ -3078,8 +3103,9 @@ function renderAdminConsole(all, today) {
   const list = $('admConsoleList');
   if (!list) return;
   const mets = all.map((a) => adminMetrics(a, today));
-  let full = 0, part = 0, err = 0;
+  let full = 0, part = 0, err = 0, risk = 0;
   for (const m of mets) {
+    if (m.risk) risk += 1;
     if (m.cls === 'err') err += 1;
     else if (m.cls === 'full') full += 1;
     else part += 1;
@@ -3112,19 +3138,22 @@ function renderAdminConsole(all, today) {
     go.hidden = true;
   } else {
     const total = part + err;
-    banner.className = 'admWorkBanner ' + (err ? 'err' : 'warn');
+    const hardErr = err - risk;
+    banner.className = 'admWorkBanner ' + (hardErr ? 'err' : 'warn');
     ico.textContent = '!';
-    $('admWorkTitle').textContent = err && part
+    $('admWorkTitle').textContent = hardErr && part
       ? `${total} 个账号待处理`
-      : err ? `${err} 个账号异常` : `${part} 个账号未领满`;
+      : hardErr ? `${hardErr} 个账号异常`
+        : risk && part ? `${total} 个账号待处理`
+          : risk ? `${risk} 个账号需验证` : `${part} 个账号未领满`;
     const names = [];
     for (let i = 0; i < all.length && names.length < 2; i++) {
       if (mets[i].cls !== 'full') names.push(all[i].nickname || all[i].userid);
     }
     $('admWorkSub').textContent = names.join('、') + (total > names.length ? ' 等' : '')
-      + (err ? ' · 请先处理异常' : ' · 可直接补签');
+      + (hardErr ? ' · 请先处理异常' : risk ? ' · 请先在酷狗概念版完成安全验证' : ' · 可直接补签');
     go.hidden = false;
-    go.dataset.f = err ? 'err' : 'part';
+    go.dataset.f = (hardErr || risk) ? 'err' : 'part';
   }
 
   const q = adminQuery;
@@ -3277,31 +3306,42 @@ function renderAdmin() {
   });
 }
 
-/** 管理员手动补签：立即再领一轮，被失败提前 done 的账号会重新交给 Cron 继续领 */
-async function resignAccount(acc) {
+/**
+ * 手动触发：now = 正常账号立即签到；resign = 异常账号补签重试。
+ * 管理员和账号本人都能用，服务端会校验账号归属。
+ */
+async function resignAccount(acc, mode = 'resign') {
   if (!acc) return;
   const userid = String(acc.userid);
   if (resigning.has(userid)) return;
+  const isNow = mode === 'now';
+  const label = isNow ? '立即签到' : '补签';
+  const rerender = () => {
+    if (role === 'admin') {
+      renderAdmin();
+      if (acctSheetUid === userid) renderAccountSheet();
+    } else if (role === 'user') {
+      render();
+    }
+  };
   resigning.add(userid);
-  renderAdmin();
-  if (acctSheetUid === userid) renderAccountSheet();
+  rerender();
   try {
     const res = await api('/api/resign', { method: 'POST', body: JSON.stringify({ userid }) });
     if (res.full) {
-      toast('今日已领满，无需补签');
+      toast(isNow ? '今日已领满，无需再签到' : '今日已领满，无需补签');
     } else if (Number(res.claimed) > 0) {
-      toast(`已补签 1 次 · 今日广告 ${res.claims}/${res.adTotal}`);
+      toast(isNow ? `已签到 · 今日广告 ${res.claims}/${res.adTotal}` : `已补签 1 次 · 今日广告 ${res.claims}/${res.adTotal}`);
     } else {
-      toast(res.error ? '补签未成功：' + res.error : `已触发补签 · 今日广告 ${res.claims ?? '-'}/${res.adTotal ?? 8}`, true);
+      toast(res.error ? `${label}未成功：` + res.error : `已触发${label} · 今日广告 ${res.claims ?? '-'}/${res.adTotal ?? 8}`, true);
     }
     await loadAccounts({ silent: true });
     render();
   } catch (e) {
-    if (String(e.message) !== 'unauthorized') toast('补签失败：' + (e.message || '网络错误'), true);
+    if (String(e.message) !== 'unauthorized') toast(`${label}失败：` + (e.message || '网络错误'), true);
   } finally {
     resigning.delete(userid);
-    renderAdmin();
-    if (acctSheetUid === userid) renderAccountSheet();
+    rerender();
   }
 }
 
@@ -3341,13 +3381,16 @@ function renderAccountSheet() {
   const uid = String(a.userid);
   const busy = resigning.has(uid);
   const relogin = m.st.key === 'relogin';
+  const risk = m.st.key === 'verify';
   rb.disabled = busy || m.full || relogin;
-  $('acctSheetResignTitle').textContent = busy ? '补签中…' : m.full ? '今日已领满' : relogin ? '需重新扫码' : '立即补签';
+  $('acctSheetResignTitle').textContent = busy ? '补签中…' : m.full ? '今日已领满' : relogin ? '需重新扫码' : risk ? '验证后补签' : '立即补签';
   $('acctSheetResignSub').textContent = m.full
     ? '听歌 + 广告 8 次已领完'
     : relogin
       ? '登录凭证已失效，重新扫码即可恢复'
-      : '再领 1 次，之后每 5 分钟自动继续';
+      : risk
+        ? '先在酷狗概念版完成安全验证，再点这里重试'
+        : '再领 1 次，之后每 5 分钟自动继续';
 
   $('acctSheetSchedSub').textContent = scheduleLabel(a);
   $('acctSheetListen').textContent = m.ck
