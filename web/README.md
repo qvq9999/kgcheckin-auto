@@ -23,7 +23,7 @@
                         ├──> KV accounts（含 AES-GCM 加密的 token）
                         └──> KV 会话 / 配额 / 状态
 
-Cloudflare Cron(*/5) ──> scheduled() ──> runSigninTick() ──> 酷狗领取接口
+Cloudflare Cron(每分钟) ──> scheduled()（按待处理量门控）──> runSigninTick() ──> 酷狗领取接口
 ```
 
 签到与网页共用同一套代码，`scheduled()` 只做一件事：按天推进每个账号的领取进度。
@@ -37,7 +37,7 @@ Cloudflare Cron(*/5) ──> scheduled() ──> runSigninTick() ──> 酷狗�
 
 ## 签到节奏与状态字段
 
-Cron 每 5 分钟一跳。默认 `SIGNIN_CLAIMS=1` + `SIGNIN_LIMIT=8`：每跳每账号领 1 次、每跳最多处理 8 个账号，8 跳（约 40 分钟）领满 8 次。同一跳内连续第二次广告领取会被酷狗返回 `30000`，所以不要把 `SIGNIN_CLAIMS` 调回 2。账号记录里的 `checkin` 保存当天进度：
+Cron 每分钟触发，代码按待处理账号数门控：待处理 ≤16 个时只在 5 分钟边界推进，>16 个时每 3 分钟推进；每跳最多 16 个账号。默认 `SIGNIN_CLAIMS=1`，每跳每账号领 1 次；同一账号两次自动领取至少隔 5 分钟。听歌还没完成的账号每跳最多 8 个（额外验凭证请求会多），已完成听歌的账号占剩余名额；周日换 token 时整批降到 8 个。同一跳内连续第二次广告领取会被酷狗返回 `30000`，所以不要把 `SIGNIN_CLAIMS` 调回 2。账号记录里的 `checkin` 保存当天进度：
 
 ```json
 { "date": "2026-12-14", "listen": 1, "claims": 5, "quota": false,
@@ -57,17 +57,18 @@ Cron 每 5 分钟一跳。默认 `SIGNIN_CLAIMS=1` + `SIGNIN_LIMIT=8`：每跳�
 
 ### 免费版额度（KV 写 1000 次/天）与容量
 
-Cloudflare Workers 免费版：每天 10 万次请求、**KV 每天 1000 次写 / 1000 次删 / 10 万次读**（账户级共享，UTC 零点重置）；每次调用最多 50 个子请求（KV 的 get/put/delete 和上游 fetch 都算）、10ms CPU。Cron 每跳的固定开销决定了容量上限，所以定时签到路径做了这些省额度处理：
+Cloudflare Workers 免费版：每天 10 万次请求、**KV 每天 1000 次写 / 1000 次删 / 10 万次读**（账户级共享，UTC 零点重置）；每次调用最多 50 个子请求（KV 的 get/put/delete 和上游 fetch 都算）、10ms CPU。Cron 每跳的固定开销和 50 子请求上限共同约束容量，所以定时签到路径做了这些处理：
 
-- 只有真的存在「到点且今天未完成」的账号时才拿 `cron:lock`、跑签到；空跳只读一次 `accounts` 不写 KV；
+- 只有真的存在「到点且今天未完成、且距上次领取 ≥5 分钟」的账号时才拿 `cron:lock`、跑签到；空跳只读一次 `accounts` 不写 KV；
+- Cron 每分钟触发，但待处理 ≤16 个时只在 5 分钟边界工作，>16 个时每 3 分钟工作，避免小流量把上游打出 `30000`；
 - 正常推进不再写 `oplog` / `cron:last`：定时任务只在有账号失败时才写运行日志；
 - 心跳与最近一轮摘要合并进 `cron:beat`（JSON `{at, work}`），每小时最多写一次；
-- 锁不主动 delete，靠 270 秒 TTL 自然过期（小于 300 秒的 Cron 间隔）；
+- 锁不主动 delete，靠 150 秒 TTL 自然过期（小于 3 分钟快车道间隔）；
 - 资料自动刷新不再写回会话 KV（新资料随本次 `/api/accounts` 响应返回），同一 isolate 用内存表节流；头像补拉每次最多 2 个、失败 24 小时后再试；
 - 写回 `accounts` 前重新读一次最新状态再合并，缩小与网页加号/删号并发时的丢更新窗口；
-- `SIGNIN_CLAIMS` / `SIGNIN_LIMIT` 都可在 `wrangler.worker.toml` 的 `[vars]` 调（`SIGNIN_LIMIT` 代码里封顶 8，防止单跳子请求撞 50 上限）。
+- `SIGNIN_CLAIMS` / `SIGNIN_LIMIT` 都可在 `wrangler.worker.toml` 的 `[vars]` 调（`SIGNIN_LIMIT` 代码里封顶 16；听歌未完成、周日换 token 等额外请求会把单跳压回 8 个账号）。
 
-按默认配置估算：每跳写 KV = 锁 put 1 + `accounts` put 1（`cron:beat` 每小时 1 次），每号每天要 8 次成功领取 = 8 跳，有效跳数 = N（旧版 `SIGNIN_CLAIMS=2` 是 N/2，但线上实测同一跳第二次会返回 `30000`，已回退为 1），所以每天写 ≈ 24 + 2N。288 跳 × 8 个/跳 ÷ 8 次 = **理论上限 288 个账号**；按 80% 跳数利用率算 **稳定容量约 230 个账号**（N=230 时每天 KV 写约 484，留出网页加号/删号等写入余量）。默认 `totalLimit=300` 已高于安全容量，建议按 230 设置。超过这个量级需要拆分 `accounts` / 迁 D1 或升级 Paid。
+按默认配置估算：每个工作跳约 4 次 KV 写（`cron:lock` put、`accounts` put、账号锁 put/delete），30 个账号约 17 个工作跳完成当天签到，KV 写约 100～150 次/天；100 个账号约 50～60 个工作跳、约 250 次写/天，仍在免费额度内。额外成本主要是每分钟 Cron 的空跳读取（约 1,440 次/天，占 10 万读额度约 1.4%）。30～100 个账号阶段不需要迁移存储；继续增长时优先检查单跳 50 子请求、上游并发和 CPU，再考虑 D1 / Durable Objects 或 Paid。代码默认 `totalLimit=300`，当前生产实例配置为 100。
 
 ### 每个账号的签到时间（`checkinAt` / `checkinWindow`）
 
@@ -144,7 +145,7 @@ KV 键：
 | `accounts:lock` | 新增账号时的写入锁（随机令牌 + 过期时间），正常释放，异常靠 TTL | 60 秒（租期 20 秒） |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `authfail:<ip>` / `authlock:<ip>` | 管理员口令失败计数 / 锁定标记 | 10 分钟 / 10 分钟 |
-| `cron:lock` | Cron 防重入锁（到期时间戳）。只在有到点账号时写，不再主动删，靠 TTL 过期 | 270 秒 |
+| `cron:lock` | Cron 防重入锁（到期时间戳）。只在有到点账号时写，不再主动删，靠 TTL 过期 | 150 秒 |
 | `cron:beat` | 定时任务心跳 + 最近一轮摘要 JSON `{at, work}`，每小时最多写一次 | 长期 |
 | `oplog` | 运行日志环形数组，只留最近 120 条。定时任务只在有失败时写，加号/删号/改配置/系统错误照常写 | 长期 |
 | `announcements` | 站点公告数组：标题 / 正文 / 可选链接 / 强制阅读秒数 / 展示频率 / 状态 / 发布时间 / rev | 长期 |

@@ -47,7 +47,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-20-e'
+const APP_VERSION = '2026-12-21-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1343,7 +1343,38 @@ async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy 
  * @param {{only?: string, maxClaims?: number, limit?: number, src?: string, silent?: boolean}} opts
  *        silent=true 时只在有账号失败时才写运行日志（定时任务走这条，省掉每跳的 oplog 读写）
  */
-async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron', silent = false, manual = false } = {}, preloadedState = null) {
+function shouldRunCronNow(dueCount, minute) {
+  const m = Number(minute)
+  if (!Number.isInteger(m)) return true
+  if (Number(dueCount) > SIGNIN_FAST_THRESHOLD) return m % SIGNIN_FAST_EVERY_MIN === 0
+  return m % SIGNIN_SLOW_EVERY_MIN === 0
+}
+
+/** 同一账号两次自动领取之间至少隔 5 分钟，防止快车道把上游打出 30000。 */
+function cronEligible(a, nowMs = Date.now()) {
+  const last = Number(a && a.checkin && a.checkin.lastAt) || 0
+  return !last || nowMs - last >= SIGNIN_MIN_GAP_MS
+}
+
+/** 定时任务选批：听歌还没完成的账号优先，但最多 8 个；其余名额给只需要广告领取的账号。 */
+function pickCronBatch(pending, limit, today, nowMs = Date.now()) {
+  const max = Math.max(1, Math.min(16, Number(limit) || 16))
+  const sortOldest = (a, b) => Number(a.checkin && a.checkin.lastAt || 0) - Number(b.checkin && b.checkin.lastAt || 0)
+  const listen = []
+  const ads = []
+  for (const a of pending || []) {
+    if (!cronEligible(a, nowMs)) continue
+    const ck = a && a.checkin && a.checkin.date === today ? a.checkin : null
+    if (ck && (ck.listen === 1 || ck.listen === 2)) ads.push(a)
+    else listen.push(a)
+  }
+  listen.sort(sortOldest)
+  ads.sort(sortOldest)
+  const pickedListen = listen.slice(0, Math.min(8, max))
+  return pickedListen.concat(ads.slice(0, Math.max(0, max - pickedListen.length)))
+}
+
+async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 'cron', silent = false, manual = false, cronBatch = false } = {}, preloadedState = null) {
   const state = preloadedState || (await readState(env))
   assertStateWritable(state)
   const today = cnDate()
@@ -1353,9 +1384,10 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
     // 手工指定账号（管理页「立即签到」）不受定时约束
     list = list.filter((a) => String(a.userid) === String(only))
   } else {
-    list = list
+    const pending = list
       .filter((a) => isPending(a, today, nowMin))
       .sort((a, b) => Number(a.checkin?.lastAt || 0) - Number(b.checkin?.lastAt || 0))
+    list = cronBatch ? pickCronBatch(pending, limit, today) : pending
   }
 
   const results = []
@@ -1436,7 +1468,13 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
 const LOG_KEY = 'oplog'
 const LOG_MAX = 120
 const CRON_LOCK_KEY = 'cron:lock'
-const CRON_LOCK_TTL = 270 // 秒；Cron 间隔 300 秒，锁略短于间隔避免死锁
+// Cron 改为每分钟触发，但只有到点且账号数超过阈值时才会真正跑签到；
+// 锁 TTL 要短于最快 3 分钟的工作间隔，避免下一轮被上一轮锁住。
+const CRON_LOCK_TTL = 150
+const SIGNIN_FAST_THRESHOLD = 16
+const SIGNIN_FAST_EVERY_MIN = 3
+const SIGNIN_SLOW_EVERY_MIN = 5
+const SIGNIN_MIN_GAP_MS = 5 * 60 * 1000
 
 /**
  * cron:beat 现在存 JSON：{ at: 心跳毫秒时间戳, work: 最近一轮摘要 | null }。
@@ -1669,13 +1707,14 @@ function publicAnnouncement(a) {
 
 export default {
   /**
-   * Cron Trigger 入口：每 5 分钟推进一次签到。
+   * Cron Trigger 入口：每分钟触发，但按待处理账号数做门控（见 shouldRunCronNow）。
    * 免费版每天只有 1000 次 KV 写、每次调用 50 个子请求 / 10ms CPU，所以：
-   *   - 只有真的有账号到点未完成时才拿锁、跑签到，空跳只读不写；
+   *   - 只有真的有账号到点未完成、且到了允许工作的分钟才拿锁、跑签到，空跳只读不写；
    *   - 正常推进不写 oplog / cron:last，只在有失败时写日志；
    *   - 心跳与最近一轮摘要合并成一个 cron:beat，每小时最多写一次；
-   *   - 锁不主动删除，靠 270 秒 TTL 自然过期（小于 5 分钟间隔）。
-   * 每账号每跳领取次数 / 每跳处理账号数由 SIGNIN_CLAIMS / SIGNIN_LIMIT 控制。
+   *   - 锁不主动删除，靠 150 秒 TTL 自然过期（小于 3 分钟的快车道间隔）。
+   * 每账号每跳领取次数 / 每跳处理账号数由 SIGNIN_CLAIMS / SIGNIN_LIMIT 控制；
+   * 迟到账号先听歌、最多 8 个；已完成听歌的账号用剩余名额，稳态最多 16 个。
    */
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
@@ -1688,10 +1727,18 @@ export default {
         try {
           const state = await readState(env)
           assertStateWritable(state)
-          const due = state.accounts.some((a) => isPending(a, today, nowMin))
-          if (due) {
+          const pending = state.accounts.filter((a) => isPending(a, today, nowMin))
+          if (pending.length) {
+            // 快车道：账号多时缩短工作间隔；账号少时保持 5 分钟节奏，避免同一账号
+            // 两次领取间隔过短触发酷狗 30000。Cron 本身每分钟触发，但会在这里做门控。
+            const minute = Number.isFinite(Number(event && event.scheduledTime))
+              ? new Date(Number(event.scheduledTime)).getUTCMinutes()
+              : bjMinutes() % 60
+            const eligible = pending.filter((a) => cronEligible(a))
+            if (!eligible.length) return
+            if (!shouldRunCronNow(eligible.length, minute)) return
             // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
-            // 一轮可能跑超过 5 分钟，靠它避免两轮重叠、互相覆盖进度。
+            // 一轮可能跑超过锁租期，靠它避免两轮重叠、互相覆盖进度。
             const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
             const lockedUntil = Number(lockRaw) || 0
             if (!(lockedUntil > Date.now())) {
@@ -1699,9 +1746,11 @@ export default {
                 expirationTtl: CRON_LOCK_TTL,
               }).catch(() => {})
               const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(env.SIGNIN_CLAIMS) || 1))
-              // 上限 8：免费版每次调用 50 个子请求，再高在周日/异常重试时会撞线。
-              const limit = Math.max(1, Math.min(8, Number(env.SIGNIN_LIMIT) || 8))
-              const r = await runSigninTick(env, { maxClaims, limit, src: 'cron', silent: true }, state)
+              // 稳态最多 16 个广告领取；听歌/周末换 token 会额外消耗子请求，周日降到 8。
+              const configured = Math.max(1, Math.min(16, Number(env.SIGNIN_LIMIT) || 16))
+              const isSunday = new Date(Date.now() + 8 * 3600 * 1000).getUTCDay() === 0
+              const limit = isSunday ? Math.min(configured, 8) : configured
+              const r = await runSigninTick(env, { maxClaims, limit, src: 'cron', silent: true, cronBatch: true }, state)
               if (r.ticked > 0) {
                 work = { at, ok: true, ticked: r.ticked, calls: r.calls, claimed: r.claimed }
               }
@@ -2940,6 +2989,9 @@ export const __test = {
   settleVipHours,
   scheduleHash,
   randomTargetMinute,
+  pickCronBatch,
+  shouldRunCronNow,
+  cronEligible,
   parseHM,
   cnDate,
   signinStep,
