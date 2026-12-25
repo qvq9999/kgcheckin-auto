@@ -25,7 +25,7 @@
 //   POST /internal/sign     手动签到 / 凭证自检 dry=1（Bearer SYNC_TOKEN 或管理员）
 //
 // 设计要点：
-//   1. 签到完全在 Worker 内完成：Cron 每 5 分钟推进一次，听歌 1 次 + 看广告最多 8 次；
+//   1. 签到完全在 Worker 内完成：Cron 每分钟唤醒、按到点与冷却推进，听歌 1 次 + 看广告最多 8 次；
 //   2. token 用 AES-GCM 加密后存在 KV 的账号记录里（tokenEnc），解只在签到那一刻发生，
 //      任何接口都不回传 token，浏览器和前端代码接触不到凭证；
 //   3. 不再依赖 GitHub Actions / USERINFO Secret / PAT / workflow 文件，
@@ -35,7 +35,7 @@ import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 import { coinStep, coinDue, emptyCoinState } from './coin.js'
-import { aggressiveCoinStep, emptyAggressiveState } from './coin-aggressive.js'
+import { aggressiveCoinStep, emptyAggressiveState, AG_MAX_DOUBLE } from './coin-aggressive.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
 const SESSION_TTL = 600
@@ -49,7 +49,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-25-l'
+const APP_VERSION = '2026-12-25-n'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -579,7 +579,18 @@ function publicCoinState(coin, mode) {
   const vals = Object.values(dailyTried)
   const queue = Array.isArray(coin.taskQueue) ? coin.taskQueue : []
   const taskTotal = queue.length
-  const taskDone = queue.filter((it) => Number(it && it.left) <= 0).length
+  const taskDone = queue.filter((it) => it && Number(it.left) <= 0 && it.failed !== true).length
+  const taskFailed = queue.filter((it) => it && it.failed === true).length
+  const taskIdx = Number.isFinite(Number(coin.taskIdx)) ? Math.max(0, Number(coin.taskIdx)) : 0
+  let curTask = null
+  for (let i = taskIdx; i < queue.length; i += 1) {
+    const it = queue[i]
+    if (it && Number(it.left) > 0 && it.failed !== true) {
+      curTask = { tid: Number(it.tid) || 0, name: String(it.name || ''), left: Number(it.left) || 0 }
+      break
+    }
+  }
+  const doubleRound = coin.double ? Math.max(0, Number(coin.double.round) || 0) : 0
   return {
     date: String(coin.date || ''),
     mode: normalizeCoinMode(mode || coin.mode),
@@ -600,7 +611,11 @@ function publicCoinState(coin, mode) {
     welfareRemaining: Array.isArray(coin.welfareQueue) ? coin.welfareQueue.length : 0,
     taskDone,
     taskTotal,
+    taskFailed,
+    taskCurrent: curTask,
     doubleActive: Boolean(coin.double),
+    doubleRound,
+    doubleMax: AG_MAX_DOUBLE,
     done: coin.done === true,
     lastError: String(coin.lastError || ''),
     risk: coin.risk === true,
@@ -1523,7 +1538,11 @@ const COIN_BUDGET_DEFAULT = 24
 // 以及免费版每天 1000 次 KV 写被持续调度耗尽。
 const AGGRESSIVE_BUDGET_CAP = 10
 const AGGRESSIVE_DELAY_MS = 1200
-const AGGRESSIVE_TICK_GAP_MS = 4 * 60 * 1000
+// 自动推进的最小间隔（标准版 / 激进版统一 8 分钟）：
+// 免费版 KV 每天只有 1000 次写；金币独立推进一次会消耗 3 次 KV 写
+// （cron:lock + 账号锁 + accounts 状态）。8 分钟间隔最多约 180 跳 = 540 次写/天，
+// 给 VIP 签到、心跳和网页操作留出足够余量，避免免费版写额度被打满。
+const COIN_TICK_MIN_GAP_MS = 8 * 60 * 1000
 
 function normalizeCoinMode(mode) {
   return String(mode || '').trim().toLowerCase() === 'aggressive' ? 'aggressive' : 'standard'
@@ -1575,14 +1594,22 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
   let calls = 0
   let gained = 0
   let processed = 0
-  for (const acc of targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))) {
+  // 一次 tick 的总预算由所有目标账号共享；按剩余目标数公平分摊，
+  // 避免排在前面的标准版账号一次吃光 24 次预算，把后面的激进版账号饿住。
+  const totalBudget = Math.max(4, Math.min(48, Number(budget) || COIN_BUDGET_DEFAULT))
+  const selected = targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))
+  for (let i = 0; i < selected.length; i += 1) {
+    const acc = selected[i]
+    const remainingTargets = selected.length - i
+    const remainingBudget = totalBudget - calls
+    if (remainingBudget < 4) break
     const mode = coinModeFor(env, acc)
     const aggressive = mode === 'aggressive'
     const coinStepFn = aggressive ? aggressiveCoinStep : coinStep
     const emptyState = aggressive ? emptyAggressiveState : emptyCoinState
-    const cap = aggressive ? AGGRESSIVE_BUDGET_CAP : 36
-    const maxBudget = Math.max(4, Math.min(cap, Number(budget) || (aggressive ? AGGRESSIVE_BUDGET_CAP : COIN_BUDGET_DEFAULT)))
-    if (maxBudget - calls < 4) break
+    const perCap = aggressive ? AGGRESSIVE_BUDGET_CAP : 36
+    const share = Math.max(4, Math.floor(remainingBudget / remainingTargets))
+    const accBudget = Math.max(4, Math.min(perCap, remainingBudget, share))
     const token = await openToken(env, acc.tokenEnc)
     if (!token) {
       const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyState(today)
@@ -1603,25 +1630,30 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
     try {
       let r
       if (aggressive) {
-        const delay = Math.max(0, Math.min(5000, Number(env && env.COIN_DELAY_MS) || AGGRESSIVE_DELAY_MS))
+        const delayRaw = env && env.COIN_DELAY_MS != null && env.COIN_DELAY_MS !== ''
+          ? Number(env.COIN_DELAY_MS)
+          : AGGRESSIVE_DELAY_MS
+        const delay = Math.max(0, Math.min(5000, Number.isFinite(delayRaw) ? delayRaw : AGGRESSIVE_DELAY_MS))
         r = await coinStepFn({
           acc: stepAcc,
           token,
           today,
           now,
-          budget: maxBudget - calls,
+          budget: accBudget,
           force,
           delayRoundMs: delay,
           delayDoubleMs: delay,
         })
-        if (r.coin && !r.coin.done) {
-          const nextAt = Number(r.coin.nextAt) || 0
-          // 没显式等待的（例如预算用完）固定隔 4 分钟再自动推进：
-          // 既让激进版在免费 Worker 里持续推进，也把 KV 写控制在免费额度内。
-          if (!nextAt || nextAt <= now) r.coin.nextAt = now + AGGRESSIVE_TICK_GAP_MS
-        }
       } else {
-        r = await coinStepFn({ acc: stepAcc, token, today, now, budget: maxBudget - calls, force })
+        r = await coinStepFn({ acc: stepAcc, token, today, now, budget: accBudget, force })
+      }
+      if (r.coin && !r.coin.done) {
+        const nextAt = Number(r.coin.nextAt) || 0
+        // 无论标准版还是激进版、无论是否显式等待，自动推进至少隔 8 分钟：
+        // 既保证免费版 KV 写额度不被跑爆，也让激进版在免费 Worker 里持续推进。
+        if (!nextAt || nextAt <= now || nextAt - now < COIN_TICK_MIN_GAP_MS) {
+          r.coin.nextAt = now + COIN_TICK_MIN_GAP_MS
+        }
       }
       calls += Number(r.calls) || 0
       gained += Math.max(0, Number(r.coin && r.coin.gained) || 0)
@@ -1894,7 +1926,8 @@ export default {
    *   - 只有真的有账号到点未完成、且到了允许工作的分钟才拿锁、跑签到，空跳只读不写；
    *   - 正常推进不写 oplog / cron:last，只在有失败时写日志；
    *   - 心跳与最近一轮摘要合并成一个 cron:beat，每小时最多写一次；
-   *   - 锁不主动删除，靠 150 秒 TTL 自然过期（小于 3 分钟的快车道间隔）。
+   *   - VIP 的 cron:lock 不主动删除，靠 150 秒 TTL 自然过期（小于 3 分钟的快车道间隔）；
+   *     金币独立推进时用完即删锁，避免挡住下一分钟的 VIP 工作，且统一至少隔 8 分钟推进一截以保住 1000 次 KV 写额度。
    * 每账号每跳领取次数 / 每跳处理账号数由 SIGNIN_CLAIMS / SIGNIN_LIMIT 控制；
    * 迟到账号先听歌、最多 8 个；已完成听歌的账号用剩余名额，稳态最多 16 个。
    */
@@ -1909,6 +1942,7 @@ export default {
         let state = null
         let lockHeld = false
         let vipCalls = 0
+        let vipGated = false
         try {
           state = await readState(env)
           assertStateWritable(state)
@@ -1920,10 +1954,9 @@ export default {
               ? new Date(Number(event.scheduledTime)).getUTCMinutes()
               : bjMinutes() % 60
             const eligible = pending.filter((a) => cronEligible(a))
-            // 非工作分钟：保持旧行为直接结束（不读心跳、不写 KV）；金币任务也只在 VIP 工作跳里搭车
-            if (!eligible.length || !shouldRunCronNow(eligible.length, minute)) return
-            {
-              // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
+            // 非工作分钟不跑 VIP；但不直接 return，后面到点的金币任务仍可独立推进。
+            if (eligible.length && shouldRunCronNow(eligible.length, minute)) {
+              // 只有有活干才拿锁：避免空跳也消耗 KV 写。VIP 锁不主动删——上游变慢时
               // 一轮可能跑超过锁租期，靠它避免两轮重叠、互相覆盖进度。
               const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
               const lockedUntil = Number(lockRaw) || 0
@@ -1942,7 +1975,11 @@ export default {
                 if (r.ticked > 0) {
                   work = { at, ok: true, ticked: r.ticked, calls: r.calls, claimed: r.claimed }
                 }
+              } else {
+                vipGated = true
               }
+            } else {
+              vipGated = true
             }
           }
         } catch (e) {
@@ -1954,20 +1991,26 @@ export default {
             text: `定时任务出错：${(e && e.message) || e}`,
           })
         }
-        // 金币任务（标准版）：只对管理员开启 / 白名单账号生效。
-        //  - VIP 当天还有活没干完时，金币只在 VIP 工作跳里搭车，用剩余子请求预算，不额外抢锁；
-        //  - VIP 当天都完成（或未到点）后，金币可以自己拿 cron:lock，约 3 分钟推进一截；
+        // 金币任务（标准版 / 激进版按账号选择）：只对管理员开启 / 白名单账号生效。
+        //  - 同一分钟若已跑 VIP，金币搭车用剩余子请求预算；
+        //  - 否则金币自己拿 cron:lock 独立推进（标准版 / 激进版统一至少隔 8 分钟一截），
+        //    跑完立刻释放锁，避免下一分钟的 VIP 工作被判为锁占用而延误；
         //  - 只有真有到点账号才拿锁；空跳不写 KV。
         try {
           if (state && !failure) {
+            // 同一跳里 VIP 签到可能刚刷新过 token（周日换 token）或写入新进度；
+            // 金币继续用内存里旧 state 的话会拿旧 token 请求，所以先重读一次最新状态。
+            if (lockHeld) {
+              try { state = await readState(env) } catch {}
+            }
             const now = Date.now()
             const coinDueList = state.accounts.filter((a) => coinEnabledFor(env, a) && coinDue(a, today, now))
             if (coinDueList.length) {
-              const vipPending = state.accounts.some((a) => isPending(a, today, nowMin))
               let canRun = false
+              let coinLockHeld = false
               if (lockHeld) {
                 canRun = true
-              } else if (!vipPending) {
+              } else {
                 const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
                 const lockedUntil = Number(lockRaw) || 0
                 if (!(lockedUntil > now)) {
@@ -1975,17 +2018,25 @@ export default {
                     expirationTtl: CRON_LOCK_TTL,
                   }).catch(() => {})
                   canRun = true
+                  coinLockHeld = true
                 }
               }
               if (canRun) {
-                const budget = lockHeld
-                  ? Math.min(COIN_BUDGET_DEFAULT, Math.max(4, 46 - vipCalls - 4))
-                  : Math.min(COIN_BUDGET_DEFAULT, Math.max(8, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT))
-                const cr = await runCoinTick(env, state, { today, now, budget })
-                if (cr.processed > 0) {
-                  const coinInfo = { processed: cr.processed, calls: cr.calls, gained: cr.gained }
-                  if (work) work.coin = coinInfo
-                  else work = { at, ok: true, ticked: 0, calls: cr.calls, claimed: 0, coin: coinInfo }
+                try {
+                  const budget = lockHeld
+                    ? Math.min(COIN_BUDGET_DEFAULT, Math.max(4, 46 - vipCalls - 4))
+                    : Math.min(COIN_BUDGET_DEFAULT, Math.max(8, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT))
+                  // 最多同时推进 2 个金币账号；预算按目标数公平分摊，标准版不会一次吃光把激进版饿住。
+                  const cr = await runCoinTick(env, state, { today, now, budget, limit: 2 })
+                  if (cr.processed > 0) {
+                    const coinInfo = { processed: cr.processed, calls: cr.calls, gained: cr.gained }
+                    if (work) work.coin = coinInfo
+                    else work = { at, ok: true, ticked: 0, calls: cr.calls, claimed: 0, coin: coinInfo }
+                  }
+                } finally {
+                  // 金币独立拿的锁用完即删，让下一分钟 VIP 仍能正常拿锁；
+                  // 删除次数受统一 8 分钟间隔约束（最多约 180 次/天），远低于免费版 1000 次/天。
+                  if (coinLockHeld) await env.STATE.delete(CRON_LOCK_KEY).catch(() => {})
                 }
               }
             }
@@ -1998,6 +2049,8 @@ export default {
             text: `金币任务出错：${(e && e.message) || e}`,
           }).catch(() => {})
         }
+        // 非工作分钟且没有金币推进：保持旧行为直接结束，不读 / 不写小时心跳。
+        if (vipGated && !work && !failure) return
         // 心跳 + 最近一轮摘要：每小时最多写一次（读一次判断是否已满一小时）。
         try {
           const beat = parseCronBeat(await env.STATE.get('cron:beat'))
@@ -3005,7 +3058,7 @@ export default {
               calls: cronWork ? (cronWork.calls ?? null) : null,
               error: cronWork && cronWork.error ? String(cronWork.error) : '',
             },
-            cronExpr: '*/5 * * * *',
+            cronExpr: '* * * * *',
             logCount: events.length,
             logMax: LOG_MAX,
             acctKeySet: Boolean(env.ACCT_KEY),

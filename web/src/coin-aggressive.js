@@ -360,7 +360,10 @@ export async function aggressiveCoinStep({
   const finish = () => {
     c.updatedAt = now
     c.lastRunAt = now
-    if (used > 0 && !c.lastError) c.retryAt = 0
+    if (used > 0 && !c.lastError) {
+      c.retryAt = 0
+      c.risk = false
+    }
     return { coin: c, calls: used }
   }
   const pace = async (ms) => {
@@ -452,11 +455,13 @@ export async function aggressiveCoinStep({
         } else {
           c.sign = 'fail'
           c.lastError = `签到：${coinErrText(sr)}`
+          if (isRiskResp(sr)) c.risk = true
         }
         c.signCode = ''
       }
       c.phase = 'daily'
-      c.lastError = ''
+      // 签到失败时保留 lastError 让前端能看到原因；成功 / 已签才清理旧错误
+      if (c.sign !== 'fail') c.lastError = ''
       return finish()
     }
 
@@ -535,6 +540,7 @@ export async function aggressiveCoinStep({
           c.lastError = `任务 ${tid}：${coinErrText(r)}`
           if (item.fails >= 3) {
             item.left = 0
+            item.failed = true
             await pace(delayRoundMs)
             continue
           }
@@ -718,6 +724,7 @@ export async function aggressiveCoinStep({
           c.nextAt = now + 5 * 60 * 1000
           return finish()
         }
+        c.lastError = ''
         const d = info.data || {}
         const stt = d.state || {}
         const pr = d.profile || {}

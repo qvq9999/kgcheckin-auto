@@ -380,8 +380,12 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
   const finish = () => {
     c.updatedAt = now
     c.lastRunAt = now
-    // 本轮有成功推进且没有报错时，清掉上一轮遗留的退避时间，避免手动执行成功后定时仍被旧 retryAt 挡住
-    if (used > 0 && !c.lastError) c.retryAt = 0
+    // 本轮有成功推进且没有报错时，清掉上一轮遗留的退避时间与风控标记，
+    // 避免成功恢复后仍一直显示风控 / 被旧 retryAt 挡住。
+    if (used > 0 && !c.lastError) {
+      c.retryAt = 0
+      c.risk = false
+    }
     return { coin: c, calls: used }
   }
 
@@ -421,10 +425,12 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
         } else {
           c.sign = 'fail'
           c.lastError = `签到：${coinErrText(sr)}`
+          if (isRiskResp(sr)) c.risk = true
         }
       }
       c.phase = 'daily'
-      c.lastError = ''
+      // 签到失败时保留 lastError 让前端能看到原因；成功 / 已签才清理旧错误
+      if (c.sign !== 'fail') c.lastError = ''
       return finish()
     }
 
@@ -632,6 +638,7 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
         c.nextAt = now + 5 * 60 * 1000
         return finish()
       }
+      c.lastError = ''
       const d = info.data || {}
       const stt = d.state || {}
       const pr = d.profile || {}

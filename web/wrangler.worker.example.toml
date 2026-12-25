@@ -42,7 +42,7 @@ SIGNIN_LIMIT = "16"
 # 可选：未单独设置 coinMode 的账号默认金币版本，standard / aggressive，默认 standard。
 # 每个账号的版本在管理页账号面板单独选择，不受这里影响。
 # COIN_MODE = "standard"
-# 可选：激进版请求间隔（毫秒），默认 1200；单跳最多 10 个上游请求，预算用完约 4 分钟后再自动推进。
+# 可选：激进版请求间隔（毫秒），默认 1200；单跳最多 10 个上游请求，约 8 分钟自动推进一次（保护免费版 KV 写额度）。
 # COIN_DELAY_MS = "1200"
 
 # 密钥用 wrangler secret put 设置：

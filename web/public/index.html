@@ -1296,8 +1296,8 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .ucRunBtn:disabled{opacity:.55;cursor:default;box-shadow:none;filter:none}
 .ucBar{margin-top:5px;height:4px;border-radius:999px;background:#f4e7cc;overflow:hidden}
 .ucBar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#f6c765,#e39920);transition:width .35s var(--ease)}
-.ucProg{margin-top:4px;font-size:10px;color:#7f6a45;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ucProg.err{white-space:normal;color:var(--err-fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ucProg{margin-top:4px;font-size:10px;color:#7f6a45;line-height:1.45;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ucProg.err{color:var(--err-fg)}
 .myCoinStrip{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:7px 9px;
   border-radius:11px;background:#fff9ea;border:1px solid #f3e1b9}
 .myCoinText{min-width:0;font-size:10.5px;line-height:1.45;color:#8a6a30;font-weight:600;word-break:break-word}
@@ -3040,16 +3040,8 @@ function myAccountRow(c, i, today) {
   if (role === 'user' && acc && acc.coinEnabled) {
     const c = acc.coin && acc.coin.date === today ? acc.coin : null;
     const strip = el('div', 'myCoinStrip');
-    const bits = [];
-    const bal = coinDisplayBalance(c);
-    if (bal !== null) bits.push('金币 ' + bal.toLocaleString('zh-CN'));
-    const gain = coinDisplayGain(c);
-    if (gain > 0) bits.push('今日 +' + gain.toLocaleString('zh-CN'));
-    else if (c && c.done) bits.push('今日无新增');
-    const phaseText = c ? (COIN_PHASE_TEXT[c.phase] || c.phase || '—') : '等待首次领取';
-    bits.push('阶段 ' + phaseText);
-    if (c && c.lastError) bits.push('有错误');
-    strip.appendChild(el('div', 'myCoinText', bits.join(' · ')));
+    strip.dataset.coinUid = String(acc.userid);
+    strip.appendChild(el('div', 'myCoinText', myCoinStripBits(acc, today, c).join(' · ')));
     const done = Boolean(c && c.done);
     const btn = el('button', 'myCoinBtn', userCoinBusy ? '执行中…' : (done ? '已完成' : '领金币'));
     btn.type = 'button';
@@ -4036,12 +4028,44 @@ const COIN_PHASE_TEXT = {
 };
 
 function coinTaskStats(c) {
-  if (!c) return { done: 0, total: 0 };
+  if (!c) return { done: 0, total: 0, failed: 0 };
   if (Number.isFinite(Number(c.taskTotal)) && Number(c.taskTotal) > 0) {
-    return { done: Number(c.taskDone) || 0, total: Number(c.taskTotal) };
+    return { done: Number(c.taskDone) || 0, total: Number(c.taskTotal), failed: Number(c.taskFailed) || 0 };
   }
   const q = Array.isArray(c.taskQueue) ? c.taskQueue : [];
-  return { done: q.filter((it) => Number(it && it.left) <= 0).length, total: q.length };
+  return {
+    done: q.filter((it) => it && Number(it.left) <= 0 && it.failed !== true).length,
+    total: q.length,
+    failed: q.filter((it) => it && it.failed === true).length,
+  };
+}
+
+function coinDoubleInfo(c) {
+  if (!c) return { active: false, round: 0, max: 12 };
+  const raw = c.double && typeof c.double === 'object' ? c.double : null;
+  const active = Boolean(c.doubleActive || raw);
+  const round = Number(c.doubleRound != null ? c.doubleRound : (raw ? raw.round : 0)) || 0;
+  const max = Number(c.doubleMax) || 12;
+  return { active, round, max };
+}
+
+function coinCurrentTask(c) {
+  if (!c) return null;
+  if (c.taskCurrent && typeof c.taskCurrent === 'object') {
+    return {
+      tid: Number(c.taskCurrent.tid) || 0,
+      name: String(c.taskCurrent.name || ''),
+      left: Number(c.taskCurrent.left) || 0,
+    };
+  }
+  const q = Array.isArray(c.taskQueue) ? c.taskQueue : [];
+  for (let i = Math.max(0, Number(c.taskIdx) || 0); i < q.length; i += 1) {
+    const it = q[i];
+    if (it && Number(it.left) > 0 && it.failed !== true) {
+      return { tid: Number(it.tid) || 0, name: String(it.name || ''), left: Number(it.left) || 0 };
+    }
+  }
+  return null;
 }
 
 function coinProgressText(c) {
@@ -4051,17 +4075,23 @@ function coinProgressText(c) {
   if (c.mode === 'aggressive') {
     parts.push('激进版');
     const ts = coinTaskStats(c);
-    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}`);
-    if (c.doubleActive || c.double) parts.push('翻倍中');
+    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}${ts.failed ? `（失败 ${ts.failed}）` : ''}`);
+    if (c.phase === 'daily') {
+      const cur = coinCurrentTask(c);
+      if (cur) parts.push(`当前 ${cur.name || ('任务 ' + cur.tid)} 剩 ${cur.left}`);
+    }
+    const dbl = coinDoubleInfo(c);
+    if (dbl.active) parts.push(dbl.round > 0 ? `翻倍中 ${dbl.round}/${dbl.max}` : '翻倍中');
   }
   if (c.sign === 'ok') parts.push('签到✓');
   else if (c.sign === 'already') parts.push('签到已领');
   else if (c.sign === 'none') parts.push('签到现在无需领');
+  else if (c.sign === 'fail') parts.push('签到失败');
   const dt = c.dailyTried && typeof c.dailyTried === 'object' ? c.dailyTried : {};
   const dv = Object.values(dt);
   const dOk = Number.isFinite(Number(c.dailyOk)) ? Number(c.dailyOk) : dv.filter((v) => v === 'ok').length;
   const dFail = Number.isFinite(Number(c.dailyFail)) ? Number(c.dailyFail) : dv.filter((v) => String(v).startsWith('fail')).length;
-  if (dOk || dFail) parts.push(`日常成功 ${dOk}${dFail ? ` · 待重试 ${dFail}` : ''}`);
+  if (dOk || dFail) parts.push(`日常成功 ${dOk}${dFail ? ` · 失败 ${dFail}` : ''}`);
   const scanIdx = Number(c.scanIdx) || 0;
   if (c.phase === 'welfare_scan' && scanIdx > 0) parts.push(`福利扫描 ${Math.min(11, scanIdx)}/11`);
   const wLeft = Number.isFinite(Number(c.welfareRemaining))
@@ -4092,6 +4122,14 @@ function coinDisplayGain(c) {
   return g > 0 ? g : Math.max(0, Number(c.awards) || 0);
 }
 
+function coinBalanceTitle(c) {
+  if (!c) return '';
+  if (!c.done && Number(c.before) != null && Number(c.awards) > 0) {
+    return '当前余额按开始余额 + 今日已领奖励估算；今日完成后会读取酷狗实际余额校准';
+  }
+  return '';
+}
+
 /* ================= 用户端金币任务（管理端开启后显示） ================= */
 
 function coinPhasePct(c) {
@@ -4099,7 +4137,18 @@ function coinPhasePct(c) {
   if (c.done || c.phase === 'done') return 100;
   const base = { sign: 8, daily: 22, welfare_scan: 42, welfare_claim: 56, flip: 70, '1105': 85 };
   let pct = base[c.phase] != null ? base[c.phase] : 0;
-  if (c.phase === 'daily' && Number(c.dailyOk) > 0) pct = Math.min(38, 20 + Number(c.dailyOk) * 3);
+  if (c.phase === 'daily') {
+    if (c.mode === 'aggressive') {
+      const ts = coinTaskStats(c);
+      if (ts.total > 0) pct = Math.min(41, 22 + Math.round(19 * Math.min(1, ts.done / ts.total)));
+    } else if (Number(c.dailyOk) > 0) {
+      pct = Math.min(38, 20 + Number(c.dailyOk) * 3);
+    }
+  }
+  if (c.phase === 'welfare_scan') {
+    const idx = Math.min(11, Math.max(0, Number(c.scanIdx) || 0));
+    pct = 42 + Math.round(4 * (idx / 11));
+  }
   if (c.phase === '1105') {
     const r = Math.max(0, Number(c.rounds1105) || 0);
     const max = Math.max(1, Number(c.max1105) || 35);
@@ -4125,31 +4174,77 @@ function coinNextText(c) {
   if (c.risk) return '触发风控，请先在酷狗概念版完成安全验证';
   const at = Math.max(Number(c.retryAt) || 0, Number(c.nextAt) || 0);
   if (!at) return '后台定时任务会自动推进';
-  if (at <= Date.now()) return '即将自动继续';
+  if (at <= Date.now()) return '等待后台自动继续';
   return '下次自动继续 ' + fmtBJT(at);
 }
 
-/** 用户端卡片用的短进度：一行放得下阶段、日常、1105 与翻牌结果 */
+/** 用户端卡片用的短进度：尽量压缩到两行内，突出当前阶段与任务进度 */
 function userCoinProgressBrief(c) {
   if (!c) return '';
   const parts = [COIN_PHASE_TEXT[c.phase] || c.phase || '—'];
   if (c.mode === 'aggressive') {
-    parts[0] = '激进 · ' + parts[0];
     const ts = coinTaskStats(c);
-    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}`);
-    if (c.doubleActive) parts.push('翻倍中');
+    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}${ts.failed ? `（失败 ${ts.failed}）` : ''}`);
+    const dbl = coinDoubleInfo(c);
+    if (dbl.active) parts.push(dbl.round > 0 ? `翻倍 ${dbl.round}/${dbl.max}` : '翻倍中');
   } else {
     const dt = c.dailyTried && typeof c.dailyTried === 'object' ? c.dailyTried : {};
     const dv = Object.values(dt);
     const dOk = Number.isFinite(Number(c.dailyOk)) ? Number(c.dailyOk) : dv.filter((v) => v === 'ok').length;
     const dFail = Number.isFinite(Number(c.dailyFail)) ? Number(c.dailyFail) : dv.filter((v) => String(v).startsWith('fail')).length;
-    if (dOk || dFail) parts.push(`日常 ${dOk}${dFail ? `（${dFail} 待重试）` : ''}`);
+    if (dOk || dFail) parts.push(`日常 ${dOk}${dFail ? `（失败 ${dFail}）` : ''}`);
   }
   const r1105 = Number(c.rounds1105) || 0;
   const max1105 = Number(c.max1105) || 35;
-  parts.push(`1105 ${r1105}/${max1105}`);
+  if (r1105 > 0 || c.phase === '1105' || c.phase === 'done') parts.push(`1105 ${r1105}/${max1105}`);
   if (Number(c.vipSeconds) > 0) parts.push(`翻牌 +${(Number(c.vipSeconds) / 3600).toFixed(1)}h`);
   return parts.join(' · ');
+}
+
+function myCoinStripBits(acc, today, c) {
+  const bits = [];
+  const bal = coinDisplayBalance(c);
+  if (bal !== null) bits.push('金币 ' + bal.toLocaleString('zh-CN'));
+  const gain = coinDisplayGain(c);
+  if (gain > 0) bits.push('今日 +' + gain.toLocaleString('zh-CN'));
+  else if (c && c.done) bits.push('今日无新增');
+  bits.push('阶段 ' + (c ? (COIN_PHASE_TEXT[c.phase] || c.phase || '—') : '等待首次领取'));
+  if (c) {
+    const mode = (acc && acc.coinMode === 'aggressive') || c.mode === 'aggressive' ? 'aggressive' : 'standard';
+    if (mode === 'aggressive') {
+      const ts = coinTaskStats(c);
+      if (ts.total > 0) bits.push(`任务 ${ts.done}/${ts.total}`);
+      const dbl = coinDoubleInfo(c);
+      if (dbl.active) bits.push(dbl.round > 0 ? `翻倍 ${dbl.round}/${dbl.max}` : '翻倍中');
+    } else {
+      const r = Number(c.rounds1105) || 0;
+      if (c.phase === '1105' || r > 0) bits.push(`1105 ${r}/${Number(c.max1105) || 35}`);
+    }
+    if (c.lastError) bits.push('有错误');
+  }
+  return bits;
+}
+
+/** 只更新「我的」页里已有的金币条，不重建整张账号列表，避免 20 秒轮询导致闪烁 / 焦点丢失 */
+function syncMyCoinStrips() {
+  if (role !== 'user') return;
+  const today = todayStr();
+  document.querySelectorAll('.myCoinStrip[data-coin-uid]').forEach((strip) => {
+    const uid = strip.dataset.coinUid;
+    const acc = (state.accounts || []).find((a) => String(a.userid) === String(uid));
+    if (!acc || !acc.coinEnabled) { strip.hidden = true; return; }
+    strip.hidden = false;
+    const c = acc.coin && acc.coin.date === today ? acc.coin : null;
+    const txt = strip.querySelector('.myCoinText');
+    if (txt) txt.textContent = myCoinStripBits(acc, today, c).join(' · ');
+    const btn = strip.querySelector('.myCoinBtn');
+    if (btn) {
+      const done = Boolean(c && c.done);
+      btn.textContent = userCoinBusy ? '执行中…' : (done ? '已完成' : '领金币');
+      btn.disabled = userCoinBusy || done;
+      btn.title = done ? '今日金币任务已完成' : '立即执行一步金币任务';
+    }
+  });
 }
 
 function stopUserCoinTimer() {
@@ -4174,28 +4269,34 @@ function renderUserCoin() {
   card.hidden = !a;
   if (!a) return;
   const c = a.coin && a.coin.date === todayStr() ? a.coin : null;
+  const mode = (a.coinMode === 'aggressive') || (c && c.mode === 'aggressive') ? 'aggressive' : 'standard';
+  $('userCoinBadge').textContent = (mode === 'aggressive' ? '激进版' : '标准版') + ' · 已开启';
   $('userCoinWho').textContent = '· ' + (a.nickname || '当前账号');
   const bal = coinDisplayBalance(c);
-  $('userCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  const balEl = $('userCoinBalance');
+  balEl.textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  balEl.title = coinBalanceTitle(c);
   const gain = coinDisplayGain(c);
   let gainText = '等待首次领取';
   if (c) {
     if (gain > 0 || c.done) gainText = gain > 0 ? `今日 +${gain.toLocaleString('zh-CN')} 金币` : '今日无新增';
     const at = Math.max(Number(c.retryAt) || 0, Number(c.nextAt) || 0);
     if (!c.done && at > Date.now()) gainText += ` · 下次 ${fmtBJT(at).slice(0, 5)}`;
+    else if (!c.done && at > 0) gainText += ' · 等待后台继续';
   }
   $('userCoinGain').textContent = gainText;
   const prog = $('userCoinProgress');
   if (c) {
     const brief = userCoinProgressBrief(c);
-    const full = coinProgressText(c) + (c.lastError ? ' · 最近错误：' + c.lastError : '');
-    prog.textContent = brief + (c.lastError ? ' · ' + c.lastError : '');
+    const errText = c.lastError || (c.risk ? '触发风控，请先在酷狗概念版完成安全验证' : '');
+    const full = coinProgressText(c) + (errText ? ' · 最近错误：' + errText : '');
+    prog.textContent = brief + (errText ? ' · ' + errText : '');
     prog.title = full;
   } else {
     prog.textContent = '已开启，等待首次领取；点「立即执行一步」马上开始';
     prog.title = '';
   }
-  prog.classList.toggle('err', Boolean(c && c.lastError));
+  prog.classList.toggle('err', Boolean(c && (c.lastError || c.risk)));
   $('userCoinBar').style.width = coinPhasePct(c) + '%';
   $('userCoinUpdated').textContent = c && c.updatedAt ? '更新 ' + fmtBJT(c.updatedAt) : '';
   const btn = $('userCoinRun');
@@ -4205,47 +4306,44 @@ function renderUserCoin() {
 }
 
 async function pollUserCoin() {
-  if (role !== 'user' || document.hidden) return;
-  if (userCoinBusy) return;
-  const target = userCoinAccount();
-  if (!target) {
+  if (role !== 'user' || document.hidden || userCoinBusy) return;
+  const all = state.accounts || [];
+  // 免费版 KV 读额度有限：只轮询已开启金币的账号（最多 2 个），不用每次全量拉账号列表
+  let targets = all.filter((a) => a.coinEnabled).slice(0, 2);
+  if (!targets.length) {
     const now = Date.now();
-    if (now - lastCoinIdleCheck < 120000) return;
+    if (now - lastCoinIdleCheck < 60000) return;
     lastCoinIdleCheck = now;
+    // 管理端可能刚给「我的」页当前账号开启金币：未开启时低频检查当前账号开关
     const cur = currentClaim();
-    if (!cur) return;
-    try {
-      const res = await api('/api/coin/status?userid=' + encodeURIComponent(String(cur.userid)));
-      const acc = (state.accounts || []).find((a) => String(a.userid) === String(cur.userid));
-      if (!acc) return;
-      if (Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled)) {
-        acc.coinEnabled = Boolean(res.coinEnabled);
-        acc.coinMode = res.coinMode || acc.coinMode;
-        acc.coin = res.coin || null;
-        render();
-      } else if (res.coinEnabled && res.coin) {
-        acc.coinMode = res.coinMode || acc.coinMode;
-        acc.coin = res.coin;
-        renderUserCoin();
-      }
-    } catch (_) {}
-    return;
-  }
-  try {
-    const res = await api('/api/coin/status?userid=' + encodeURIComponent(String(target.userid)));
-    const acc = (state.accounts || []).find((a) => String(a.userid) === String(target.userid));
+    const acc = cur ? all.find((a) => String(a.userid) === String(cur.userid)) : null;
     if (!acc) return;
-    const changed = Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled);
-    acc.coinEnabled = Boolean(res.coinEnabled);
-    acc.coinMode = res.coinMode || acc.coinMode;
-    acc.coin = res.coin || null;
-    if (changed) {
-      render();
-    } else {
-      renderUserCoin();
-      if (tabIndex === 1) renderMe();
-    }
-  } catch (_) {}
+    targets = [acc];
+  }
+  if (!targets.length) return;
+  let toggled = false;
+  let fetched = false;
+  for (const target of targets) {
+    try {
+      const res = await api('/api/coin/status?userid=' + encodeURIComponent(String(target.userid)));
+      const acc = all.find((a) => String(a.userid) === String(target.userid));
+      if (!acc) continue;
+      fetched = true;
+      const changed = Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled)
+        || (res.coinMode && res.coinMode !== acc.coinMode);
+      acc.coinEnabled = Boolean(res.coinEnabled);
+      acc.coinMode = res.coinMode || acc.coinMode;
+      acc.coin = res.coin || null;
+      if (changed) toggled = true;
+    } catch (_) {}
+  }
+  if (!fetched) return;
+  if (toggled) {
+    render();
+  } else {
+    renderUserCoin();
+    syncMyCoinStrips();
+  }
 }
 
 async function runUserCoin(userid) {
@@ -4258,7 +4356,7 @@ async function runUserCoin(userid) {
   }
   userCoinBusy = true;
   renderUserCoin();
-  if (tabIndex === 1) renderMe();
+  syncMyCoinStrips();
   try {
     const res = await api('/api/coin/run', { method: 'POST', body: JSON.stringify({ userid: uid }) });
     if (res && res.coinMode) acc.coinMode = res.coinMode;
@@ -4270,14 +4368,15 @@ async function runUserCoin(userid) {
     }
     const c = (res && res.coin) || acc.coin || {};
     const gain = coinDisplayGain(c);
-    if (c.done) toast(`金币今日完成 · 今日 +${gain} 金币`);
-    else toast(`已执行一步 · 今日已领 +${gain} 金币`);
+    if (c.done) toast(`金币今日完成${gain > 0 ? ` · 今日 +${gain} 金币` : ''}`);
+    else if (gain > 0) toast(`已执行一步 · 今日已领 +${gain} 金币`);
+    else toast('已执行一步 · 暂无新增金币');
   } catch (e) {
     if (String(e.message) !== 'unauthorized') toast('执行失败：' + (e.message || '网络错误'), true);
   } finally {
     userCoinBusy = false;
     renderUserCoin();
-    if (tabIndex === 1) renderMe();
+    syncMyCoinStrips();
   }
 }
 
@@ -4299,7 +4398,9 @@ function renderAccountCoin(a) {
   });
 
   const bal = coinDisplayBalance(c);
-  $('acctCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  const balEl = $('acctCoinBalance');
+  balEl.textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  balEl.title = coinBalanceTitle(c);
   const gain = coinDisplayGain(c);
   $('acctCoinGain').textContent = c ? (gain > 0 ? `今日 +${gain.toLocaleString('zh-CN')}` : (c.done ? '今日无新增' : '')) : '';
 
@@ -4315,18 +4416,24 @@ function renderAccountCoin(a) {
         ? '激进版：签到 + 全量任务（视频/广告）+ 满链翻倍 + 福利 + 翻牌 + 1105'
         : '标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）');
   }
-  prog.classList.toggle('admCoinErr', Boolean(c && c.lastError));
+  prog.classList.toggle('admCoinErr', Boolean(c && (c.lastError || c.risk)));
 
   const upd = c && c.updatedAt ? fmtBJT(c.updatedAt) : '';
-  $('acctCoinUpdated').textContent = upd ? '更新 ' + upd : '';
+  let updText = upd ? '更新 ' + upd : '';
+  if (c && !c.done && (Number(c.nextAt) > 0 || Number(c.retryAt) > 0)) {
+    const at = Math.max(Number(c.retryAt) || 0, Number(c.nextAt) || 0);
+    updText += at > Date.now() ? ` · 下次 ${fmtBJT(at).slice(0, 5)}` : ' · 等待自动继续';
+  }
+  $('acctCoinUpdated').textContent = updText;
 
   const btnT = $('acctCoinToggle');
   btnT.textContent = on ? '关闭自动领金币' : '开启自动领金币';
   btnT.classList.toggle('on', on);
   btnT.disabled = coinBusy;
   const btnR = $('acctCoinRun');
-  btnR.textContent = coinBusy ? '执行中…' : '立即执行一步';
-  btnR.disabled = coinBusy || !on;
+  const done = Boolean(c && c.done);
+  btnR.textContent = coinBusy ? '执行中…' : (on && done ? '今日已完成' : '立即执行一步');
+  btnR.disabled = coinBusy || !on || done;
 }
 
 async function toggleAccountCoin() {
