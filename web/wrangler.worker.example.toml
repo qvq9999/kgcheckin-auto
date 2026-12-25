@@ -36,6 +36,9 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 SIGNIN_CLAIMS = "1"
 # 每跳最多处理多少个账号（代码里封顶 16；听歌未完成的账号仍最多 8 个）
 SIGNIN_LIMIT = "16"
+# 可选：金币任务白名单 userid（英文逗号分隔，优先生效）。
+# 不配则读账号自身的 coinEnabled 开关，可在管理页账号面板里开启；只有白名单账号会跑标准版金币。
+# COIN_USERIDS = ""
 
 # 密钥用 wrangler secret put 设置：
 #   ADMIN_TOKEN   首次部署时的初始管理员口令（登录后可在管理页修改）

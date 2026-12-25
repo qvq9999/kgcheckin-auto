@@ -1038,6 +1038,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
     font-size:10.5px;color:var(--muted)}
   .admAcctKvs b{font-size:11px;font-weight:600;color:var(--text)}
   .admAcctNote{margin-top:8px;font-size:9.5px;color:#9bb0c2;line-height:1.5}
+.admCoinBox{margin-top:11px;border-top:1px solid rgba(26,157,232,.08);padding-top:9px}
+.admCoinHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.admCoinTitle{font-size:11.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px}
+.admCoinBadge{font-size:9.5px;padding:2px 6px;border-radius:999px;background:#fff4d9;color:#996300;font-weight:600}
+.admCoinBadge.off{background:#eef4f8;color:#7d93a6}
+.admCoinMain{margin-top:7px;display:flex;align-items:baseline;gap:8px}
+.admCoinMain b{font-size:16px;font-weight:800;color:#b56a00}
+.admCoinMain small{font-size:10px;color:var(--faint)}
+.admCoinMeta{margin-top:4px;font-size:10px;color:var(--muted);line-height:1.55;word-break:break-word}
+.admCoinMeta.admCoinErr{color:var(--err-fg)}
+.admCoinBtns{display:flex;gap:8px;margin-top:8px}
+.admCoinBtn{flex:1;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:#fbfdff;font-size:11px;font-weight:700;color:var(--text);cursor:pointer}
+.admCoinBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
+.admCoinBtn:disabled{opacity:.5;cursor:default}
 }
 
 /* ================= 统一浅色界面：签到看板 / 我的 / PC 共用 ================= */
@@ -1189,6 +1203,20 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   font-size:10.5px;color:var(--muted)}
 .admAcctKvs b{font-size:11px;font-weight:600;color:var(--text)}
 .admAcctNote{margin-top:8px;font-size:9.5px;color:#9bb0c2;line-height:1.5}
+.admCoinBox{margin-top:11px;border-top:1px solid rgba(26,157,232,.08);padding-top:9px}
+.admCoinHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.admCoinTitle{font-size:11.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px}
+.admCoinBadge{font-size:9.5px;padding:2px 6px;border-radius:999px;background:#fff4d9;color:#996300;font-weight:600}
+.admCoinBadge.off{background:#eef4f8;color:#7d93a6}
+.admCoinMain{margin-top:7px;display:flex;align-items:baseline;gap:8px}
+.admCoinMain b{font-size:16px;font-weight:800;color:#b56a00}
+.admCoinMain small{font-size:10px;color:var(--faint)}
+.admCoinMeta{margin-top:4px;font-size:10px;color:var(--muted);line-height:1.55;word-break:break-word}
+.admCoinMeta.admCoinErr{color:var(--err-fg)}
+.admCoinBtns{display:flex;gap:8px;margin-top:8px}
+.admCoinBtn{flex:1;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:#fbfdff;font-size:11px;font-weight:700;color:var(--text);cursor:pointer}
+.admCoinBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
+.admCoinBtn:disabled{opacity:.5;cursor:default}
 .admSeg.big{gap:4px}
 .admSeg.big i{height:6px;border-radius:3px}
 
@@ -2275,6 +2303,18 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <div><span>VIP 到期</span><b id="acctSheetVip">—</b></div>
         <div><span>最近领取</span><b id="acctSheetLast">—</b></div>
       </div>
+      <div class="admCoinBox" id="acctSheetCoinBox">
+        <div class="admCoinHead">
+          <span class="admCoinTitle">金币任务 <span class="admCoinBadge off" id="acctCoinBadge">未开启</span></span>
+          <span id="acctCoinUpdated" style="font-size:10px;color:var(--faint)"></span>
+        </div>
+        <div class="admCoinMain"><b id="acctCoinBalance">—</b><small id="acctCoinGain"></small></div>
+        <div class="admCoinMeta" id="acctCoinProgress">标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）</div>
+        <div class="admCoinBtns">
+          <button class="admCoinBtn" id="acctCoinToggle" type="button">开启自动领金币</button>
+          <button class="admCoinBtn" id="acctCoinRun" type="button">立即执行一步</button>
+        </div>
+      </div>
       <p class="admAcctNote">补签立即生效；账号之后仍会按原签到时间自动领取。</p>
     </div>
   </div>
@@ -2366,6 +2406,7 @@ let dashFilter = 'all';          // 签到看板筛选：all / full / part / err
 let adminFilter = 'all';         // 手机端管理列表筛选：all / full / part / err
 let adminQuery = '';             // 管理页搜索（桌面/手机两个输入框共用）
 let acctSheetUid = null;         // 手机端账号操作面板当前 userid
+let coinBusy = false;             // 金币开关 / 手动执行进行中
 let qr = { key: null, deadline: 0, timer: null, polling: false, done: true, gen: 0 };
 let qrGen = 0;                   // 每次换码/关窗递增，旧轮询看到代数不匹配就自行退出
 let pendingCommit = null;        // 扫码后待提交的凭证 {sessionId, userid, nickname, inList, needsRelogin}
@@ -3885,6 +3926,121 @@ function renderAccountSheet() {
     : '未开始';
   $('acctSheetVip').textContent = a.vipExpiry ? String(a.vipExpiry).slice(0, 16) : '未知';
   $('acctSheetLast').textContent = m.ck && m.ck.lastAt ? fmtBJT(m.ck.lastAt) : (a.lastCheckin || '—');
+  renderAccountCoin(a);
+}
+
+/* ================= 金币任务（标准版，仅管理员可见） ================= */
+
+const COIN_PHASE_TEXT = {
+  sign: '签到',
+  daily: '日常任务',
+  welfare_scan: '福利扫描',
+  welfare_claim: '福利领取',
+  flip: '翻牌',
+  '1105': '1105 定时领取',
+  done: '今日已完成',
+};
+
+function coinProgressText(c) {
+  if (!c) return '';
+  const parts = [];
+  parts.push('阶段：' + (COIN_PHASE_TEXT[c.phase] || c.phase || '—'));
+  if (c.sign === 'ok') parts.push('签到✓');
+  else if (c.sign === 'already') parts.push('签到已领');
+  else if (c.sign === 'none') parts.push('签到现在无需领');
+  const r1105 = Number(c.rounds1105) || 0;
+  const max1105 = Number(c.max1105) || 35;
+  parts.push(`1105 ${r1105}/${max1105}`);
+  if (Number(c.vipSeconds) > 0) parts.push(`翻牌 +${(Number(c.vipSeconds) / 3600).toFixed(1)}h VIP`);
+  return parts.join(' · ');
+}
+
+function renderAccountCoin(a) {
+  if (!$('acctCoinBadge')) return;
+  const today = todayStr();
+  const c = a && a.coin && a.coin.date === today ? a.coin : null;
+  const on = Boolean(a && a.coinEnabled);
+  const badge = $('acctCoinBadge');
+  badge.textContent = on ? '已开启' : '未开启';
+  badge.classList.toggle('off', !on);
+
+  const bal = c && c.balance !== null && c.balance !== undefined && Number.isFinite(Number(c.balance))
+    ? Number(c.balance)
+    : null;
+  $('acctCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  const gain = c ? Math.max(0, Number(c.gained) || 0) : 0;
+  $('acctCoinGain').textContent = c ? (gain > 0 ? `今日 +${gain.toLocaleString('zh-CN')}` : (c.done ? '今日无新增' : '')) : '';
+
+  const prog = $('acctCoinProgress');
+  if (c) {
+    prog.textContent = coinProgressText(c) + (c.lastError ? ' · 最近错误：' + c.lastError : '');
+  } else {
+    prog.textContent = on
+      ? '已开启，等待下一次定时任务开始（标准版：签到 + 日常 + 福利 + 翻牌 + 1105）'
+      : '标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）';
+  }
+  prog.classList.toggle('admCoinErr', Boolean(c && c.lastError));
+
+  const upd = c && c.updatedAt ? fmtBJT(c.updatedAt) : '';
+  $('acctCoinUpdated').textContent = upd ? '更新 ' + upd : '';
+
+  const btnT = $('acctCoinToggle');
+  btnT.textContent = on ? '关闭自动领金币' : '开启自动领金币';
+  btnT.classList.toggle('on', on);
+  btnT.disabled = coinBusy;
+  const btnR = $('acctCoinRun');
+  btnR.textContent = coinBusy ? '执行中…' : '立即执行一步';
+  btnR.disabled = coinBusy || !on;
+}
+
+async function toggleAccountCoin() {
+  if (role !== 'admin' || !acctSheetUid || coinBusy) return;
+  const a = acctSheetAccount();
+  if (!a) return;
+  const next = !a.coinEnabled;
+  coinBusy = true;
+  renderAccountSheet();
+  try {
+    const res = await api('/api/coin/config', {
+      method: 'POST',
+      body: JSON.stringify({ userid: String(a.userid), enabled: next }),
+    });
+    a.coinEnabled = next;
+    if (res.coin) a.coin = res.coin;
+    await loadAccounts({ silent: true });
+    render();
+    toast(next ? '已开启自动领金币（仅这个账号生效）' : '已关闭自动领金币');
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('操作失败：' + (e.message || '网络错误'), true);
+  } finally {
+    coinBusy = false;
+    renderAccountSheet();
+  }
+}
+
+async function runAccountCoin() {
+  if (role !== 'admin' || !acctSheetUid || coinBusy) return;
+  const a = acctSheetAccount();
+  if (!a) return;
+  coinBusy = true;
+  renderAccountSheet();
+  try {
+    const res = await api('/api/coin/run', {
+      method: 'POST',
+      body: JSON.stringify({ userid: String(a.userid) }),
+    });
+    if (res.coin) a.coin = res.coin;
+    await loadAccounts({ silent: true });
+    render();
+    const c = res.coin || {};
+    if (c.done) toast(`金币今日完成 · 今日 +${Number(c.gained) || 0} 金币`);
+    else toast(`已执行一步 · 当前余额 ${Number(c.balance ?? 0).toLocaleString('zh-CN')} 金币`);
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('执行失败：' + (e.message || '网络错误'), true);
+  } finally {
+    coinBusy = false;
+    renderAccountSheet();
+  }
 }
 
 function openAccountSheet(userid) {
@@ -5071,6 +5227,8 @@ $('acctSheetDel').addEventListener('click', () => {
   closeAccountSheet();
   if (a) askDelete(a);
 });
+$('acctCoinToggle').addEventListener('click', toggleAccountCoin);
+$('acctCoinRun').addEventListener('click', runAccountCoin);
 $('logClose').addEventListener('click', closeLogs);
 $('logRefresh').addEventListener('click', () => loadLogs());
 $('logFilters').addEventListener('click', (e) => {

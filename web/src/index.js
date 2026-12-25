@@ -34,6 +34,7 @@
 import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
+import { coinStep, coinDue, emptyCoinState } from './coin.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
 const SESSION_TTL = 600
@@ -47,7 +48,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-21-a'
+const APP_VERSION = '2026-12-25-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -555,7 +556,7 @@ function sessionKey(id) {
 const RELOGIN_RE = /token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i
 
 /** 账号元数据里只有管理员该看到的字段（谁加的、认领记录），发给扫码用户前剥掉 */
-const ADMIN_ONLY_FIELDS = ['addedBy', 'lastClaimAt', 'claims']
+const ADMIN_ONLY_FIELDS = ['addedBy', 'lastClaimAt', 'claims', 'coinEnabled', 'coin']
 /** 任何情况下都不下发给浏览器的字段：token 密文与加密元数据 */
 const SECRET_FIELDS = ['tokenEnc', 'tokenRefreshedAt']
 
@@ -1462,6 +1463,81 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
 }
 
 /* ============================================================
+   金币任务（标准版）：只有管理员开启 / COIN_USERIDS 白名单里的账号才执行。
+   VIP 签到逻辑完全不受影响；金币进度单独存在账号的 coin 字段里。
+   ============================================================ */
+const COIN_BUDGET_DEFAULT = 24
+
+/** 这个账号是否允许自动领金币（默认关闭；COIN_USERIDS 非空时只认白名单） */
+function coinEnabledFor(env, acc) {
+  if (!acc) return false
+  const raw = String((env && env.COIN_USERIDS) || '').trim()
+  if (raw) {
+    const ids = raw.split(/[\s,，]+/).filter(Boolean)
+    if (ids.length) return ids.includes(String(acc.userid))
+  }
+  return acc.coinEnabled === true
+}
+
+/**
+ * 推进白名单账号的金币进度（只处理到点的账号，每跳最多 limit 个）。
+ * @param {object} state 调用方已读到的账号状态
+ * @param {{only?:string, today?:string, now?:number, budget?:number, limit?:number, force?:boolean}} opts
+ */
+async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date.now(), budget = COIN_BUDGET_DEFAULT, limit = 1, force = false } = {}) {
+  const maxBudget = Math.max(4, Math.min(36, Number(budget) || COIN_BUDGET_DEFAULT))
+  const uid = String(only || '')
+  const targets = (state.accounts || [])
+    .filter((a) => {
+      if (uid) return String(a.userid) === uid && (force || coinEnabledFor(env, a))
+      if (!coinEnabledFor(env, a)) return false
+      return coinDue(a, today, now)
+    })
+    .sort((a, b) => Number((a.coin && a.coin.lastRunAt) || 0) - Number((b.coin && b.coin.lastRunAt) || 0))
+  if (!targets.length) return { processed: 0, calls: 0, gained: 0 }
+
+  const results = []
+  let calls = 0
+  let gained = 0
+  let processed = 0
+  for (const acc of targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))) {
+    if (maxBudget - calls < 4) break
+    const token = await openToken(env, acc.tokenEnc)
+    if (!token) {
+      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyCoinState(today)
+      const next = {
+        ...prev,
+        lastError: '凭证不可用，请重新扫码',
+        retryAt: now + 30 * 60 * 1000,
+        nextAt: now + 30 * 60 * 1000,
+        updatedAt: now,
+      }
+      results.push({ userid: acc.userid, patch: { coin: next } })
+      continue
+    }
+    try {
+      const r = await coinStep({ acc, token, today, now, budget: maxBudget - calls })
+      calls += Number(r.calls) || 0
+      gained += Math.max(0, Number(r.coin && r.coin.gained) || 0)
+      results.push({ userid: acc.userid, patch: { coin: r.coin } })
+      processed += 1
+    } catch (e) {
+      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyCoinState(today)
+      const next = {
+        ...prev,
+        lastError: (e && e.message) || '金币领取异常',
+        retryAt: now + 5 * 60 * 1000,
+        nextAt: now + 5 * 60 * 1000,
+        updatedAt: now,
+      }
+      results.push({ userid: acc.userid, patch: { coin: next } })
+    }
+  }
+  if (results.length) await applyAccountPatches(env, results)
+  return { processed, calls, gained }
+}
+
+/* ============================================================
    运行日志：KV 里一个环形数组（只留最近 LOG_MAX 条），管理员窗口读它。
    best-effort —— 读写失败一律吞掉，绝不影响签到和加号。
    ============================================================ */
@@ -1724,8 +1800,11 @@ export default {
         const nowMin = bjMinutes()
         let work = null
         let failure = null
+        let state = null
+        let lockHeld = false
+        let vipCalls = 0
         try {
-          const state = await readState(env)
+          state = await readState(env)
           assertStateWritable(state)
           const pending = state.accounts.filter((a) => isPending(a, today, nowMin))
           if (pending.length) {
@@ -1735,24 +1814,28 @@ export default {
               ? new Date(Number(event.scheduledTime)).getUTCMinutes()
               : bjMinutes() % 60
             const eligible = pending.filter((a) => cronEligible(a))
-            if (!eligible.length) return
-            if (!shouldRunCronNow(eligible.length, minute)) return
-            // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
-            // 一轮可能跑超过锁租期，靠它避免两轮重叠、互相覆盖进度。
-            const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
-            const lockedUntil = Number(lockRaw) || 0
-            if (!(lockedUntil > Date.now())) {
-              await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
-                expirationTtl: CRON_LOCK_TTL,
-              }).catch(() => {})
-              const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(env.SIGNIN_CLAIMS) || 1))
-              // 稳态最多 16 个广告领取；听歌/周末换 token 会额外消耗子请求，周日降到 8。
-              const configured = Math.max(1, Math.min(16, Number(env.SIGNIN_LIMIT) || 16))
-              const isSunday = new Date(Date.now() + 8 * 3600 * 1000).getUTCDay() === 0
-              const limit = isSunday ? Math.min(configured, 8) : configured
-              const r = await runSigninTick(env, { maxClaims, limit, src: 'cron', silent: true, cronBatch: true }, state)
-              if (r.ticked > 0) {
-                work = { at, ok: true, ticked: r.ticked, calls: r.calls, claimed: r.claimed }
+            // 非工作分钟：保持旧行为直接结束（不读心跳、不写 KV）；金币任务也只在 VIP 工作跳里搭车
+            if (!eligible.length || !shouldRunCronNow(eligible.length, minute)) return
+            {
+              // 只有有活干才拿锁：避免空跳也消耗 KV 写。锁仍然保留——上游变慢时
+              // 一轮可能跑超过锁租期，靠它避免两轮重叠、互相覆盖进度。
+              const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
+              const lockedUntil = Number(lockRaw) || 0
+              if (!(lockedUntil > Date.now())) {
+                await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
+                  expirationTtl: CRON_LOCK_TTL,
+                }).catch(() => {})
+                lockHeld = true
+                const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(env.SIGNIN_CLAIMS) || 1))
+                // 稳态最多 16 个广告领取；听歌/周末换 token 会额外消耗子请求，周日降到 8。
+                const configured = Math.max(1, Math.min(16, Number(env.SIGNIN_LIMIT) || 16))
+                const isSunday = new Date(Date.now() + 8 * 3600 * 1000).getUTCDay() === 0
+                const limit = isSunday ? Math.min(configured, 8) : configured
+                const r = await runSigninTick(env, { maxClaims, limit, src: 'cron', silent: true, cronBatch: true }, state)
+                vipCalls = Number(r.calls) || 0
+                if (r.ticked > 0) {
+                  work = { at, ok: true, ticked: r.ticked, calls: r.calls, claimed: r.claimed }
+                }
               }
             }
           }
@@ -1764,6 +1847,50 @@ export default {
             level: 'err',
             text: `定时任务出错：${(e && e.message) || e}`,
           })
+        }
+        // 金币任务（标准版）：只对管理员开启 / 白名单账号生效。
+        //  - VIP 当天还有活没干完时，金币只在 VIP 工作跳里搭车，用剩余子请求预算，不额外抢锁；
+        //  - VIP 当天都完成（或未到点）后，金币可以自己拿 cron:lock，约 3 分钟推进一截；
+        //  - 只有真有到点账号才拿锁；空跳不写 KV。
+        try {
+          if (state && !failure) {
+            const now = Date.now()
+            const coinDueList = state.accounts.filter((a) => coinEnabledFor(env, a) && coinDue(a, today, now))
+            if (coinDueList.length) {
+              const vipPending = state.accounts.some((a) => isPending(a, today, nowMin))
+              let canRun = false
+              if (lockHeld) {
+                canRun = true
+              } else if (!vipPending) {
+                const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
+                const lockedUntil = Number(lockRaw) || 0
+                if (!(lockedUntil > now)) {
+                  await env.STATE.put(CRON_LOCK_KEY, String(now + CRON_LOCK_TTL * 1000), {
+                    expirationTtl: CRON_LOCK_TTL,
+                  }).catch(() => {})
+                  canRun = true
+                }
+              }
+              if (canRun) {
+                const budget = lockHeld
+                  ? Math.min(COIN_BUDGET_DEFAULT, Math.max(4, 46 - vipCalls - 4))
+                  : Math.min(COIN_BUDGET_DEFAULT, Math.max(8, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT))
+                const cr = await runCoinTick(env, state, { today, now, budget })
+                if (cr.processed > 0) {
+                  const coinInfo = { processed: cr.processed, calls: cr.calls, gained: cr.gained }
+                  if (work) work.coin = coinInfo
+                  else work = { at, ok: true, ticked: 0, calls: cr.calls, claimed: 0, coin: coinInfo }
+                }
+              }
+            }
+          }
+        } catch (e) {
+          // 金币失败不影响 VIP 签到和心跳，只记日志
+          await appendLog(env, {
+            kind: 'sys',
+            level: 'err',
+            text: `金币任务出错：${(e && e.message) || e}`,
+          }).catch(() => {})
         }
         // 心跳 + 最近一轮摘要：每小时最多写一次（读一次判断是否已满一小时）。
         try {
@@ -2489,6 +2616,84 @@ export default {
         })
       }
 
+      /* ---------- 金币任务（标准版）：仅管理员可开启 / 手动推进（只对白名单生效） ---------- */
+      if (path === '/api/coin/config') {
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, 'forbidden')
+        const body = await request.json().catch(() => null)
+        if (!body) return bad('请求体不是合法 JSON')
+        const userid = String(body.userid || '').trim()
+        if (!userid) return bad('缺少 userid')
+        const enabled = body.enabled === true
+        let found = false
+        let changed = null
+        try {
+          await mutateAccounts(env, (s) => {
+            let hit = -1
+            const accounts = s.accounts.map((a, i) => {
+              if (String(a.userid) !== userid) return a
+              hit = i
+              return { ...a, coinEnabled: enabled }
+            })
+            if (hit < 0) return null
+            found = true
+            changed = accounts[hit]
+            return { accounts, updatedAt: s.updatedAt, source: s.source, corrupt: false }
+          })
+        } catch (e) {
+          if (e && e.code === 'account_busy') {
+            return json({ ok: false, code: 'account_busy', error: e.message }, 409)
+          }
+          throw e
+        }
+        if (!found) return bad('该账号不在列表中', 404)
+
+        const nick = (changed && changed.nickname) || userid
+        await appendLog(env, {
+          kind: 'cfg',
+          level: 'ok',
+          text: enabled ? `开启「${nick}」自动领金币（标准版，仅该账号生效）` : `关闭「${nick}」自动领金币`,
+          meta: { userid, enabled },
+        })
+
+        let tick = null
+        if (enabled && body.runNow) {
+          try {
+            const fresh = await readState(env)
+            tick = await runCoinTick(env, fresh, { only: userid, budget: COIN_BUDGET_DEFAULT })
+          } catch (e) {
+            tick = { error: (e && e.message) || '执行失败' }
+          }
+        }
+        const after = (await readState(env)).accounts.find((a) => String(a.userid) === userid) || changed
+        return json({ ok: true, userid, enabled, coin: (after && after.coin) || null, tick })
+      }
+
+      if (path === '/api/coin/run') {
+        if (request.method !== 'POST') return bad('method not allowed', 405)
+        const gate = await adminGuard(request, env)
+        if (!gate.admin) return adminDenied(gate, 'forbidden')
+        const body = await request.json().catch(() => ({}))
+        const userid = String((body && body.userid) || '').trim()
+        if (!userid) return bad('缺少 userid')
+        const state = await readState(env)
+        const acc = state.accounts.find((a) => String(a.userid) === userid)
+        if (!acc) return bad('该账号不在列表中', 404)
+        if (!coinEnabledFor(env, acc)) return bad('请先开启该账号的自动领金币', 400)
+        try {
+          const t = await runCoinTick(env, state, { only: userid, budget: Math.min(30, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT) })
+          const fresh = await readState(env)
+          const nowAcc = fresh.accounts.find((a) => String(a.userid) === userid)
+          return json({ ok: true, tick: t, coin: (nowAcc && nowAcc.coin) || null })
+        } catch (e) {
+          if (e && e.code === 'account_busy') {
+            return json({ ok: false, code: 'account_busy', error: e.message }, 409)
+          }
+          throw e
+        }
+      }
+
       /* ---------- 手动签到 / 补签（管理员任意账号；扫码用户只能操作自己验证过的账号） ---------- */
       if (path === '/api/resign') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
@@ -2999,4 +3204,6 @@ export const __test = {
   openToken,
   emptyCheckin,
   mutateAccounts,
+  coinEnabledFor,
+  runCoinTick,
 }
