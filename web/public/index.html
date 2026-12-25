@@ -3957,6 +3957,23 @@ function coinProgressText(c) {
   return parts.join(' · ');
 }
 
+function coinDisplayBalance(c) {
+  if (!c) return null;
+  const bal = Number(c.balance);
+  const before = Number(c.before);
+  const awards = Math.max(0, Number(c.awards) || 0);
+  if (!c.done && Number.isFinite(before) && awards > 0) {
+    return Math.max(Number.isFinite(bal) ? bal : 0, before + awards);
+  }
+  return Number.isFinite(bal) ? bal : null;
+}
+
+function coinDisplayGain(c) {
+  if (!c) return 0;
+  const g = Math.max(0, Number(c.gained) || 0);
+  return g > 0 ? g : Math.max(0, Number(c.awards) || 0);
+}
+
 function renderAccountCoin(a) {
   if (!$('acctCoinBadge')) return;
   const today = todayStr();
@@ -3966,11 +3983,9 @@ function renderAccountCoin(a) {
   badge.textContent = on ? '已开启' : '未开启';
   badge.classList.toggle('off', !on);
 
-  const bal = c && c.balance !== null && c.balance !== undefined && Number.isFinite(Number(c.balance))
-    ? Number(c.balance)
-    : null;
+  const bal = coinDisplayBalance(c);
   $('acctCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
-  const gain = c ? Math.max(0, Number(c.gained) || 0) : 0;
+  const gain = coinDisplayGain(c);
   $('acctCoinGain').textContent = c ? (gain > 0 ? `今日 +${gain.toLocaleString('zh-CN')}` : (c.done ? '今日无新增' : '')) : '';
 
   const prog = $('acctCoinProgress');
@@ -4039,8 +4054,9 @@ async function runAccountCoin() {
     await loadAccounts({ silent: true });
     render();
     const c = res.coin || {};
-    if (c.done) toast(`金币今日完成 · 今日 +${Number(c.gained) || 0} 金币`);
-    else toast(`已执行一步 · 当前余额 ${Number(c.balance ?? 0).toLocaleString('zh-CN')} 金币`);
+    const gain = coinDisplayGain(c);
+    if (c.done) toast(`金币今日完成 · 今日 +${gain} 金币`);
+    else toast(`已执行一步 · 今日已领 +${gain} 金币`);
   } catch (e) {
     if (String(e.message) !== 'unauthorized') toast('执行失败：' + (e.message || '网络错误'), true);
   } finally {
