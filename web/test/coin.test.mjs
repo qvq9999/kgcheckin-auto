@@ -365,3 +365,77 @@ test('用户端金币接口：只能查看/执行自己已开启金币的账号'
   assert.equal(runBody.coin.welfareQueue, undefined)
   assert.match(runBody.coin.lastError, /凭证/)
 })
+
+test('金币版本按账号选择：coinModeFor / publicCoinState / stripAdminFields', () => {
+  assert.equal(workerTest.coinModeFor({}, {}), 'standard')
+  assert.equal(workerTest.coinModeFor({ COIN_MODE: 'aggressive' }, {}), 'aggressive')
+  assert.equal(workerTest.coinModeFor({ COIN_MODE: 'aggressive' }, { coinMode: 'standard' }), 'standard')
+  assert.equal(workerTest.coinModeFor({}, { coinMode: 'aggressive' }), 'aggressive')
+  const pubAgg = workerTest.publicCoinState(
+    {
+      date: '2026-12-25',
+      mode: 'aggressive',
+      phase: 'daily',
+      taskQueue: [{ tid: 2002, left: 0 }, { tid: 9, left: 3 }],
+      double: { tid: 9, code: '9:1' },
+    },
+    'aggressive'
+  )
+  assert.equal(pubAgg.mode, 'aggressive')
+  assert.equal(pubAgg.taskTotal, 2)
+  assert.equal(pubAgg.taskDone, 1)
+  assert.equal(pubAgg.doubleActive, true)
+  const out = workerTest.stripAdminFields(
+    { userid: 'u1', coinEnabled: true, coinMode: 'aggressive', coin: { date: '2026-12-25', mode: 'aggressive' } },
+    {}
+  )
+  assert.equal(out.coinMode, 'aggressive')
+  assert.equal(out.coin.mode, 'aggressive')
+})
+
+test('管理端金币配置：可给指定账号选标准版/激进版并立即生效，互不影响', async () => {
+  class MemKV {
+    constructor(init = {}) { this.map = new Map(Object.entries(init)) }
+    async get(k) { return this.map.has(k) ? this.map.get(k) : null }
+    async put(k, v) { this.map.set(k, String(v)) }
+    async delete(k) { this.map.delete(k) }
+  }
+  const env = { STATE: new MemKV(), ADMIN_TOKEN: 'test-admin-token-0001', ACCT_KEY: Buffer.alloc(32, 7).toString('base64') }
+  const today = workerTest.cnDate()
+  const seed = [
+    { userid: 'u1', nickname: 'n1', coinEnabled: true, coinMode: 'standard', coin: { ...emptyCoinState(today), balance: 888, phase: '1105' }, tokenEnc: '' },
+    { userid: 'u2', nickname: 'n2', coinEnabled: true, coinMode: 'standard', coin: { ...emptyCoinState(today), balance: 444, phase: 'daily' }, tokenEnc: '' },
+  ]
+  env.STATE.map.set('accounts', JSON.stringify({ accounts: seed, updatedAt: 1, source: null }))
+  const req = (path, { method = 'GET', body, headers = {} } = {}) => {
+    const h = new Headers({ 'X-Auth': 'test-admin-token-0001', ...headers })
+    if (body !== undefined) h.set('Content-Type', 'application/json')
+    return new Request('https://example.test' + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+  }
+  const saved = () => JSON.parse(env.STATE.map.get('accounts')).accounts
+
+  // 给 u1 切到激进版：清空当天旧状态，u2 保持标准版不动
+  const res = await worker.fetch(req('/api/coin/config', { method: 'POST', body: { userid: 'u1', enabled: true, mode: 'aggressive', runNow: false } }), env)
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.coinMode, 'aggressive')
+  const after1 = saved()
+  assert.equal(after1.find((a) => a.userid === 'u1').coinMode, 'aggressive')
+  assert.equal(after1.find((a) => a.userid === 'u1').coin, null)
+  assert.equal(after1.find((a) => a.userid === 'u2').coinMode, 'standard')
+  assert.equal(after1.find((a) => a.userid === 'u2').coin.balance, 444)
+
+  // 状态接口回传该账号自己的版本
+  const stAgg = await (await worker.fetch(req('/api/coin/status?userid=u1'), env)).json()
+  assert.equal(stAgg.coinMode, 'aggressive')
+  const stStd = await (await worker.fetch(req('/api/coin/status?userid=u2'), env)).json()
+  assert.equal(stStd.coinMode, 'standard')
+
+  // 只切模式不改开关：u1 从激进版切回标准版，再次清空当天状态
+  const res2 = await worker.fetch(req('/api/coin/config', { method: 'POST', body: { userid: 'u1', enabled: true, mode: 'standard' } }), env)
+  assert.equal(res2.status, 200)
+  assert.equal((await res2.json()).coinMode, 'standard')
+  assert.equal(saved().find((a) => a.userid === 'u1').coinMode, 'standard')
+  assert.equal(saved().find((a) => a.userid === 'u1').coin, null)
+})

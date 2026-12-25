@@ -49,7 +49,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-25-j'
+const APP_VERSION = '2026-12-25-k'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -571,14 +571,18 @@ function stripSecret(account) {
  * 金币状态下发给本人时的精简视图：只保留余额、进度、错误等前端展示需要的字段，
  * 不含福利内部 ID / 队列等实现细节。仅用于已开启金币的本人账号或管理员查看。
  */
-function publicCoinState(coin) {
+function publicCoinState(coin, mode) {
   if (!coin || typeof coin !== 'object') return null
   const rawDaily = coin.dailyTried && typeof coin.dailyTried === 'object' ? coin.dailyTried : {}
   const dailyTried = {}
   for (const [k, v] of Object.entries(rawDaily)) dailyTried[k] = String(v)
   const vals = Object.values(dailyTried)
+  const queue = Array.isArray(coin.taskQueue) ? coin.taskQueue : []
+  const taskTotal = queue.length
+  const taskDone = queue.filter((it) => Number(it && it.left) <= 0).length
   return {
     date: String(coin.date || ''),
+    mode: normalizeCoinMode(mode || coin.mode),
     phase: String(coin.phase || 'sign'),
     before: coin.before ?? null,
     balance: coin.balance ?? null,
@@ -594,6 +598,9 @@ function publicCoinState(coin) {
     dailyFail: vals.filter((v) => v.startsWith('fail')).length,
     scanIdx: Number(coin.scanIdx) || 0,
     welfareRemaining: Array.isArray(coin.welfareQueue) ? coin.welfareQueue.length : 0,
+    taskDone,
+    taskTotal,
+    doubleActive: Boolean(coin.double),
     done: coin.done === true,
     lastError: String(coin.lastError || ''),
     risk: coin.risk === true,
@@ -612,7 +619,8 @@ function stripAdminFields(account, env) {
   const out = stripSecret(account)
   for (const k of ADMIN_ONLY_FIELDS) delete out[k]
   out.coinEnabled = coinEnabledFor(env, account)
-  out.coin = publicCoinState(account.coin)
+  out.coinMode = coinModeFor(env, account)
+  out.coin = publicCoinState(account.coin, out.coinMode)
   return out
 }
 
@@ -1511,6 +1519,29 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
    VIP 签到逻辑完全不受影响；金币进度单独存在账号的 coin 字段里。
    ============================================================ */
 const COIN_BUDGET_DEFAULT = 24
+// 激进版有 1.2 秒请求间隔，必须限制单跳预算与自动推进节奏，避免 Worker 单次执行过久、
+// 以及免费版每天 1000 次 KV 写被持续调度耗尽。
+const AGGRESSIVE_BUDGET_CAP = 10
+const AGGRESSIVE_DELAY_MS = 1200
+const AGGRESSIVE_TICK_GAP_MS = 4 * 60 * 1000
+
+function normalizeCoinMode(mode) {
+  return String(mode || '').trim().toLowerCase() === 'aggressive' ? 'aggressive' : 'standard'
+}
+
+function coinModeLabel(mode) {
+  return normalizeCoinMode(mode) === 'aggressive' ? '激进版' : '标准版'
+}
+
+/**
+ * 账号的金币版本：管理员按账号保存 coinMode（standard / aggressive）。
+ * 未单独设置的旧账号回落到环境变量 COIN_MODE（没有则标准版），避免升级时行为突变。
+ */
+function coinModeFor(env, acc) {
+  const own = acc && acc.coinMode
+  if (own === 'aggressive' || own === 'standard') return own
+  return normalizeCoinMode(env && env.COIN_MODE)
+}
 
 /** 这个账号是否允许自动领金币（默认关闭；COIN_USERIDS 非空时只认白名单） */
 function coinEnabledFor(env, acc) {
@@ -1529,11 +1560,7 @@ function coinEnabledFor(env, acc) {
  * @param {{only?:string, today?:string, now?:number, budget?:number, limit?:number, force?:boolean}} opts
  */
 async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date.now(), budget = COIN_BUDGET_DEFAULT, limit = 1, force = false } = {}) {
-  // COIN_MODE=aggressive（自建服务器用）：满链翻倍 + 视频/广告任务；默认标准版。
-  const aggressive = String((env && env.COIN_MODE) || '').trim() === 'aggressive'
-  const coinStepFn = aggressive ? aggressiveCoinStep : coinStep
-  const emptyState = aggressive ? emptyAggressiveState : emptyCoinState
-  const maxBudget = Math.max(4, Math.min(aggressive ? 48 : 36, Number(budget) || COIN_BUDGET_DEFAULT))
+  // 每个账号独立选择标准版 / 激进版（管理端设置 coinMode），同一次调度互不影响。
   const uid = String(only || '')
   const targets = (state.accounts || [])
     .filter((a) => {
@@ -1549,6 +1576,12 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
   let gained = 0
   let processed = 0
   for (const acc of targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))) {
+    const mode = coinModeFor(env, acc)
+    const aggressive = mode === 'aggressive'
+    const coinStepFn = aggressive ? aggressiveCoinStep : coinStep
+    const emptyState = aggressive ? emptyAggressiveState : emptyCoinState
+    const cap = aggressive ? AGGRESSIVE_BUDGET_CAP : 36
+    const maxBudget = Math.max(4, Math.min(cap, Number(budget) || (aggressive ? AGGRESSIVE_BUDGET_CAP : COIN_BUDGET_DEFAULT)))
     if (maxBudget - calls < 4) break
     const token = await openToken(env, acc.tokenEnc)
     if (!token) {
@@ -1563,8 +1596,33 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
       results.push({ userid: acc.userid, patch: { coin: next } })
       continue
     }
+    // 旧账号若残留另一版本的今日状态，忽略它从新版本签到重来
+    const stepAcc = (!aggressive && acc.coin && acc.coin.mode === 'aggressive')
+      ? { ...acc, coin: null }
+      : acc
     try {
-      const r = await coinStepFn({ acc, token, today, now, budget: maxBudget - calls, force })
+      let r
+      if (aggressive) {
+        const delay = Math.max(0, Math.min(5000, Number(env && env.COIN_DELAY_MS) || AGGRESSIVE_DELAY_MS))
+        r = await coinStepFn({
+          acc: stepAcc,
+          token,
+          today,
+          now,
+          budget: maxBudget - calls,
+          force,
+          delayRoundMs: delay,
+          delayDoubleMs: delay,
+        })
+        if (r.coin && !r.coin.done) {
+          const nextAt = Number(r.coin.nextAt) || 0
+          // 没显式等待的（例如预算用完）固定隔 4 分钟再自动推进：
+          // 既让激进版在免费 Worker 里持续推进，也把 KV 写控制在免费额度内。
+          if (!nextAt || nextAt <= now) r.coin.nextAt = now + AGGRESSIVE_TICK_GAP_MS
+        }
+      } else {
+        r = await coinStepFn({ acc: stepAcc, token, today, now, budget: maxBudget - calls, force })
+      }
       calls += Number(r.calls) || 0
       gained += Math.max(0, Number(r.coin && r.coin.gained) || 0)
       results.push({ userid: acc.userid, patch: { coin: r.coin } })
@@ -2665,7 +2723,7 @@ export default {
         })
       }
 
-      /* ---------- 金币任务（标准版）：管理员可开关/执行；扫码用户只能查看并推进自己已开启金币的账号 ---------- */
+      /* ---------- 金币任务（标准版 / 激进版按账号选择）：管理员可开关/选版本/执行；扫码用户只能查看并推进自己已开启金币的账号 ---------- */
       if (path === '/api/coin/status') {
         if (request.method !== 'GET') return bad('method not allowed', 405)
         const me = await whoami(request, env)
@@ -2684,11 +2742,13 @@ export default {
         const acc = state.accounts.find((a) => String(a.userid) === userid)
         if (!acc) return bad('该账号不在列表中', 404)
         const on = coinEnabledFor(env, acc)
+        const mode = coinModeFor(env, acc)
         return json({
           ok: true,
           userid,
           coinEnabled: on,
-          coin: on ? publicCoinState(acc.coin) : null,
+          coinMode: mode,
+          coin: on ? publicCoinState(acc.coin, mode) : null,
           updatedAt: state.updatedAt || null,
         })
       }
@@ -2702,15 +2762,24 @@ export default {
         const userid = String(body.userid || '').trim()
         if (!userid) return bad('缺少 userid')
         const enabled = body.enabled === true
+        const requestedMode = body.mode == null ? null : normalizeCoinMode(body.mode)
         let found = false
         let changed = null
+        let beforeAcc = null
         try {
           await mutateAccounts(env, (s) => {
             let hit = -1
             const accounts = s.accounts.map((a, i) => {
               if (String(a.userid) !== userid) return a
               hit = i
-              return { ...a, coinEnabled: enabled }
+              beforeAcc = a
+              const prevMode = coinModeFor(env, a)
+              const nextMode = requestedMode || prevMode
+              const modeChanged = nextMode !== prevMode
+              const next = { ...a, coinEnabled: enabled, coinMode: nextMode }
+              // 切换版本时清空当天状态，避免把上一版本的进度按另一套状态机继续跑
+              if (modeChanged) next.coin = null
+              return next
             })
             if (hit < 0) return null
             found = true
@@ -2726,24 +2795,42 @@ export default {
         if (!found) return bad('该账号不在列表中', 404)
 
         const nick = (changed && changed.nickname) || userid
+        const mode = coinModeFor(env, changed)
+        const wasEnabled = Boolean(beforeAcc && coinEnabledFor(env, beforeAcc))
+        const wasMode = beforeAcc ? coinModeFor(env, beforeAcc) : mode
+        const modeChanged = mode !== wasMode
+        let logText
+        if (!enabled) logText = `关闭「${nick}」自动领金币`
+        else if (modeChanged) logText = `切换「${nick}」自动领金币为${coinModeLabel(mode)}${wasEnabled ? '' : '并开启'}`
+        else logText = wasEnabled ? `更新「${nick}」自动领金币（${coinModeLabel(mode)}）` : `开启「${nick}」自动领金币（${coinModeLabel(mode)}，仅该账号生效）`
         await appendLog(env, {
           kind: 'cfg',
           level: 'ok',
-          text: enabled ? `开启「${nick}」自动领金币（标准版，仅该账号生效）` : `关闭「${nick}」自动领金币`,
-          meta: { userid, enabled },
+          text: logText,
+          meta: { userid, enabled, coinMode: mode },
         })
 
         let tick = null
         if (enabled && body.runNow) {
           try {
             const fresh = await readState(env)
-            tick = await runCoinTick(env, fresh, { only: userid, budget: COIN_BUDGET_DEFAULT, force: true })
+            // 激进版单跳有间隔，管理端首次开启只先跑一小步，避免请求等待过久；后续交给定时/用户执行
+            const runBudget = mode === 'aggressive' ? 8 : COIN_BUDGET_DEFAULT
+            tick = await runCoinTick(env, fresh, { only: userid, budget: runBudget, force: true })
           } catch (e) {
             tick = { error: (e && e.message) || '执行失败' }
           }
         }
         const after = (await readState(env)).accounts.find((a) => String(a.userid) === userid) || changed
-        return json({ ok: true, userid, enabled, coin: (after && after.coin) || null, tick })
+        const afterMode = coinModeFor(env, after)
+        return json({
+          ok: true,
+          userid,
+          enabled,
+          coinMode: afterMode,
+          coin: (after && after.coin) || null,
+          tick,
+        })
       }
 
       if (path === '/api/coin/run') {
@@ -2775,7 +2862,8 @@ export default {
               ok: true,
               cooldown: true,
               tick: { processed: 0, calls: 0, gained: 0 },
-              coin: publicCoinState(acc.coin),
+              coinMode: coinModeFor(env, acc),
+              coin: publicCoinState(acc.coin, coinModeFor(env, acc)),
             })
           }
         }
@@ -2783,10 +2871,12 @@ export default {
           const t = await runCoinTick(env, state, { only: userid, budget: Math.min(30, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT), force: true })
           const fresh = await readState(env)
           const nowAcc = fresh.accounts.find((a) => String(a.userid) === userid)
+          const nowMode = coinModeFor(env, nowAcc || acc)
           return json({
             ok: true,
             tick: t,
-            coin: me.role === 'admin' ? ((nowAcc && nowAcc.coin) || null) : publicCoinState(nowAcc && nowAcc.coin),
+            coinMode: nowMode,
+            coin: me.role === 'admin' ? ((nowAcc && nowAcc.coin) || null) : publicCoinState(nowAcc && nowAcc.coin, nowMode),
           })
         } catch (e) {
           if (e && e.code === 'account_busy') {
@@ -3116,7 +3206,11 @@ export default {
           const avatar = a.avatar || (p && p.avatar) || ''
           return avatar ? { ...a, avatar } : a
         }
-        let accounts = state.accounts.map(stripSecret).map(withAvatar)
+        let accounts = state.accounts.map(stripSecret).map(withAvatar).map((a) => ({
+          ...a,
+          coinEnabled: coinEnabledFor(env, a),
+          coinMode: coinModeFor(env, a),
+        }))
         if (me.role !== 'admin') {
           const mine = new Set(me.session.userids)
           accounts = accounts.filter((a) => mine.has(String(a.userid))).map((a) => stripAdminFields(a, env))
@@ -3307,6 +3401,7 @@ export const __test = {
   emptyCheckin,
   mutateAccounts,
   coinEnabledFor,
+  coinModeFor,
   runCoinTick,
   publicCoinState,
   stripAdminFields,

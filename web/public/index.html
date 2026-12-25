@@ -1048,6 +1048,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .admCoinMain small{font-size:10px;color:var(--faint)}
 .admCoinMeta{margin-top:4px;font-size:10px;color:var(--muted);line-height:1.55;word-break:break-word}
 .admCoinMeta.admCoinErr{color:var(--err-fg)}
+.admCoinModes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.admCoinModeBtn{padding:7px 9px;border-radius:10px;border:1px solid var(--line);background:#fbfdff;font-size:10.5px;font-weight:700;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.admCoinModeBtn small{font-size:9px;font-weight:500;color:var(--faint)}
+.admCoinModeBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
+.admCoinModeBtn.on small{color:#b07a1c}
+.admCoinModeBtn:disabled{opacity:.55;cursor:default}
 .admCoinBtns{display:flex;gap:8px;margin-top:8px}
 .admCoinBtn{flex:1;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:#fbfdff;font-size:11px;font-weight:700;color:var(--text);cursor:pointer}
 .admCoinBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
@@ -1213,6 +1219,12 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .admCoinMain small{font-size:10px;color:var(--faint)}
 .admCoinMeta{margin-top:4px;font-size:10px;color:var(--muted);line-height:1.55;word-break:break-word}
 .admCoinMeta.admCoinErr{color:var(--err-fg)}
+.admCoinModes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.admCoinModeBtn{padding:7px 9px;border-radius:10px;border:1px solid var(--line);background:#fbfdff;font-size:10.5px;font-weight:700;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.admCoinModeBtn small{font-size:9px;font-weight:500;color:var(--faint)}
+.admCoinModeBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
+.admCoinModeBtn.on small{color:#b07a1c}
+.admCoinModeBtn:disabled{opacity:.55;cursor:default}
 .admCoinBtns{display:flex;gap:8px;margin-top:8px}
 .admCoinBtn{flex:1;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:#fbfdff;font-size:11px;font-weight:700;color:var(--text);cursor:pointer}
 .admCoinBtn.on{border-color:#f3d79b;background:#fff9eb;color:#9a6100}
@@ -2353,6 +2365,10 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <div class="admCoinHead">
           <span class="admCoinTitle">金币任务 <span class="admCoinBadge off" id="acctCoinBadge">未开启</span></span>
           <span id="acctCoinUpdated" style="font-size:10px;color:var(--faint)"></span>
+        </div>
+        <div class="admCoinModes" id="acctCoinModes" role="group" aria-label="金币任务版本">
+          <button type="button" class="admCoinModeBtn on" data-coin-mode="standard"><b>标准版</b><small>日常 · 稳态</small></button>
+          <button type="button" class="admCoinModeBtn" data-coin-mode="aggressive"><b>激进版</b><small>全量任务 · 满链翻倍</small></button>
         </div>
         <div class="admCoinMain"><b id="acctCoinBalance">—</b><small id="acctCoinGain"></small></div>
         <div class="admCoinMeta" id="acctCoinProgress">标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）</div>
@@ -4006,7 +4022,7 @@ function renderAccountSheet() {
   renderAccountCoin(a);
 }
 
-/* ================= 金币任务（标准版，仅管理员可见） ================= */
+/* ================= 金币任务（标准版 / 激进版，仅管理员可见） ================= */
 
 const COIN_PHASE_TEXT = {
   sign: '签到',
@@ -4018,11 +4034,25 @@ const COIN_PHASE_TEXT = {
   done: '今日已完成',
 };
 
+function coinTaskStats(c) {
+  if (!c) return { done: 0, total: 0 };
+  if (Number.isFinite(Number(c.taskTotal)) && Number(c.taskTotal) > 0) {
+    return { done: Number(c.taskDone) || 0, total: Number(c.taskTotal) };
+  }
+  const q = Array.isArray(c.taskQueue) ? c.taskQueue : [];
+  return { done: q.filter((it) => Number(it && it.left) <= 0).length, total: q.length };
+}
+
 function coinProgressText(c) {
   if (!c) return '';
   const parts = [];
   parts.push('阶段：' + (COIN_PHASE_TEXT[c.phase] || c.phase || '—'));
-  if (c.mode === 'aggressive') parts.push('激进版');
+  if (c.mode === 'aggressive') {
+    parts.push('激进版');
+    const ts = coinTaskStats(c);
+    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}`);
+    if (c.doubleActive || c.double) parts.push('翻倍中');
+  }
   if (c.sign === 'ok') parts.push('签到✓');
   else if (c.sign === 'already') parts.push('签到已领');
   else if (c.sign === 'none') parts.push('签到现在无需领');
@@ -4102,11 +4132,18 @@ function coinNextText(c) {
 function userCoinProgressBrief(c) {
   if (!c) return '';
   const parts = [COIN_PHASE_TEXT[c.phase] || c.phase || '—'];
-  const dt = c.dailyTried && typeof c.dailyTried === 'object' ? c.dailyTried : {};
-  const dv = Object.values(dt);
-  const dOk = Number.isFinite(Number(c.dailyOk)) ? Number(c.dailyOk) : dv.filter((v) => v === 'ok').length;
-  const dFail = Number.isFinite(Number(c.dailyFail)) ? Number(c.dailyFail) : dv.filter((v) => String(v).startsWith('fail')).length;
-  if (dOk || dFail) parts.push(`日常 ${dOk}${dFail ? `（${dFail} 待重试）` : ''}`);
+  if (c.mode === 'aggressive') {
+    parts[0] = '激进 · ' + parts[0];
+    const ts = coinTaskStats(c);
+    if (ts.total > 0) parts.push(`任务 ${ts.done}/${ts.total}`);
+    if (c.doubleActive) parts.push('翻倍中');
+  } else {
+    const dt = c.dailyTried && typeof c.dailyTried === 'object' ? c.dailyTried : {};
+    const dv = Object.values(dt);
+    const dOk = Number.isFinite(Number(c.dailyOk)) ? Number(c.dailyOk) : dv.filter((v) => v === 'ok').length;
+    const dFail = Number.isFinite(Number(c.dailyFail)) ? Number(c.dailyFail) : dv.filter((v) => String(v).startsWith('fail')).length;
+    if (dOk || dFail) parts.push(`日常 ${dOk}${dFail ? `（${dFail} 待重试）` : ''}`);
+  }
   const r1105 = Number(c.rounds1105) || 0;
   const max1105 = Number(c.max1105) || 35;
   parts.push(`1105 ${r1105}/${max1105}`);
@@ -4182,9 +4219,11 @@ async function pollUserCoin() {
       if (!acc) return;
       if (Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled)) {
         acc.coinEnabled = Boolean(res.coinEnabled);
+        acc.coinMode = res.coinMode || acc.coinMode;
         acc.coin = res.coin || null;
         render();
       } else if (res.coinEnabled && res.coin) {
+        acc.coinMode = res.coinMode || acc.coinMode;
         acc.coin = res.coin;
         renderUserCoin();
       }
@@ -4197,6 +4236,7 @@ async function pollUserCoin() {
     if (!acc) return;
     const changed = Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled);
     acc.coinEnabled = Boolean(res.coinEnabled);
+    acc.coinMode = res.coinMode || acc.coinMode;
     acc.coin = res.coin || null;
     if (changed) {
       render();
@@ -4220,6 +4260,7 @@ async function runUserCoin(userid) {
   if (tabIndex === 1) renderMe();
   try {
     const res = await api('/api/coin/run', { method: 'POST', body: JSON.stringify({ userid: uid }) });
+    if (res && res.coinMode) acc.coinMode = res.coinMode;
     if (res && res.coin) acc.coin = res.coin;
     await loadAccounts({ silent: true });
     if (res && res.cooldown) {
@@ -4244,9 +4285,17 @@ function renderAccountCoin(a) {
   const today = todayStr();
   const c = a && a.coin && a.coin.date === today ? a.coin : null;
   const on = Boolean(a && a.coinEnabled);
+  const mode = (a && a.coinMode === 'aggressive') || (c && c.mode === 'aggressive') ? 'aggressive' : 'standard';
   const badge = $('acctCoinBadge');
   badge.textContent = on ? '已开启' : '未开启';
   badge.classList.toggle('off', !on);
+
+  document.querySelectorAll('#acctCoinModes [data-coin-mode]').forEach((btn) => {
+    const onMode = btn.dataset.coinMode === mode;
+    btn.classList.toggle('on', onMode);
+    btn.setAttribute('aria-pressed', onMode ? 'true' : 'false');
+    btn.disabled = coinBusy;
+  });
 
   const bal = coinDisplayBalance(c);
   $('acctCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
@@ -4258,10 +4307,10 @@ function renderAccountCoin(a) {
     prog.textContent = coinProgressText(c) + (c.lastError ? ' · 最近错误：' + c.lastError : '');
   } else {
     prog.textContent = on
-      ? (coinMode === 'aggressive'
+      ? (mode === 'aggressive'
         ? '已开启，等待下一次定时任务开始（激进版：签到 + 全量任务 + 满链翻倍 + 福利 + 翻牌 + 1105）'
         : '已开启，等待下一次定时任务开始（标准版：签到 + 日常 + 福利 + 翻牌 + 1105）')
-      : (coinMode === 'aggressive'
+      : (mode === 'aggressive'
         ? '激进版：签到 + 全量任务（视频/广告）+ 满链翻倍 + 福利 + 翻牌 + 1105'
         : '标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）');
   }
@@ -4284,20 +4333,50 @@ async function toggleAccountCoin() {
   const a = acctSheetAccount();
   if (!a) return;
   const next = !a.coinEnabled;
+  const mode = a.coinMode === 'aggressive' ? 'aggressive' : 'standard';
   coinBusy = true;
   renderAccountSheet();
   try {
     const res = await api('/api/coin/config', {
       method: 'POST',
-      body: JSON.stringify({ userid: String(a.userid), enabled: next, runNow: next }),
+      body: JSON.stringify({ userid: String(a.userid), enabled: next, mode, runNow: next }),
     });
     a.coinEnabled = next;
+    a.coinMode = res.coinMode || mode;
     if (res.coin) a.coin = res.coin;
     await loadAccounts({ silent: true });
     render();
-    toast(next ? '已开启自动领金币（仅这个账号生效）' : '已关闭自动领金币');
+    toast(next ? `已开启自动领金币（${mode === 'aggressive' ? '激进版' : '标准版'}，仅这个账号生效）` : '已关闭自动领金币');
   } catch (e) {
     if (String(e.message) !== 'unauthorized') toast('操作失败：' + (e.message || '网络错误'), true);
+  } finally {
+    coinBusy = false;
+    renderAccountSheet();
+  }
+}
+
+async function setAccountCoinMode(mode) {
+  if (role !== 'admin' || !acctSheetUid || coinBusy) return;
+  const a = acctSheetAccount();
+  if (!a) return;
+  const next = mode === 'aggressive' ? 'aggressive' : 'standard';
+  const cur = a.coinMode === 'aggressive' ? 'aggressive' : 'standard';
+  if (next === cur) return;
+  coinBusy = true;
+  renderAccountSheet();
+  try {
+    const res = await api('/api/coin/config', {
+      method: 'POST',
+      body: JSON.stringify({ userid: String(a.userid), enabled: Boolean(a.coinEnabled), mode: next, runNow: false }),
+    });
+    a.coinMode = res.coinMode || next;
+    a.coin = res.coin || null;
+    await loadAccounts({ silent: true });
+    render();
+    const label = next === 'aggressive' ? '激进版' : '标准版';
+    toast(a.coinEnabled ? `已切换为${label}（该账号今日进度已重置，稍后自动按新版本执行）` : `已选择${label}`);
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('切换失败：' + (e.message || '网络错误'), true);
   } finally {
     coinBusy = false;
     renderAccountSheet();
@@ -4315,6 +4394,7 @@ async function runAccountCoin() {
       method: 'POST',
       body: JSON.stringify({ userid: String(a.userid) }),
     });
+    if (res.coinMode) a.coinMode = res.coinMode;
     if (res.coin) a.coin = res.coin;
     await loadAccounts({ silent: true });
     render();
@@ -5513,6 +5593,10 @@ $('acctSheetDel').addEventListener('click', () => {
   const a = acctSheetAccount();
   closeAccountSheet();
   if (a) askDelete(a);
+});
+$('acctCoinModes').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-coin-mode]');
+  if (b) setAccountCoinMode(b.dataset.coinMode);
 });
 $('acctCoinToggle').addEventListener('click', toggleAccountCoin);
 $('acctCoinRun').addEventListener('click', runAccountCoin);

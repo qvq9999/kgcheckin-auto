@@ -27,9 +27,9 @@ const UA = 'Mozilla/5.0 (Linux; Android 14; 2203121C Build/UKQ1.231003.002; wv) 
 // 本项目的 token 来自网页扫码登录，kugou.js 登录时固定使用 dfid='-' 这一组设备标识。
 // 酷狗写接口（check_risk / task/submit）会校验 token 与登录设备绑定；用 token 另算一套
 // 设备标识虽然读接口正常，但写接口一律返回 10002「系统繁忙」。金币请求必须复用同一组。
-const LOGIN_DFID = '-'
-const LOGIN_MID = md5(LOGIN_DFID) + md5(LOGIN_DFID).slice(0, 7)
-const LOGIN_UUID = md5(LOGIN_DFID + LOGIN_MID)
+export const LOGIN_DFID = '-'
+export const LOGIN_MID = md5(LOGIN_DFID) + md5(LOGIN_DFID).slice(0, 7)
+export const LOGIN_UUID = md5(LOGIN_DFID + LOGIN_MID)
 
 /** 标准版只碰这些日常小任务（视频/广告类 9、45、2022 不在此列） */
 export const COIN_DAILY_ALLOW = [2002, 2003, 2006, 2008, 1139]
