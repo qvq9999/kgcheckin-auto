@@ -8,22 +8,28 @@
 //   5. 任务 1105 定时领取（冷却到点再领，每天最多 35 次）
 //   6. 收尾读余额，算今日净增金币
 //
-// 接口签名（对齐青龙脚本「酷狗概念版跑25W金币」的已上线实现）：
-//   salt = NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt
+// 接口签名（对齐 2026-12 实测修正：扫码登录 token 需用主站平台参数 + 安卓盐）：
+//   appid=1005 / clientver=20489，salt=OIlwieks28dk2k092lksi2UIkp，
 //   signature = md5(salt + 按 key 排序的 k=v 拼接 + JSON body + salt)
-//   三个前缀：/yutc（任务/账户，clienttime 为秒）、/youth（福利/听歌上报，毫秒）、/concepts（翻牌，毫秒）
+//   不携带 srcappid / clienttoken（多带会被服务端判 20006）
+//   三个前缀：/yutc（任务/账户）、/youth（福利/听歌上报）、/concepts（翻牌）
 //
 // 状态机：所有进度存在账号记录的 coin 字段里，每次调用只做预算内的一小段，
 // 剩余步骤下次 Cron 继续；不会把上百个请求塞进同一次 Worker 调用。
 import { md5 } from './md5.js'
 
-export const COIN_APPID = '3116'
-export const COIN_CLIENTVER = '11571'
-export const COIN_SRCAPPID = '2919'
-export const COIN_SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+export const COIN_APPID = '1005'
+export const COIN_CLIENTVER = '20489'
+export const COIN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 export const COIN_TICKET_SALT = 't6us8yan^mEtWj7P'
 const GATEWAY = 'https://gateway.kugou.com'
 const UA = 'Mozilla/5.0 (Linux; Android 14; 2203121C Build/UKQ1.231003.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/118.0.0.0 Mobile Safari/537.36 KugouYouth'
+// 本项目的 token 来自网页扫码登录，kugou.js 登录时固定使用 dfid='-' 这一组设备标识。
+// 酷狗写接口（check_risk / task/submit）会校验 token 与登录设备绑定；用 token 另算一套
+// 设备标识虽然读接口正常，但写接口一律返回 10002「系统繁忙」。金币请求必须复用同一组。
+const LOGIN_DFID = '-'
+const LOGIN_MID = md5(LOGIN_DFID) + md5(LOGIN_DFID).slice(0, 7)
+const LOGIN_UUID = md5(LOGIN_DFID + LOGIN_MID)
 
 /** 标准版只碰这些日常小任务（视频/广告类 9、45、2022 不在此列） */
 export const COIN_DAILY_ALLOW = [2002, 2003, 2006, 2008, 1139]
@@ -75,17 +81,18 @@ export function coinTicket(userid, taskid, tsSec = Math.floor(Date.now() / 1000)
   return md5(`${String(userid)}${Number(taskid)}${Math.trunc(tsSec)}${COIN_TICKET_SALT}`)
 }
 
-/** 由 userid 稳定派生 39 位纯数字 mid（同一账号跨天不变） */
-export function deriveMid(userid) {
-  const h = md5(`kg-mid:${String(userid)}`)
+/** 由 token 稳定派生 39 位纯数字 mid（对齐参考脚本 derive_mid(token)，同一账号不变） */
+export function deriveMid(token) {
+  const h = md5(`kg-mid:${String(token)}`)
   const n = BigInt('0x' + h) % (10n ** 39n)
   return n.toString().padStart(39, '0')
 }
 
-/** 由 userid 稳定派生 23 位字母数字 dfid */
-export function deriveDfid(userid) {
+/** 由 token 稳定派生 23 位字母数字 dfid（对齐参考脚本 derive_dfid(token)：sha256 + 字母表） */
+export async function deriveDfid(token) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`kg-dfid:${String(token)}`))
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
   const pool = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-  const hex = md5(`kg-dfid:${String(userid)}`) + md5(`kg-dfid2:${String(userid)}`)
   let out = ''
   for (let i = 0; i < 23; i++) {
     out += pool[parseInt(hex.slice(i * 2, i * 2 + 2), 16) % pool.length]
@@ -109,47 +116,18 @@ async function coinCall({
   const uid = String(userid || '')
   const tk = String(token || '')
   const now = Date.now()
-  const mid = deriveMid(uid)
-  const dfid = deriveDfid(uid)
-  let p
-  if (prefix === '/yutc') {
-    p = {
-      appid: COIN_APPID,
-      clientver: COIN_CLIENTVER,
-      clienttime: String(Math.floor(now / 1000)),
-      mid,
-      uuid: '-',
-      dfid,
-      srcappid: COIN_SRCAPPID,
-      userid: uid,
-      token: tk,
-    }
-  } else if (prefix === '/youth') {
-    p = {
-      appid: COIN_APPID,
-      clientver: COIN_CLIENTVER,
-      clienttime: String(now),
-      mid,
-      uuid: '-',
-      dfid,
-      srcappid: COIN_SRCAPPID,
-      clienttoken: tk,
-      userid: uid,
-      token: tk,
-    }
-  } else {
-    // /concepts
-    p = {
-      appid: COIN_APPID,
-      clientver: COIN_CLIENTVER,
-      clienttime: String(now),
-      mid,
-      uuid: '-',
-      dfid,
-      srcappid: COIN_SRCAPPID,
-      userid: uid,
-      token: tk,
-    }
+  const mid = LOGIN_MID
+  const dfid = LOGIN_DFID
+  const clienttime = String(Math.floor(now / 1000))
+  const p = {
+    appid: COIN_APPID,
+    clientver: COIN_CLIENTVER,
+    clienttime,
+    mid,
+    uuid: LOGIN_UUID,
+    dfid,
+    userid: uid,
+    token: tk,
   }
   if (params) {
     for (const [k, v] of Object.entries(params)) {
@@ -166,8 +144,13 @@ async function coinCall({
     'User-Agent': UA,
     'Content-Type': 'application/json; charset=utf-8',
     'KG-CLIENTTIMEMS': String(now),
+    clienttime,
+    mid,
+    dfid,
     Accept: 'application/json',
     'Accept-Encoding': 'gzip',
+    // 与签到/实测脚本一致：同时带 Cookie（含 dfid）鉴权
+    ...(tk ? { Cookie: `token=${tk}; userid=${uid}; dfid=${dfid}` } : {}),
   }
   const resp = await fetchImpl(`${GATEWAY}${prefix}${path}?${qs.toString()}`, {
     method,
@@ -382,10 +365,10 @@ function normalizeCoinState(prev, today) {
  * @param {{acc:object, token:string, today:string, now?:number, budget?:number, fetchImpl?:Function}} opts
  * @returns {Promise<{coin:object, calls:number}>}
  */
-export async function coinStep({ acc, token, today, now = Date.now(), budget = 24, fetchImpl = fetch }) {
+export async function coinStep({ acc, token, today, now = Date.now(), budget = 24, force = false, fetchImpl = fetch }) {
   const c = normalizeCoinState(acc && acc.coin, today)
   if (c.done) return { coin: c, calls: 0 }
-  if (Number(c.retryAt || 0) > now) return { coin: c, calls: 0 }
+  if (!force && Number(c.retryAt || 0) > now) return { coin: c, calls: 0 }
 
   const ctx = { userid: String(acc.userid), token: String(token || ''), fetchImpl }
   let used = 0
@@ -397,6 +380,8 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
   const finish = () => {
     c.updatedAt = now
     c.lastRunAt = now
+    // 本轮有成功推进且没有报错时，清掉上一轮遗留的退避时间，避免手动执行成功后定时仍被旧 retryAt 挡住
+    if (used > 0 && !c.lastError) c.retryAt = 0
     return { coin: c, calls: used }
   }
 
@@ -450,7 +435,10 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
       ensureOk(inf, '读取任务列表')
       const tasks = Array.isArray(inf && inf.data && inf.data.tasks) ? inf.data.tasks : []
       for (const tid of COIN_DAILY_ALLOW) {
-        if (c.dailyTried[tid]) continue
+        const tried = String(c.dailyTried[tid] || '')
+        // 成功/已领/关闭/不存在都跳过；失败项最多重试 3 次（临时 10002 等错误不至于丢掉当天任务）
+        if (tried && !tried.startsWith('fail')) continue
+        if (tried.startsWith('fail') && Number(tried.split(':')[1] || 0) >= 3) continue
         const t = tasks.find((x) => Number(x && x.profile && x.profile.taskid) === tid)
         if (!t) {
           c.dailyTried[tid] = 'absent'
@@ -487,7 +475,8 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
           c.awards += coins
           c.dailyTried[tid] = coins > 0 ? 'ok' : 'empty'
         } else {
-          c.dailyTried[tid] = 'fail'
+          const prevN = tried.startsWith('fail') ? Number(tried.split(':')[1] || 0) : 0
+          c.dailyTried[tid] = `fail:${prevN + 1}`
           c.lastError = `任务 ${tid}：${coinErrText(r)}`
           if (isRiskResp(r)) {
             c.risk = true
@@ -497,6 +486,17 @@ export async function coinStep({ acc, token, today, now = Date.now(), budget = 2
           }
         }
       }
+      const retryLeft = COIN_DAILY_ALLOW.some((tid) => {
+        const v = String(c.dailyTried[tid] || '')
+        return v.startsWith('fail') && Number(v.split(':')[1] || 0) < 3
+      })
+      if (retryLeft) {
+        // 有任务临时失败：先留在 daily，10 分钟后再试（手动执行不受此限）
+        c.retryAt = now + 10 * 60 * 1000
+        c.nextAt = c.retryAt
+        return finish()
+      }
+      c.lastError = ''
       c.phase = 'welfare_scan'
       return finish()
     }

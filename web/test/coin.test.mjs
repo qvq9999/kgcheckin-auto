@@ -13,34 +13,38 @@ test('coinEnabledFor：默认关闭，账号开关或 COIN_USERIDS 白名单才�
 })
 
 const md5Ref = (s) => crypto.createHash('md5').update(s).digest('hex')
-const SALT = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+const SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
 test('coinSign / coinTicket 与独立 MD5 实现一致', () => {
   const params = {
-    appid: '3116',
-    clientver: '11571',
+    appid: '1005',
+    clientver: '20489',
     clienttime: '1700000000',
     mid: '1',
     uuid: '-',
     dfid: 'abc',
-    srcappid: '2919',
     userid: '123',
     token: 'tk',
   }
-  assert.equal(coinSign(params, '{"a":1}'), '38b170703fe6aa5084af9714531ecfd3')
+  assert.equal(coinSign(params, '{"a":1}'), '35b8f4a2db6f55fc8f15c485445d5d8e')
   assert.equal(coinSign(params), md5Ref(SALT + Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('') + SALT))
   assert.equal(coinTicket('123', 1105, 1700000500), '2e8753d9929393002cad49675d1372a0')
 })
 
-test('deriveMid / deriveDfid 稳定且格式正确', () => {
+test('deriveMid / deriveDfid 与参考脚本算法一致（由 token 派生）', async () => {
   const mid = deriveMid('123456')
   assert.match(mid, /^\d{39}$/)
+  assert.equal(mid, (BigInt('0x' + md5Ref('kg-mid:123456')) % (10n ** 39n)).toString().padStart(39, '0'))
   assert.equal(mid, deriveMid('123456'))
   assert.notEqual(mid, deriveMid('123457'))
-  const dfid = deriveDfid('123456')
+  const dfid = await deriveDfid('123456')
+  const h = crypto.createHash('sha256').update('kg-dfid:123456').digest('hex')
+  const pool = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  const expect = Array.from({ length: 23 }, (_, i) => pool[parseInt(h.slice(i * 2, i * 2 + 2), 16) % pool.length]).join('')
   assert.match(dfid, /^[A-Za-z0-9]{23}$/)
-  assert.equal(dfid, deriveDfid('123456'))
-  assert.notEqual(dfid, deriveDfid('123457'))
+  assert.equal(dfid, expect)
+  assert.equal(dfid, await deriveDfid('123456'))
+  assert.notEqual(dfid, await deriveDfid('123457'))
 })
 
 test('coinDue：新的一天到点，完成后不再跑，未到 nextAt / retryAt 不跑', () => {
@@ -82,9 +86,16 @@ function makeMock(clock) {
     for (const [k, v] of u.searchParams) if (k !== 'signature') params[k] = v
     const expect = md5Ref(SALT + Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('') + raw + SALT)
     assert.equal(sig, expect, '签名不一致: ' + path)
-    assert.equal(params.appid, '3116')
-    assert.equal(params.clientver, '11571')
-    assert.equal(params.srcappid, '2919')
+    assert.equal(params.appid, '1005')
+    assert.equal(params.clientver, '20489')
+    assert.equal(params.srcappid, undefined)
+    assert.equal(params.clienttoken, undefined)
+    assert.equal(params.dfid, '-')
+    assert.equal(params.mid, md5Ref('-') + md5Ref('-').slice(0, 7))
+    assert.equal(params.uuid, md5Ref('-' + params.mid))
+    assert.equal(init.headers.dfid, '-')
+    assert.equal(init.headers.mid, params.mid)
+    assert.match(init.headers.Cookie || '', /dfid=-/)
 
     if (path === '/yutc/youth/v1/user/info') {
       return json({ status: 1, data: { account: { balance_coins: state.balance, total_coins: state.balance, cash: state.balance / 10000 } } })

@@ -35,6 +35,7 @@ import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
 import { listenSong, claimVip, vipDetail, refreshLoginToken, checkAccount } from './signin.js'
 import { coinStep, coinDue, emptyCoinState } from './coin.js'
+import { aggressiveCoinStep, emptyAggressiveState } from './coin-aggressive.js'
 
 /** 一次性扫码凭证（只用于「加入签到」，里面才有 token） */
 const SESSION_TTL = 600
@@ -48,7 +49,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-25-a'
+const APP_VERSION = '2026-12-25-f'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1485,7 +1486,11 @@ function coinEnabledFor(env, acc) {
  * @param {{only?:string, today?:string, now?:number, budget?:number, limit?:number, force?:boolean}} opts
  */
 async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date.now(), budget = COIN_BUDGET_DEFAULT, limit = 1, force = false } = {}) {
-  const maxBudget = Math.max(4, Math.min(36, Number(budget) || COIN_BUDGET_DEFAULT))
+  // COIN_MODE=aggressive（自建服务器用）：满链翻倍 + 视频/广告任务；默认标准版。
+  const aggressive = String((env && env.COIN_MODE) || '').trim() === 'aggressive'
+  const coinStepFn = aggressive ? aggressiveCoinStep : coinStep
+  const emptyState = aggressive ? emptyAggressiveState : emptyCoinState
+  const maxBudget = Math.max(4, Math.min(aggressive ? 48 : 36, Number(budget) || COIN_BUDGET_DEFAULT))
   const uid = String(only || '')
   const targets = (state.accounts || [])
     .filter((a) => {
@@ -1504,7 +1509,7 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
     if (maxBudget - calls < 4) break
     const token = await openToken(env, acc.tokenEnc)
     if (!token) {
-      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyCoinState(today)
+      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyState(today)
       const next = {
         ...prev,
         lastError: '凭证不可用，请重新扫码',
@@ -1516,13 +1521,13 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
       continue
     }
     try {
-      const r = await coinStep({ acc, token, today, now, budget: maxBudget - calls })
+      const r = await coinStepFn({ acc, token, today, now, budget: maxBudget - calls, force })
       calls += Number(r.calls) || 0
       gained += Math.max(0, Number(r.coin && r.coin.gained) || 0)
       results.push({ userid: acc.userid, patch: { coin: r.coin } })
       processed += 1
     } catch (e) {
-      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyCoinState(today)
+      const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyState(today)
       const next = {
         ...prev,
         lastError: (e && e.message) || '金币领取异常',
@@ -1931,6 +1936,7 @@ export default {
         const body = {
           ok: true,
           version: APP_VERSION,
+          coinMode: String((env && env.COIN_MODE) || 'standard') === 'aggressive' ? 'aggressive' : 'standard',
           role: me.role,
           claimed: claimedList(me.session, state),
           public: publicStats(state),
@@ -2661,7 +2667,7 @@ export default {
         if (enabled && body.runNow) {
           try {
             const fresh = await readState(env)
-            tick = await runCoinTick(env, fresh, { only: userid, budget: COIN_BUDGET_DEFAULT })
+            tick = await runCoinTick(env, fresh, { only: userid, budget: COIN_BUDGET_DEFAULT, force: true })
           } catch (e) {
             tick = { error: (e && e.message) || '执行失败' }
           }
@@ -2682,7 +2688,7 @@ export default {
         if (!acc) return bad('该账号不在列表中', 404)
         if (!coinEnabledFor(env, acc)) return bad('请先开启该账号的自动领金币', 400)
         try {
-          const t = await runCoinTick(env, state, { only: userid, budget: Math.min(30, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT) })
+          const t = await runCoinTick(env, state, { only: userid, budget: Math.min(30, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT), force: true })
           const fresh = await readState(env)
           const nowAcc = fresh.accounts.find((a) => String(a.userid) === userid)
           return json({ ok: true, tick: t, coin: (nowAcc && nowAcc.coin) || null })

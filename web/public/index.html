@@ -2396,6 +2396,7 @@ const TOTAL_FULL_MSG = '当前服务人数已达上限，请自行部署该项�
 
 let adminToken = sessionStorage.getItem(LS_ADMIN) || '';
 let role = null;                 // 'admin' | 'user' | null（未登录）
+let coinMode = 'standard';       // 'standard' | 'aggressive'（由服务端 /api/session 告知）
 let claimed = [];                // [{userid, nickname, inList}]：扫码验证过的账号
 let pub = null;                  // 公共统计（只有数字）
 let state = { accounts: [], updatedAt: null };
@@ -3945,6 +3946,7 @@ function coinProgressText(c) {
   if (!c) return '';
   const parts = [];
   parts.push('阶段：' + (COIN_PHASE_TEXT[c.phase] || c.phase || '—'));
+  if (c.mode === 'aggressive') parts.push('激进版');
   if (c.sign === 'ok') parts.push('签到✓');
   else if (c.sign === 'already') parts.push('签到已领');
   else if (c.sign === 'none') parts.push('签到现在无需领');
@@ -3976,8 +3978,12 @@ function renderAccountCoin(a) {
     prog.textContent = coinProgressText(c) + (c.lastError ? ' · 最近错误：' + c.lastError : '');
   } else {
     prog.textContent = on
-      ? '已开启，等待下一次定时任务开始（标准版：签到 + 日常 + 福利 + 翻牌 + 1105）'
-      : '标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）';
+      ? (coinMode === 'aggressive'
+        ? '已开启，等待下一次定时任务开始（激进版：签到 + 全量任务 + 满链翻倍 + 福利 + 翻牌 + 1105）'
+        : '已开启，等待下一次定时任务开始（标准版：签到 + 日常 + 福利 + 翻牌 + 1105）')
+      : (coinMode === 'aggressive'
+        ? '激进版：签到 + 全量任务（视频/广告）+ 满链翻倍 + 福利 + 翻牌 + 1105'
+        : '标准版：签到 + 日常任务 + 福利 + 翻牌 + 1105 定时领取（不刷视频、不翻倍）');
   }
   prog.classList.toggle('admCoinErr', Boolean(c && c.lastError));
 
@@ -6240,6 +6246,7 @@ async function handleLogoutParam() {
     const sess = await api('/api/session');
     if (checkVersion(sess.version)) return; // 正在跳到新版页面
     capacity = sess.capacity || capacity;
+    coinMode = sess.coinMode === 'aggressive' ? 'aggressive' : 'standard';
     if (forcedOut) {
       role = null;
       claimed = [];
