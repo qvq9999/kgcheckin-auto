@@ -1264,6 +1264,35 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 .myActBtn:active{filter:brightness(.97)}
 .myActBtn:disabled{opacity:.55;cursor:default;filter:none}
 
+/* 用户端金币任务卡片（管理端开启后显示） */
+.userCoinCard{margin-top:10px;padding:14px 16px;border:1px solid #f2ddb1;border-radius:18px;
+  background:linear-gradient(135deg,#fffef9 0%,#fff8e8 100%);box-shadow:0 8px 22px rgba(171,116,18,.08)}
+.ucHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ucTitle{display:flex;align-items:center;gap:7px;min-width:0;font-size:13.5px;font-weight:800;color:#5f430d}
+.ucTitle svg{flex:0 0 15px;color:#c58312}
+.ucBadge{flex:0 0 auto;font-size:9.5px;padding:2px 7px;border-radius:999px;background:#fbe7ba;color:#8a5a00;font-weight:700}
+.ucWho{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:600;color:#a8916a}
+.ucUpdated{flex:0 0 auto;font-size:10px;color:#a8916a;white-space:nowrap}
+.ucMain{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+.ucBal{min-width:0}
+.ucBal b{display:block;font-size:25px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:#a86200}
+.ucBal small{display:block;margin-top:3px;font-size:11px;color:#9b7c46}
+.ucRunBtn{flex:0 0 auto;min-height:38px;padding:0 14px;border-radius:12px;border:0;background:linear-gradient(135deg,#f3b23c,#e08a12);
+  color:#fff;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 6px 14px rgba(224,138,18,.24)}
+.ucRunBtn:active{filter:brightness(.97)}
+.ucRunBtn:disabled{opacity:.55;cursor:default;box-shadow:none;filter:none}
+.ucBar{margin-top:10px;height:6px;border-radius:999px;background:#f4e7cc;overflow:hidden}
+.ucBar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#f6c765,#e39920);transition:width .35s var(--ease)}
+.ucProg{margin-top:7px;font-size:11px;color:#7f6a45;line-height:1.55;word-break:break-word}
+.ucProg.err{color:var(--err-fg)}
+.ucMeta{display:flex;justify-content:space-between;gap:8px;margin-top:5px;font-size:10px;color:#a8916a}
+.myCoinStrip{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:7px 9px;
+  border-radius:11px;background:#fff9ea;border:1px solid #f3e1b9}
+.myCoinText{min-width:0;font-size:10.5px;line-height:1.45;color:#8a6a30;font-weight:600;word-break:break-word}
+.myCoinBtn{flex:0 0 auto;min-height:28px;padding:0 9px;border-radius:999px;border:1px solid #efcf8d;background:#fff;
+  color:#9a6100;font-size:10px;font-weight:700;cursor:pointer}
+.myCoinBtn:disabled{opacity:.55;cursor:default}
+
 #p1 .searchrow input{height:42px;padding-left:34px;border:1px solid var(--line);border-radius:14px;
   background:#fff;box-shadow:none;font-size:12.5px}
 #p1 .searchrow input:focus{box-shadow:0 0 0 3px rgba(26,157,232,.18)}
@@ -1764,6 +1793,25 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
             <div class="admKpi ok"><b id="dashKpiFull">0</b><span>已领满</span></div>
             <div class="admKpi warn"><b id="dashKpiPart">0</b><span>未领满</span></div>
             <div class="admKpi"><b id="dashKpiErr">0</b><span>异常</span></div>
+          </div>
+
+          <div class="card userCoinCard" id="userCoinCard" hidden>
+            <div class="ucHead">
+              <div class="ucTitle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v9.6M9.4 10.1h5.2M9.4 13.3h5.2"/></svg>
+                <span>自动领金币</span>
+                <span class="ucBadge" id="userCoinBadge">已开启</span>
+                <span class="ucWho" id="userCoinWho"></span>
+              </div>
+              <span class="ucUpdated" id="userCoinUpdated"></span>
+            </div>
+            <div class="ucMain">
+              <div class="ucBal"><b id="userCoinBalance">—</b><small id="userCoinGain">等待首次领取</small></div>
+              <button class="ucRunBtn" id="userCoinRun" type="button">立即执行一步</button>
+            </div>
+            <div class="ucBar"><i id="userCoinBar"></i></div>
+            <div class="ucProg" id="userCoinProgress">已开启，等待首次领取；点「立即执行一步」马上开始</div>
+            <div class="ucMeta"><span id="userCoinNext">后台定时任务会自动推进</span><span id="userCoinRate">每 20 秒自动刷新</span></div>
           </div>
 
           <div class="card pendingcard" id="pendingCard" hidden>
@@ -2400,6 +2448,9 @@ let coinMode = 'standard';       // 'standard' | 'aggressive'（由服务端 /ap
 let claimed = [];                // [{userid, nickname, inList}]：扫码验证过的账号
 let pub = null;                  // 公共统计（只有数字）
 let state = { accounts: [], updatedAt: null };
+let userCoinBusy = false;
+let userCoinTimer = null;
+let lastCoinIdleCheck = 0;
 let quota = null;                // 加号配额（管理员为 unlimited）
 let capacity = null;             // 全局总账号容量 { totalLimit, totalUsed, totalFull }
 let fetchedAt = null;
@@ -2579,9 +2630,13 @@ function stopAll() {
   clearInterval(qr.timer);
   clearInterval(checkTimer);
   clearInterval(mineTimer);
+  clearInterval(userCoinTimer);
   clearTimeout(autoTimer);
   clearScheduleBoundaryWatch();
   mineTimer = null;
+  userCoinTimer = null;
+  lastCoinIdleCheck = 0;
+  userCoinBusy = false;
   checkTimer = null;
   autoTimer = null;
   autoLeft = 0;
@@ -2966,6 +3021,28 @@ function myAccountRow(c, i, today) {
     prog.appendChild(adminSegEl(m.adDone, m.adTotal));
     body.appendChild(prog);
     if (m.st.detail) body.appendChild(el('div', 'admMDetail' + (m.err ? ' err' : ''), m.st.detail));
+  }
+  if (role === 'user' && acc && acc.coinEnabled) {
+    const c = acc.coin && acc.coin.date === today ? acc.coin : null;
+    const strip = el('div', 'myCoinStrip');
+    const bits = [];
+    const bal = coinDisplayBalance(c);
+    if (bal !== null) bits.push('金币 ' + bal.toLocaleString('zh-CN'));
+    const gain = coinDisplayGain(c);
+    if (gain > 0) bits.push('今日 +' + gain.toLocaleString('zh-CN'));
+    else if (c && c.done) bits.push('今日无新增');
+    const phaseText = c ? (COIN_PHASE_TEXT[c.phase] || c.phase || '—') : '等待首次领取';
+    bits.push('阶段 ' + phaseText);
+    if (c && c.lastError) bits.push('有错误');
+    strip.appendChild(el('div', 'myCoinText', bits.join(' · ')));
+    const done = Boolean(c && c.done);
+    const btn = el('button', 'myCoinBtn', userCoinBusy ? '执行中…' : (done ? '已完成' : '领金币'));
+    btn.type = 'button';
+    btn.disabled = userCoinBusy || done;
+    btn.title = done ? '今日金币任务已完成' : '立即执行一步金币任务';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); runUserCoin(String(acc.userid)); });
+    strip.appendChild(btn);
+    body.appendChild(strip);
   }
   const acts = el('div', 'myActs');
   if (acc) {
@@ -3444,6 +3521,7 @@ function render() {
     : `共 ${all.length} 个 · 刷新于 ${fmtAgo(fetchedAt)} · 数据尚未同步`;
 
   renderPending();
+  renderUserCoin();
   renderMe();
   if (role === 'admin') renderAdmin();
   requestAnimationFrame(syncScrollHint);
@@ -3950,6 +4028,17 @@ function coinProgressText(c) {
   if (c.sign === 'ok') parts.push('签到✓');
   else if (c.sign === 'already') parts.push('签到已领');
   else if (c.sign === 'none') parts.push('签到现在无需领');
+  const dt = c.dailyTried && typeof c.dailyTried === 'object' ? c.dailyTried : {};
+  const dv = Object.values(dt);
+  const dOk = Number.isFinite(Number(c.dailyOk)) ? Number(c.dailyOk) : dv.filter((v) => v === 'ok').length;
+  const dFail = Number.isFinite(Number(c.dailyFail)) ? Number(c.dailyFail) : dv.filter((v) => String(v).startsWith('fail')).length;
+  if (dOk || dFail) parts.push(`日常成功 ${dOk}${dFail ? ` · 待重试 ${dFail}` : ''}`);
+  const scanIdx = Number(c.scanIdx) || 0;
+  if (c.phase === 'welfare_scan' && scanIdx > 0) parts.push(`福利扫描 ${Math.min(11, scanIdx)}/11`);
+  const wLeft = Number.isFinite(Number(c.welfareRemaining))
+    ? Number(c.welfareRemaining)
+    : (Array.isArray(c.welfareQueue) ? c.welfareQueue.length : 0);
+  if (c.phase === 'welfare_claim' && wLeft > 0) parts.push(`福利待领 ${wLeft}`);
   const r1105 = Number(c.rounds1105) || 0;
   const max1105 = Number(c.max1105) || 35;
   parts.push(`1105 ${r1105}/${max1105}`);
@@ -3972,6 +4061,161 @@ function coinDisplayGain(c) {
   if (!c) return 0;
   const g = Math.max(0, Number(c.gained) || 0);
   return g > 0 ? g : Math.max(0, Number(c.awards) || 0);
+}
+
+/* ================= 用户端金币任务（管理端开启后显示） ================= */
+
+function coinPhasePct(c) {
+  if (!c) return 0;
+  if (c.done || c.phase === 'done') return 100;
+  const base = { sign: 8, daily: 22, welfare_scan: 42, welfare_claim: 56, flip: 70, '1105': 85 };
+  let pct = base[c.phase] != null ? base[c.phase] : 0;
+  if (c.phase === 'daily' && Number(c.dailyOk) > 0) pct = Math.min(38, 20 + Number(c.dailyOk) * 3);
+  if (c.phase === '1105') {
+    const r = Math.max(0, Number(c.rounds1105) || 0);
+    const max = Math.max(1, Number(c.max1105) || 35);
+    pct = Math.min(99, 84 + Math.round(14 * Math.min(1, r / max)));
+  }
+  return pct;
+}
+
+function userCoinAccount() {
+  if (role !== 'user') return null;
+  const all = state.accounts || [];
+  const cur = currentClaim();
+  if (cur) {
+    const hit = all.find((a) => String(a.userid) === String(cur.userid) && a.coinEnabled);
+    if (hit) return hit;
+  }
+  return all.find((a) => a.coinEnabled) || null;
+}
+
+function coinNextText(c) {
+  if (!c) return '后台定时任务会自动推进';
+  if (c.done) return '今日已完成，明天自动继续';
+  if (c.risk) return '触发风控，请先在酷狗概念版完成安全验证';
+  const at = Math.max(Number(c.retryAt) || 0, Number(c.nextAt) || 0);
+  if (!at) return '后台定时任务会自动推进';
+  if (at <= Date.now()) return '即将自动继续';
+  return '下次自动继续 ' + fmtBJT(at);
+}
+
+function stopUserCoinTimer() {
+  if (userCoinTimer) { clearInterval(userCoinTimer); userCoinTimer = null; }
+}
+
+function startUserCoinTimer() {
+  if (userCoinTimer) return;
+  userCoinTimer = setInterval(pollUserCoin, 20000);
+}
+
+function renderUserCoin() {
+  const card = $('userCoinCard');
+  if (!card) return;
+  if (role !== 'user') {
+    card.hidden = true;
+    stopUserCoinTimer();
+    return;
+  }
+  startUserCoinTimer();
+  const a = userCoinAccount();
+  card.hidden = !a;
+  if (!a) return;
+  const c = a.coin && a.coin.date === todayStr() ? a.coin : null;
+  $('userCoinWho').textContent = '· ' + (a.nickname || '当前账号');
+  const bal = coinDisplayBalance(c);
+  $('userCoinBalance').textContent = bal === null ? '—' : bal.toLocaleString('zh-CN') + ' 金币';
+  const gain = coinDisplayGain(c);
+  $('userCoinGain').textContent = c
+    ? (gain > 0 ? `今日 +${gain.toLocaleString('zh-CN')} 金币` : (c.done ? '今日无新增' : '等待首次领取'))
+    : '等待首次领取';
+  const prog = $('userCoinProgress');
+  if (c) {
+    prog.textContent = coinProgressText(c) + (c.lastError ? ' · 最近错误：' + c.lastError : '');
+  } else {
+    prog.textContent = '已开启，等待首次领取；点「立即执行一步」马上开始';
+  }
+  prog.classList.toggle('err', Boolean(c && c.lastError));
+  $('userCoinBar').style.width = coinPhasePct(c) + '%';
+  $('userCoinUpdated').textContent = c && c.updatedAt ? '更新 ' + fmtBJT(c.updatedAt) : '';
+  $('userCoinNext').textContent = coinNextText(c);
+  const btn = $('userCoinRun');
+  const done = Boolean(c && c.done);
+  btn.disabled = userCoinBusy || done;
+  btn.textContent = userCoinBusy ? '执行中…' : (done ? '今日已完成' : '立即执行一步');
+}
+
+async function pollUserCoin() {
+  if (role !== 'user' || document.hidden) return;
+  if (userCoinBusy) return;
+  const target = userCoinAccount();
+  if (!target) {
+    const now = Date.now();
+    if (now - lastCoinIdleCheck < 120000) return;
+    lastCoinIdleCheck = now;
+    const cur = currentClaim();
+    if (!cur) return;
+    try {
+      const res = await api('/api/coin/status?userid=' + encodeURIComponent(String(cur.userid)));
+      const acc = (state.accounts || []).find((a) => String(a.userid) === String(cur.userid));
+      if (!acc) return;
+      if (Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled)) {
+        acc.coinEnabled = Boolean(res.coinEnabled);
+        acc.coin = res.coin || null;
+        render();
+      } else if (res.coinEnabled && res.coin) {
+        acc.coin = res.coin;
+        renderUserCoin();
+      }
+    } catch (_) {}
+    return;
+  }
+  try {
+    const res = await api('/api/coin/status?userid=' + encodeURIComponent(String(target.userid)));
+    const acc = (state.accounts || []).find((a) => String(a.userid) === String(target.userid));
+    if (!acc) return;
+    const changed = Boolean(res.coinEnabled) !== Boolean(acc.coinEnabled);
+    acc.coinEnabled = Boolean(res.coinEnabled);
+    acc.coin = res.coin || null;
+    if (changed) {
+      render();
+    } else {
+      renderUserCoin();
+      if (tabIndex === 1) renderMe();
+    }
+  } catch (_) {}
+}
+
+async function runUserCoin(userid) {
+  if (role !== 'user' || !userid || userCoinBusy) return;
+  const uid = String(userid);
+  const acc = (state.accounts || []).find((a) => String(a.userid) === uid);
+  if (!acc || !acc.coinEnabled) {
+    toast('当前账号暂未开启自动领金币', true);
+    return;
+  }
+  userCoinBusy = true;
+  renderUserCoin();
+  if (tabIndex === 1) renderMe();
+  try {
+    const res = await api('/api/coin/run', { method: 'POST', body: JSON.stringify({ userid: uid }) });
+    if (res && res.coin) acc.coin = res.coin;
+    await loadAccounts({ silent: true });
+    if (res && res.cooldown) {
+      toast('刚执行过，稍等几秒再试一次');
+      return;
+    }
+    const c = (res && res.coin) || acc.coin || {};
+    const gain = coinDisplayGain(c);
+    if (c.done) toast(`金币今日完成 · 今日 +${gain} 金币`);
+    else toast(`已执行一步 · 今日已领 +${gain} 金币`);
+  } catch (e) {
+    if (String(e.message) !== 'unauthorized') toast('执行失败：' + (e.message || '网络错误'), true);
+  } finally {
+    userCoinBusy = false;
+    renderUserCoin();
+    if (tabIndex === 1) renderMe();
+  }
 }
 
 function renderAccountCoin(a) {
@@ -4024,7 +4268,7 @@ async function toggleAccountCoin() {
   try {
     const res = await api('/api/coin/config', {
       method: 'POST',
-      body: JSON.stringify({ userid: String(a.userid), enabled: next }),
+      body: JSON.stringify({ userid: String(a.userid), enabled: next, runNow: next }),
     });
     a.coinEnabled = next;
     if (res.coin) a.coin = res.coin;
@@ -5251,6 +5495,10 @@ $('acctSheetDel').addEventListener('click', () => {
 });
 $('acctCoinToggle').addEventListener('click', toggleAccountCoin);
 $('acctCoinRun').addEventListener('click', runAccountCoin);
+$('userCoinRun').addEventListener('click', () => {
+  const target = userCoinAccount();
+  if (target) runUserCoin(String(target.userid));
+});
 $('logClose').addEventListener('click', closeLogs);
 $('logRefresh').addEventListener('click', () => loadLogs());
 $('logFilters').addEventListener('click', (e) => {

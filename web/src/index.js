@@ -49,7 +49,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-25-g'
+const APP_VERSION = '2026-12-25-i'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -557,7 +557,7 @@ function sessionKey(id) {
 const RELOGIN_RE = /token\s*过期|账号不存在|登录失效|登录凭证已失效|凭证已失效|invalid\s*token/i
 
 /** 账号元数据里只有管理员该看到的字段（谁加的、认领记录），发给扫码用户前剥掉 */
-const ADMIN_ONLY_FIELDS = ['addedBy', 'lastClaimAt', 'claims', 'coinEnabled', 'coin']
+const ADMIN_ONLY_FIELDS = ['addedBy', 'lastClaimAt', 'claims']
 /** 任何情况下都不下发给浏览器的字段：token 密文与加密元数据 */
 const SECRET_FIELDS = ['tokenEnc', 'tokenRefreshedAt']
 
@@ -567,9 +567,52 @@ function stripSecret(account) {
   return out
 }
 
-function stripAdminFields(account) {
+/**
+ * 金币状态下发给本人时的精简视图：只保留余额、进度、错误等前端展示需要的字段，
+ * 不含福利内部 ID / 队列等实现细节。仅用于已开启金币的本人账号或管理员查看。
+ */
+function publicCoinState(coin) {
+  if (!coin || typeof coin !== 'object') return null
+  const rawDaily = coin.dailyTried && typeof coin.dailyTried === 'object' ? coin.dailyTried : {}
+  const dailyTried = {}
+  for (const [k, v] of Object.entries(rawDaily)) dailyTried[k] = String(v)
+  const vals = Object.values(dailyTried)
+  return {
+    date: String(coin.date || ''),
+    phase: String(coin.phase || 'sign'),
+    before: coin.before ?? null,
+    balance: coin.balance ?? null,
+    gained: Math.max(0, Number(coin.gained) || 0),
+    awards: Math.max(0, Number(coin.awards) || 0),
+    rounds1105: Number(coin.rounds1105) || 0,
+    max1105: Number(coin.max1105) || 35,
+    vipSeconds: Number(coin.vipSeconds) || 0,
+    sign: String(coin.sign || ''),
+    listen: coin.listen || 0,
+    dailyTried,
+    dailyOk: vals.filter((v) => v === 'ok').length,
+    dailyFail: vals.filter((v) => v.startsWith('fail')).length,
+    scanIdx: Number(coin.scanIdx) || 0,
+    welfareRemaining: Array.isArray(coin.welfareQueue) ? coin.welfareQueue.length : 0,
+    done: coin.done === true,
+    lastError: String(coin.lastError || ''),
+    risk: coin.risk === true,
+    updatedAt: Number(coin.updatedAt) || 0,
+    lastRunAt: Number(coin.lastRunAt) || 0,
+    nextAt: Number(coin.nextAt) || 0,
+    retryAt: Number(coin.retryAt) || 0,
+  }
+}
+
+/**
+ * 扫码用户视角的账号脱敏：隐藏管理字段，但保留本人金币开关与精简金币状态，
+ * 这样管理端开启金币后用户端可以显示余额与进度并手动执行。
+ */
+function stripAdminFields(account, env) {
   const out = stripSecret(account)
   for (const k of ADMIN_ONLY_FIELDS) delete out[k]
+  out.coinEnabled = coinEnabledFor(env, account)
+  out.coin = publicCoinState(account.coin)
   return out
 }
 
@@ -2622,7 +2665,34 @@ export default {
         })
       }
 
-      /* ---------- 金币任务（标准版）：仅管理员可开启 / 手动推进（只对白名单生效） ---------- */
+      /* ---------- 金币任务（标准版）：管理员可开关/执行；扫码用户只能查看并推进自己已开启金币的账号 ---------- */
+      if (path === '/api/coin/status') {
+        if (request.method !== 'GET') return bad('method not allowed', 405)
+        const me = await whoami(request, env)
+        if (!me.role) return bad('请先登录', 401)
+        let userid = String(new URL(request.url).searchParams.get('userid') || '').trim()
+        if (me.role !== 'admin') {
+          const mine = (me.session && me.session.userids) || []
+          if (!userid) {
+            const last = String((me.session && me.session.last) || '')
+            userid = mine.includes(last) ? last : (mine[mine.length - 1] || '')
+          }
+          if (!userid || !mine.includes(userid)) return bad('无权查看该账号', 403)
+        }
+        if (!userid) return bad('缺少 userid')
+        const state = await readState(env)
+        const acc = state.accounts.find((a) => String(a.userid) === userid)
+        if (!acc) return bad('该账号不在列表中', 404)
+        const on = coinEnabledFor(env, acc)
+        return json({
+          ok: true,
+          userid,
+          coinEnabled: on,
+          coin: on ? publicCoinState(acc.coin) : null,
+          updatedAt: state.updatedAt || null,
+        })
+      }
+
       if (path === '/api/coin/config') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
         const gate = await adminGuard(request, env)
@@ -2678,20 +2748,46 @@ export default {
 
       if (path === '/api/coin/run') {
         if (request.method !== 'POST') return bad('method not allowed', 405)
-        const gate = await adminGuard(request, env)
-        if (!gate.admin) return adminDenied(gate, 'forbidden')
+        const me = await whoami(request, env)
+        if (!me.role) return bad('请先登录', 401)
         const body = await request.json().catch(() => ({}))
-        const userid = String((body && body.userid) || '').trim()
+        let userid = String((body && body.userid) || '').trim()
+        if (me.role !== 'admin') {
+          const mine = (me.session && me.session.userids) || []
+          if (!userid) {
+            const last = String((me.session && me.session.last) || '')
+            userid = mine.includes(last) ? last : (mine[mine.length - 1] || '')
+          }
+          if (!userid || !mine.includes(userid)) return bad('无权操作该账号', 403)
+        }
         if (!userid) return bad('缺少 userid')
         const state = await readState(env)
         const acc = state.accounts.find((a) => String(a.userid) === userid)
         if (!acc) return bad('该账号不在列表中', 404)
-        if (!coinEnabledFor(env, acc)) return bad('请先开启该账号的自动领金币', 400)
+        if (!coinEnabledFor(env, acc)) {
+          return bad(me.role === 'admin' ? '请先开启该账号的自动领金币' : '该账号暂未开启自动领金币', 400)
+        }
+        // 扫码用户手动执行做 6 秒冷却，避免连续点击把上游请求打得太密
+        if (me.role !== 'admin') {
+          const lastRun = Number(acc.coin && acc.coin.lastRunAt) || 0
+          if (lastRun && Date.now() - lastRun < 6000) {
+            return json({
+              ok: true,
+              cooldown: true,
+              tick: { processed: 0, calls: 0, gained: 0 },
+              coin: publicCoinState(acc.coin),
+            })
+          }
+        }
         try {
           const t = await runCoinTick(env, state, { only: userid, budget: Math.min(30, Number(env.COIN_BUDGET) || COIN_BUDGET_DEFAULT), force: true })
           const fresh = await readState(env)
           const nowAcc = fresh.accounts.find((a) => String(a.userid) === userid)
-          return json({ ok: true, tick: t, coin: (nowAcc && nowAcc.coin) || null })
+          return json({
+            ok: true,
+            tick: t,
+            coin: me.role === 'admin' ? ((nowAcc && nowAcc.coin) || null) : publicCoinState(nowAcc && nowAcc.coin),
+          })
         } catch (e) {
           if (e && e.code === 'account_busy') {
             return json({ ok: false, code: 'account_busy', error: e.message }, 409)
@@ -3023,7 +3119,7 @@ export default {
         let accounts = state.accounts.map(stripSecret).map(withAvatar)
         if (me.role !== 'admin') {
           const mine = new Set(me.session.userids)
-          accounts = accounts.filter((a) => mine.has(String(a.userid))).map(stripAdminFields)
+          accounts = accounts.filter((a) => mine.has(String(a.userid))).map((a) => stripAdminFields(a, env))
         }
 
         return json(
@@ -3212,4 +3308,6 @@ export const __test = {
   mutateAccounts,
   coinEnabledFor,
   runCoinTick,
+  publicCoinState,
+  stripAdminFields,
 }

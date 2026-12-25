@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { coinSign, coinTicket, deriveMid, deriveDfid, coinDue, coinStep, emptyCoinState } from '../src/coin.js'
-import { __test as workerTest } from '../src/index.js'
+import worker, { __test as workerTest } from '../src/index.js'
 
 test('coinEnabledFor：默认关闭，账号开关或 COIN_USERIDS 白名单才生效', () => {
   assert.equal(workerTest.coinEnabledFor({}, { userid: '10001' }), false)
@@ -256,4 +256,112 @@ test('coinStep：51002 风控只标记该账号并退避，不抛异常', async 
   // 退避期间不再发起任何请求
   const r2 = await coinStep({ acc: { userid: '999', coin: r.coin }, token: 'tk', today, now: now + 1000, budget: 6, fetchImpl })
   assert.equal(r2.calls, 0)
+})
+
+test('publicCoinState：只暴露前端展示字段并计算任务进度', () => {
+  const raw = {
+    date: '2026-12-25',
+    phase: 'welfare_claim',
+    before: 240,
+    balance: 1428,
+    gained: 0,
+    awards: 1188,
+    rounds1105: 2,
+    max1105: 35,
+    dailyTried: { 2002: 'ok', 2003: 'ok', 2006: 'fail:1' },
+    scanIdx: 11,
+    welfareIds: { box_id: ['secret-box'], bsid: ['secret-bsid'] },
+    welfareQueue: [{ t: 'box', id: 'secret-box' }, { t: 'rank' }],
+    lastError: '',
+    updatedAt: 123,
+  }
+  const pub = workerTest.publicCoinState(raw)
+  assert.equal(pub.balance, 1428)
+  assert.equal(pub.phase, 'welfare_claim')
+  assert.equal(pub.dailyOk, 2)
+  assert.equal(pub.dailyFail, 1)
+  assert.equal(pub.scanIdx, 11)
+  assert.equal(pub.welfareRemaining, 2)
+  assert.equal(pub.welfareIds, undefined)
+  assert.equal(pub.welfareQueue, undefined)
+  assert.equal(workerTest.publicCoinState(null), null)
+})
+
+test('stripAdminFields：扫码用户保留本人金币开关与金币状态，隐藏管理字段', () => {
+  const env = { COIN_USERIDS: '' }
+  const acc = {
+    userid: 'u1',
+    nickname: 'nick',
+    tokenEnc: 'secret-token',
+    addedBy: 'admin',
+    claims: 3,
+    lastClaimAt: 456,
+    coinEnabled: true,
+    coin: { ...emptyCoinState('2026-12-25'), balance: 999, awards: 100 },
+  }
+  const out = workerTest.stripAdminFields(acc, env)
+  assert.equal(out.tokenEnc, undefined)
+  assert.equal(out.addedBy, undefined)
+  assert.equal(out.claims, undefined)
+  assert.equal(out.lastClaimAt, undefined)
+  assert.equal(out.coinEnabled, true)
+  assert.equal(out.coin.balance, 999)
+  assert.equal(out.coin.awards, 100)
+  assert.equal(out.coin.welfareQueue, undefined)
+  // COIN_USERIDS 白名单优先于账号自身开关，下发时也按真实生效值展示
+  const out2 = workerTest.stripAdminFields({ ...acc, coinEnabled: false }, { COIN_USERIDS: 'u1' })
+  assert.equal(out2.coinEnabled, true)
+})
+
+test('用户端金币接口：只能查看/执行自己已开启金币的账号', async () => {
+  class MemKV {
+    constructor(init = {}) { this.map = new Map(Object.entries(init)) }
+    async get(k) { return this.map.has(k) ? this.map.get(k) : null }
+    async put(k, v) { this.map.set(k, String(v)) }
+    async delete(k) { this.map.delete(k) }
+  }
+  const env = { STATE: new MemKV(), ADMIN_TOKEN: 'test-admin-token-0001', ACCT_KEY: Buffer.alloc(32, 7).toString('base64') }
+  const today = workerTest.cnDate()
+  const coinOn = { ...emptyCoinState(today), balance: 300, awards: 60, phase: 'daily' }
+  const seed = [
+    { userid: 'u1', nickname: 'n1', coinEnabled: true, coin: coinOn, tokenEnc: '' },
+    { userid: 'u2', nickname: 'n2', coinEnabled: true, coin: coinOn, tokenEnc: '' },
+    { userid: 'u3', nickname: 'n3', coinEnabled: false, coin: null },
+  ]
+  env.STATE.map.set('accounts', JSON.stringify({ accounts: seed, updatedAt: 1, source: null }))
+  env.STATE.map.set('gsess:s1', JSON.stringify({ userids: ['u1', 'u3'], last: 'u1', createdAt: Date.now(), exp: Date.now() + 86400000 }))
+  const req = (path, { method = 'GET', cookie, body, headers = {} } = {}) => {
+    const h = new Headers(headers)
+    if (cookie) h.set('Cookie', 'kg_sess=' + cookie)
+    if (body !== undefined) h.set('Content-Type', 'application/json')
+    return new Request('https://example.test' + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+  }
+  const sessionOf = (res) => res.json()
+
+  // 未登录
+  assert.equal((await worker.fetch(req('/api/coin/status?userid=u1'), env)).status, 401)
+  // 查看他人账号：403
+  const otherSt = await worker.fetch(req('/api/coin/status?userid=u2', { cookie: 's1' }), env)
+  assert.equal(otherSt.status, 403)
+  assert.match((await sessionOf(otherSt)).error, /无权/)
+  // 查看自己已开启金币账号：200 且带精简金币状态
+  const stRes = await worker.fetch(req('/api/coin/status?userid=u1', { cookie: 's1' }), env)
+  assert.equal(stRes.status, 200)
+  const st = await sessionOf(stRes)
+  assert.equal(st.coinEnabled, true)
+  assert.equal(st.coin.balance, 300)
+  assert.equal(st.coin.phase, 'daily')
+  assert.equal(st.coin.welfareQueue, undefined)
+  // 管理员可查看任意账号
+  const admRes = await worker.fetch(req('/api/coin/status?userid=u2', { headers: { 'X-Auth': 'test-admin-token-0001' } }), env)
+  assert.equal(admRes.status, 200)
+  // 执行他人账号：403；自己未开启金币账号：400；自己已开启账号：200（无凭证只记录错误，不请求上游）
+  assert.equal((await worker.fetch(req('/api/coin/run', { method: 'POST', cookie: 's1', body: { userid: 'u2' } }), env)).status, 403)
+  assert.equal((await worker.fetch(req('/api/coin/run', { method: 'POST', cookie: 's1', body: { userid: 'u3' } }), env)).status, 400)
+  const runRes = await worker.fetch(req('/api/coin/run', { method: 'POST', cookie: 's1', body: { userid: 'u1' } }), env)
+  assert.equal(runRes.status, 200)
+  const runBody = await sessionOf(runRes)
+  assert.equal(runBody.coin.balance, 300)
+  assert.equal(runBody.coin.welfareQueue, undefined)
+  assert.match(runBody.coin.lastError, /凭证/)
 })
