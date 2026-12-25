@@ -275,25 +275,25 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 
 /* ---------- 「我的」页：当前账号卡 ---------- */
 .avatar{position:relative;overflow:hidden;color:#062B45}
-.avatar.lg{width:52px;height:52px;flex-basis:52px;font-size:20px;padding:0}
+.avatar.lg{width:40px;height:40px;flex-basis:40px;font-size:16px;padding:0}
 .avatar img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
-.mecard{padding:14px}
-.mehead{display:flex;align-items:center;gap:12px}
+.mecard{padding:11px 12px}
+.mehead{display:flex;align-items:center;gap:9px}
 .meinfo{flex:1;min-width:0}
-.mename{font-size:16px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meid{font-size:12px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mesig{font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mestats{display:flex;gap:6px;margin-top:12px}
-.mestats .st{flex:1 1 0;min-width:0;background:#F5FAFE;border-radius:10px;padding:8px 4px;text-align:center}
-.mestats .st b{display:block;font-size:14px;line-height:1.35;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mestats .st span{display:block;font-size:12px;color:var(--faint);margin-top:2px}
+.mename{font-size:14.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meid{font-size:11px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mesig{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mestats{display:flex;gap:5px;margin-top:8px}
+.mestats .st{flex:1 1 0;min-width:0;background:#F5FAFE;border-radius:8px;padding:5px 4px;text-align:center}
+.mestats .st b{display:block;font-size:12.5px;line-height:1.3;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mestats .st span{display:block;font-size:10.5px;color:var(--faint);margin-top:1px}
 /* VIP 到期是日期，比"34 小时 55 分"长，单独用小一号字，避免窄屏被截断 */
-#meVip{font-size:12.5px;letter-spacing:-.2px}
-.meprogress{margin-top:10px}
-.meprogress .bar{height:5px;border-radius:999px;background:#E8F3FB;overflow:hidden}
+#meVip{font-size:11.5px;letter-spacing:-.2px}
+.meprogress{margin-top:7px}
+.meprogress .bar{height:4px;border-radius:999px;background:#E8F3FB;overflow:hidden}
 .meprogress .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#4BB6F4,#1A9DE8)}
-.meprogress .pt{font-size:12px;color:var(--faint);margin-top:4px;text-align:center}
-.mehint{font-size:12px;color:var(--faint);margin:10px 0 0;line-height:1.6}
+.meprogress .pt{font-size:11px;color:var(--faint);margin-top:3px;text-align:center}
+.mehint{font-size:11px;color:var(--faint);margin:6px 0 0;line-height:1.45}
 .meempty{padding:18px 14px;text-align:center}
 .meempty .big{font-size:14px;font-weight:600;color:var(--text)}
 .meempty .small{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
@@ -766,7 +766,7 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   /* ---------- 「我的 / 管理」：左右双栏 ---------- */
   #p2 .sheet{overflow:visible;justify-content:flex-start;padding-bottom:20px;display:block}
   #p2 .pane{display:grid;width:100%;align-content:start;align-items:start;gap:14px 18px}
-  #mePane{grid-template-columns:minmax(0,436px) minmax(0,1fr);
+  #mePane{grid-template-columns:minmax(0,360px) minmax(0,1fr);
     grid-template-areas:"me list" "add list" "success list"}
   #meCard,#meEmpty{grid-area:me}
   #mePane #addMoreBtn{grid-area:add;margin:0}
@@ -776,15 +776,16 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
   /* 开源地址横跨两栏，居中收在整页下方 */
   #mePane .ghfoot{grid-column:1/-1;justify-self:center;padding:4px 0 10px}
   #myListCard::after{display:none}
-  .mecard{padding:20px}
-  .avatar.lg{width:64px;height:64px;flex:0 0 64px;font-size:23px}
-  .mename{font-size:18px}
-  .mestats{margin-top:16px;gap:10px}
-  .mestats .st{padding:12px 6px}
-  .mestats .st b{font-size:16px}
-  .mestats .st span{font-size:12px}
-  #meVip{font-size:13.5px}
-  .meempty{padding:34px 20px}
+  .mecard{padding:12px 14px}
+  .avatar.lg{width:46px;height:46px;flex:0 0 46px;font-size:18px}
+  .mename{font-size:15.5px}
+  .mestats{margin-top:9px;gap:7px}
+  .mestats .st{padding:6px 5px;border-radius:9px}
+  .mestats .st b{font-size:13.5px}
+  .mestats .st span{font-size:11px}
+  #meVip{font-size:12px}
+  .meempty{padding:22px 16px}
+  .mehint{margin-top:7px}
   .addbtn{height:44px;font-size:14px}
   /* 管理页：数据调整（扫码用户权限）固定在最上面，账号列表排在下面 */
   #adminPane{grid-template-columns:minmax(0,1fr);
