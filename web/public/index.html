@@ -1461,16 +1461,19 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
 }
 .annLinkRow{display:flex;align-items:center;gap:10px;margin-top:18px;padding-top:14px;border-top:1px dashed rgba(26,157,232,.16);animation:annRise .46s var(--ease) .17s both}
 .annLinkLabel{font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
-.annLinkNote{font-size:11.5px;color:var(--faint);line-height:1.5;min-width:0}
+.annLinkCard{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;border:1px solid rgba(26,157,232,.18);background:linear-gradient(135deg,#F2FAFF,#FBFEFF);color:inherit;text-decoration:none;transition:transform .2s var(--ease),box-shadow .2s,background .2s,border-color .2s}
+.annLinkCard:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(22,110,166,.12);background:linear-gradient(135deg,#E9F6FE,#F8FCFF);border-color:rgba(26,157,232,.34)}
+.annLinkCard:active{transform:scale(.985)}
+.annLinkText{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.annLinkIntro{font-size:13px;font-weight:600;color:#1d4f73;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}
+.annLinkNote{font-size:11.5px;color:var(--faint);line-height:1.45;min-width:0}
+.annLinkGo{flex:0 0 auto;font-size:15px;font-weight:700;color:var(--blueDeep);opacity:.75}
 .annLinkIcon{
-  flex:0 0 44px;width:44px;height:44px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;
+  flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;
   color:var(--blueDeep);text-decoration:none;background:linear-gradient(135deg,#EAF6FE,#F8FCFF);
-  border:1px solid rgba(26,157,232,.24);box-shadow:0 6px 14px rgba(22,110,166,.10);
-  transition:transform .2s var(--ease),box-shadow .2s,background .2s,border-color .2s;
+  border:1px solid rgba(26,157,232,.24);box-shadow:0 4px 10px rgba(22,110,166,.08);
 }
-.annLinkIcon svg{width:20px;height:20px;display:block}
-.annLinkIcon:hover{transform:translateY(-2px) rotate(-3deg);box-shadow:0 10px 20px rgba(22,110,166,.18);background:linear-gradient(135deg,#E1F3FE,#F4FAFF);border-color:rgba(26,157,232,.36)}
-.annLinkIcon:active{transform:scale(.94)}
+.annLinkIcon svg{width:18px;height:18px;display:block}
 .annFoot{flex:0 0 auto;padding:10px 24px calc(22px + env(safe-area-inset-bottom,0px))}
 .annProgress{height:4px;border-radius:999px;background:#E7F2FA;overflow:hidden;margin-bottom:12px;transition:opacity .24s ease,height .24s ease,margin .24s ease}
 .annProgress i{display:block;height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#4DB7F4,#1A9DE8);transition:width .12s linear}
@@ -2405,10 +2408,16 @@ h1{font-size:19px;font-weight:600;color:#fff;letter-spacing:.2px;line-height:1.3
         <div class="annText" id="annText"></div>
         <div class="annLinkRow" id="annLinkRow" hidden>
           <span class="annLinkLabel">相关网页</span>
-          <a class="annLinkIcon" id="annLink" href="#" target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开公告中的分享链接" title="打开分享的网页">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.94 0l2.83-2.83a4.2 4.2 0 0 0-5.94-5.94l-1.2 1.2"/><path d="M13.8 10.2a4.2 4.2 0 0 0-5.94 0L5.03 13.03a4.2 4.2 0 0 0 5.94 5.94l1.2-1.2"/></svg>
+          <a class="annLinkCard" id="annLink" href="#" target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开公告中的分享链接" title="打开分享的网页">
+            <span class="annLinkIcon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.94 0l2.83-2.83a4.2 4.2 0 0 0-5.94-5.94l-1.2 1.2"/><path d="M13.8 10.2a4.2 4.2 0 0 0-5.94 0L5.03 13.03a4.2 4.2 0 0 0 5.94 5.94l1.2-1.2"/></svg>
+            </span>
+            <span class="annLinkText">
+              <span class="annLinkIntro" id="annLinkIntro" hidden></span>
+              <span class="annLinkNote" id="annLinkNote">点击在新标签页打开</span>
+            </span>
+            <span class="annLinkGo" aria-hidden="true">↗</span>
           </a>
-          <span class="annLinkNote">点击图标在新标签页打开</span>
         </div>
       </div>
       <div class="annFoot">
@@ -2606,11 +2615,28 @@ function setLastResult(text, kind = 'ok') {
 }
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    ...opts,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-Auth': adminToken, ...(opts.headers || {}) },
-  });
+  const { timeoutMs = 0, ...init } = opts || {};
+  const ctl = timeoutMs > 0 && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer = null;
+  if (ctl) timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(path, {
+      ...init,
+      signal: ctl ? ctl.signal : init.signal,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Auth': adminToken, ...(init.headers || {}) },
+    });
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      const e = new Error('请求超时，请检查网络后重试');
+      e.timeout = true;
+      throw e;
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   let body = null;
   try { body = await res.json(); } catch { body = null; }
   if (res.status === 401) { backToGate('登录已失效，请重新扫码'); throw new Error('unauthorized'); }
@@ -5954,11 +5980,21 @@ function openAnnouncement(item, { preview = false } = {}) {
   $('annTitle').textContent = item.title || '';
   $('annText').textContent = item.content || '';
   const href = safeAnnLink(item.link);
+  const linkIntro = String(item.linkIntro || '').trim();
   if (href) {
-    $('annLink').href = href;
+    const link = $('annLink');
+    link.href = href;
+    const intro = $('annLinkIntro');
+    intro.textContent = linkIntro;
+    intro.hidden = !linkIntro;
+    $('annLinkNote').textContent = '点击在新标签页打开';
+    link.title = linkIntro || '打开分享的网页';
+    link.setAttribute('aria-label', linkIntro ? `打开分享链接：${linkIntro}（新标签页）` : '在新标签页打开公告中的分享链接');
     $('annLinkRow').hidden = false;
   } else {
     $('annLink').removeAttribute('href');
+    $('annLinkIntro').textContent = '';
+    $('annLinkIntro').hidden = true;
     $('annLinkRow').hidden = true;
   }
   const close = $('annClose');
@@ -6092,7 +6128,7 @@ let annAdmin = {
 };
 
 function annAdminDefaultForm() {
-  return { title: '', content: '', link: '', waitSeconds: 5, frequency: 'once' };
+  return { title: '', content: '', link: '', linkIntro: '', waitSeconds: 5, frequency: 'once' };
 }
 
 function annAdminFormFrom(item) {
@@ -6101,6 +6137,7 @@ function annAdminFormFrom(item) {
     title: String(item && item.title || ''),
     content: String(item && item.content || ''),
     link: String(item && item.link || ''),
+    linkIntro: String(item && item.linkIntro || ''),
     waitSeconds: Number.isFinite(wait) ? wait : 5,
     frequency: item && item.frequency === 'always' ? 'always' : 'once',
   };
@@ -6135,7 +6172,7 @@ async function loadAnnAdmin() {
     if (!annAdmin.loaded) renderAnnAdmin();
   }
   try {
-    const data = await api('/api/admin/announcements');
+    const data = await api('/api/admin/announcements', { timeoutMs: 15000 });
     annAdmin.items = Array.isArray(data.items) ? data.items : [];
     annAdmin.loaded = true;
     annAdmin.error = '';
@@ -6244,7 +6281,10 @@ function annAdminCardEl(item) {
   const wait = Number(item.waitSeconds);
   addMeta('timer', Number.isFinite(wait) && wait > 0 ? `强制阅读 ${wait} 秒` : '无需等待');
   addMeta('repeat', item.frequency === 'always' ? '每次打开都展示' : '仅展示一次');
-  if (item.link) addMeta('link', '含链接图标');
+  if (item.link && item.linkIntro) {
+    const chars = Array.from(String(item.linkIntro));
+    addMeta('link', '链接：' + (chars.length > 18 ? chars.slice(0, 18).join('') + '…' : chars.join('')));
+  } else if (item.link) addMeta('link', '含链接图标');
   card.append(meta);
 
   const acts = el('div', 'annAdmActions');
@@ -6353,10 +6393,15 @@ function annEditorSkeleton() {
         <textarea class="annTextarea" id="annFContent" rows="5" maxlength="4000" placeholder="写下要告诉用户的内容…"></textarea>
       </label>
       <div class="annField">
-        <label class="annLabel" for="annFLink"><b>分享链接<small>可选</small></b><em>显示为图标</em></label>
+        <label class="annLabel" for="annFLink"><b>分享链接<small>可选</small></b><em>显示为链接卡片</em></label>
         <span class="annLinkWrap">${ANN_SVG.link}<input class="annInput" id="annFLink" type="url" inputmode="url" maxlength="1000" placeholder="https://…（粘贴要分享的网页地址）" autocomplete="off" spellcheck="false"></span>
-        <p class="annFieldHint">公告里只显示一个可点击的链接图标，不会展示你填写的网址；仅支持 http / https，在新标签页打开。</p>
+        <p class="annFieldHint">公告里不会展示完整网址；仅支持 http / https，点击后在新标签页打开。</p>
       </div>
+      <label class="annField" for="annFLinkIntro">
+        <span class="annLabel"><b>链接介绍<small>可选</small></b><em id="annFLinkIntroCount">0 / 100</em></span>
+        <input class="annInput" id="annFLinkIntro" type="text" maxlength="100" placeholder="例如：点击前往酷安评论区看大家的讨论" autocomplete="off">
+        <p class="annFieldHint">显示在公告底部分享链接卡片上的自定义介绍；留空则显示默认提示。填写此项前需先填写分享链接。</p>
+      </label>
       <div class="annFormGrid">
         <div class="annField">
           <span class="annLabel" id="annFWaitLabel"><b>强制阅读</b><em>结束后才能关闭</em></span>
@@ -6389,9 +6434,10 @@ function annEditorSkeleton() {
 }
 
 function annSyncCounters() {
-  const t = $('annFTitle'); const c = $('annFContent');
+  const t = $('annFTitle'); const c = $('annFContent'); const li = $('annFLinkIntro');
   if (t && $('annFTitleCount')) $('annFTitleCount').textContent = `${t.value.length} / 80`;
   if (c && $('annFContentCount')) $('annFContentCount').textContent = `${c.value.length} / 4000`;
+  if (li && $('annFLinkIntroCount')) $('annFLinkIntroCount').textContent = `${li.value.length} / 100`;
 }
 
 function annSyncWaitChips() {
@@ -6416,6 +6462,7 @@ function renderAnnEditor(box) {
   $('annFTitle').value = form.title || '';
   $('annFContent').value = form.content || '';
   $('annFLink').value = form.link || '';
+  $('annFLinkIntro').value = form.linkIntro || '';
   $('annFWait').value = String(Number.isFinite(Number(form.waitSeconds)) ? Number(form.waitSeconds) : 5);
   const freq = form.frequency === 'always' ? 'always' : 'once';
   const radio = box.querySelector(`input[name="annFreq"][value="${freq}"]`);
@@ -6456,6 +6503,7 @@ function annCollectForm() {
     title: String(val('annFTitle', f.title) || '').trim(),
     content: String(val('annFContent', f.content) || '').trim(),
     link: String(val('annFLink', f.link) || '').trim(),
+    linkIntro: String(val('annFLinkIntro', f.linkIntro) || '').trim(),
     waitRaw: String(val('annFWait', f.waitSeconds) || '').trim(),
     frequency: checked ? (checked.value === 'always' ? 'always' : 'once') : (f.frequency === 'always' ? 'always' : 'once'),
   };
@@ -6492,12 +6540,16 @@ function annReadEditor() {
       return annFormError('分享链接格式不正确，请填写以 http:// 或 https:// 开头的完整网址', 'annFLink');
     }
   }
+  if (raw.linkIntro) {
+    if (!link) return annFormError('填写链接介绍前请先填写分享链接', 'annFLinkIntro');
+    if (Array.from(raw.linkIntro).length > 100) return annFormError('链接介绍最长 100 个字符', 'annFLinkIntro');
+  }
   const wait = Number(raw.waitRaw);
   if (raw.waitRaw === '' || !Number.isInteger(wait) || wait < 0 || wait > 60) {
     return annFormError('强制阅读时间需为 0–60 之间的整数秒', 'annFWait');
   }
   const box = $('annFormMsg'); if (box) box.textContent = '';
-  return { title: raw.title, content: raw.content, link, waitSeconds: wait, frequency: raw.frequency };
+  return { title: raw.title, content: raw.content, link, linkIntro: raw.linkIntro, waitSeconds: wait, frequency: raw.frequency };
 }
 
 function setAnnFormBusy(on, primary) {
@@ -6528,7 +6580,7 @@ async function submitAnnEditor(mode) {
   else body = { action: 'update', id: editing.id, ...payload };
   setAnnFormBusy(true, mode);
   try {
-    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify(body) });
+    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify(body), timeoutMs: 15000 });
     if (data && Array.isArray(data.items)) annAdmin.items = data.items;
     annAdmin.loaded = true;
     annAdmin.view = 'list';
@@ -6545,10 +6597,29 @@ async function submitAnnEditor(mode) {
   } catch (e) {
     annAdmin.saving = false;
     setAnnFormBusy(false, mode);
-    if (String(e.message) !== 'unauthorized') {
-      const m = $('annFormMsg');
-      if (m) m.textContent = e.message || '保存失败，请稍后重试';
+    if (String(e.message) === 'unauthorized') return;
+    const msg = String((e && e.message) || '');
+    if ((e && e.timeout) || /Failed to fetch|NetworkError|Load failed|请求超时/i.test(msg)) {
+      // 请求可能已在服务端写入成功、但响应超时/中断：退出编辑态并回读列表，避免一直转圈或重复发布。
+      annAdmin.view = 'list';
+      annAdmin.editingId = null;
+      annAdmin.form = null;
+      annAdmin.dirty = false;
+      annAdmin.error = '';
+      renderAnnAdmin();
+      try {
+        const latest = await api('/api/admin/announcements', { timeoutMs: 10000 });
+        annAdmin.items = Array.isArray(latest.items) ? latest.items : [];
+        annAdmin.loaded = true;
+        toast('请求超时，已刷新公告列表，请确认是否发布成功', true);
+      } catch (_) {
+        annAdmin.error = '公告保存结果未确认，请稍后重新打开公告管理查看';
+      }
+      renderAnnAdmin();
+      return;
     }
+    const m = $('annFormMsg');
+    if (m) m.textContent = msg || '保存失败，请稍后重试';
   }
 }
 
@@ -6562,6 +6633,7 @@ function previewAnnFromEditor() {
     title: payload.title,
     content: payload.content,
     link: payload.link,
+    linkIntro: payload.linkIntro,
     waitSeconds: payload.waitSeconds,
     frequency: payload.frequency,
     publishedAt: (editing && editing.publishedAt) || nowIso,
@@ -6574,7 +6646,7 @@ async function annAdminAct(id, action) {
   annAdmin.busy = id + ':' + action;
   renderAnnAdmin();
   try {
-    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ action, id }) });
+    const data = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ action, id }), timeoutMs: 15000 });
     if (data && Array.isArray(data.items)) annAdmin.items = data.items;
     annAdmin.loaded = true;
     const msgMap = { unpublish: '公告已撤回', delete: '公告已删除', publish: '公告已发布' };
@@ -6658,6 +6730,7 @@ $('annAdminList').addEventListener('input', (e) => {
   if (t.id === 'annFTitle') annAdmin.form.title = t.value;
   else if (t.id === 'annFContent') annAdmin.form.content = t.value;
   else if (t.id === 'annFLink') annAdmin.form.link = t.value;
+  else if (t.id === 'annFLinkIntro') annAdmin.form.linkIntro = t.value;
   else if (t.id === 'annFWait') annAdmin.form.waitSeconds = t.value;
   else return;
   annAdmin.dirty = true;

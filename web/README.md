@@ -178,7 +178,7 @@ KV 键（`STATE`）：
 | `adminauth` | 管理员改密后的口令校验记录（随机盐 + HMAC，不存明文） | 长期 |
 | `addday:<ip>:<日期>` / `addacct:<ip>` / `claimday:<ip>:<日期>` | 配额计数 | 2 天 / 长期 / 2 天 |
 | `authfail:<ip>` / `authlock:<ip>` | 管理员口令失败计数 / 锁定标记 | 10 分钟 / 10 分钟 |
-| `announcements` | 站点公告数组：标题 / 正文 / 可选链接 / 强制阅读秒数 / 展示频率 / 状态 / 发布时间 / rev | 长期 |
+| `announcements` | 站点公告数组：标题 / 正文 / 可选链接与链接介绍 / 强制阅读秒数 / 展示频率 / 状态 / 发布时间 / rev | 长期 |
 | `ann:lock` | 公告读—改—写锁（随机令牌 + 过期时间），正常释放，异常靠 TTL | 60 秒（租期 15 秒） |
 | `accounts` / `oplog` / `cron:beat` / `cron:lock` / `accounts:lock` | 仅旧 KV 回退模式或迁移备份保留（绑定 D1 后不再读写） | — |
 
@@ -187,7 +187,7 @@ KV 键（`STATE`）：
 **退出登录**：只在「我的 / 管理」页右上角，二次确认。服务端写 `gsessrev` 注销标记 + 改写会话 + 清 Cookie，
 响应带 `Clear-Site-Data: "cookies"` 兜底；读会话先看注销标记，所以刷新不会回到账号页。
 
-**站点公告**：只在登录成功后的主页面展示，登录页不显示、也不请求公告接口。管理员在「管理 → 公告」写公告、存草稿、发布、撤回、再次推送或删除；公告默认 5 秒强制阅读（可设 0–60 秒），默认每位访客只展示一次（本机 `kgcheckin_ann_seen` 按 `id + rev` 记录；「再次推送」递增 `rev`）。可选分享链接只以图标出现，不展示完整网址；服务端只接受 `http/https` 且拒绝带账号口令的地址。正文按纯文本渲染，不解析 HTML。
+**站点公告**：只在登录成功后的主页面展示，登录页不显示、也不请求公告接口。管理员在「管理 → 公告」写公告、存草稿、发布、撤回、再次推送或删除；公告默认 5 秒强制阅读（可设 0–60 秒），默认每位访客只展示一次（本机 `kgcheckin_ann_seen` 按 `id + rev` 记录；「再次推送」递增 `rev`）。可选分享链接显示为可点击的链接卡片，不展示完整网址；可另填最长 100 字的「链接介绍」作为卡片说明（必须搭配分享链接，留空显示默认提示）；服务端只接受 `http/https` 且拒绝带账号口令的地址。公告保存/管理操作请求超时或网络中断时，前端会退出编辑态并重新读取列表确认结果，不会一直转圈。正文按纯文本渲染，不解析 HTML。
 
 ## 部署 / 更新
 
@@ -249,7 +249,7 @@ npx wrangler dev -c wrangler.worker.toml --port 8788 --ip 127.0.0.1
 | GET | `/api/logs` | 运行日志 + 运行概览（仅 admin）：`events[]` + `runtime{}` |
 | GET | `/api/announcements` | 公开读取已发布公告；登录成功后的主页面才拉取，登录页不显示 |
 | GET | `/api/admin/announcements` | 公告管理列表（仅 admin）：含草稿 / 已撤回 / 已发布，返回 `items[]` 与校验上限 |
-| POST | `/api/admin/announcements` | 公告管理（仅 admin）：`{action: create|update|publish|repush|unpublish|delete}`；发布时校验标题 / 正文 / http(s) 链接 / 0–60 秒阅读时间 / `once|always` 展示频率 |
+| POST | `/api/admin/announcements` | 公告管理（仅 admin）：`{action: create|update|publish|repush|unpublish|delete}`；发布时校验标题 / 正文 / http(s) 链接 / 链接介绍（最长 100 字，需搭配链接）/ 0–60 秒阅读时间 / `once|always` 展示频率 |
 | POST | `/internal/sign` | 手动签到 / 凭证自检（`dry=1`），Bearer `SYNC_TOKEN` 或 `X-Auth: 管理员口令` |
 | POST | `/internal/import` | 一次性导入 token（迁移用），Bearer `SYNC_TOKEN` |
 

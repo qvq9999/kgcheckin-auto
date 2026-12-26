@@ -52,7 +52,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-26-c'
+const APP_VERSION = '2026-12-26-d'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1849,6 +1849,7 @@ const ANN_MAX_ITEMS = 50
 const ANN_TITLE_MAX = 80
 const ANN_CONTENT_MAX = 4000
 const ANN_LINK_MAX = 1000
+const ANN_LINK_INTRO_MAX = 100
 const ANN_WAIT_DEFAULT = 5
 const ANN_WAIT_MAX = 60
 const ANN_FREQUENCIES = ['once', 'always']
@@ -1889,6 +1890,15 @@ function cleanAnnText(raw, max, label, { singleLine = false } = {}) {
   return s
 }
 
+/** 可选单行文本（如链接介绍）：留空返回空串，填写时清理控制字符并按字符数限制长度。 */
+function cleanAnnOptionalLine(raw, max, label) {
+  if (raw === undefined || raw === null) return ''
+  const s = String(raw).replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim()
+  if (!s) return ''
+  if (Array.from(s).length > max) throw annFail(`公告${label}最长 ${max} 个字符`)
+  return s
+}
+
 function cleanAnnWait(raw, fallback) {
   if (raw === undefined || raw === null || raw === '') return fallback
   const n = typeof raw === 'number' ? raw : (typeof raw === 'string' ? Number(raw.trim()) : NaN)
@@ -1905,10 +1915,16 @@ function normalizeAnnouncement(body, base = null) {
   const title = cleanAnnText(pick('title', ''), ANN_TITLE_MAX, '标题', { singleLine: true })
   const content = cleanAnnText(pick('content', ''), ANN_CONTENT_MAX, '正文')
   const link = cleanAnnLink(pick('link', ''))
+  let linkIntro = cleanAnnOptionalLine(pick('linkIntro', ''), ANN_LINK_INTRO_MAX, '链接介绍')
+  if (!link && linkIntro) {
+    // 新建或显式填写了介绍却没有链接：报错提醒；更新时只清空链接的旧记录则自动清掉旧介绍。
+    if (has('linkIntro') || !base) throw annFail('填写链接介绍前请先填写分享链接')
+    linkIntro = ''
+  }
   const waitSeconds = cleanAnnWait(pick('waitSeconds', undefined), base && base.waitSeconds !== undefined ? base.waitSeconds : ANN_WAIT_DEFAULT)
   const frequencyRaw = pick('frequency', 'once')
   if (!ANN_FREQUENCIES.includes(frequencyRaw)) throw annFail('展示频率只能选择「仅展示一次」或「每次打开都展示」')
-  return { title, content, link, waitSeconds, frequency: frequencyRaw }
+  return { title, content, link, linkIntro, waitSeconds, frequency: frequencyRaw }
 }
 
 function sortAdminAnnouncements(items) {
@@ -1993,11 +2009,16 @@ function publicAnnouncement(a) {
   const wait = Number(a && a.waitSeconds)
   let link = ''
   try { link = cleanAnnLink(a && a.link || '') } catch { link = '' }
+  let linkIntro = ''
+  if (link) {
+    try { linkIntro = cleanAnnOptionalLine(a && a.linkIntro, ANN_LINK_INTRO_MAX, '链接介绍') } catch { linkIntro = '' }
+  }
   return {
     id: String(a && a.id || ''),
     title: String(a && a.title || ''),
     content: String(a && a.content || ''),
     link,
+    linkIntro,
     waitSeconds: Number.isFinite(wait) ? Math.min(ANN_WAIT_MAX, Math.max(0, Math.floor(wait))) : ANN_WAIT_DEFAULT,
     frequency: a && a.frequency === 'always' ? 'always' : 'once',
     publishedAt: a && a.publishedAt ? String(a.publishedAt) : null,
@@ -3162,6 +3183,7 @@ export default {
               titleMax: ANN_TITLE_MAX,
               contentMax: ANN_CONTENT_MAX,
               linkMax: ANN_LINK_MAX,
+              linkIntroMax: ANN_LINK_INTRO_MAX,
               waitDefault: ANN_WAIT_DEFAULT,
               waitMax: ANN_WAIT_MAX,
             },

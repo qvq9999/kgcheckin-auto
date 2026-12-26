@@ -195,6 +195,47 @@ test('公告：默认值、空链接、更新已发布公告不改发布时间�
   assert.equal(partial.data.item.frequency, 'always')
 })
 
+test('公告：分享链接支持自定义链接介绍，公开接口返回并校验', async () => {
+  const env = makeEnv()
+  const { res, data } = await adminPost(env, {
+    action: 'create', ...base, publish: true, linkIntro: '  点击前往酷安评论区看大家的讨论  ',
+  })
+  assert.equal(res.status, 200, JSON.stringify(data))
+  assert.equal(data.item.linkIntro, '点击前往酷安评论区看大家的讨论')
+  let pub = await publicGet(env)
+  assert.equal(pub.data.items[0].linkIntro, '点击前往酷安评论区看大家的讨论')
+  const adm = await adminGet(env)
+  assert.equal(adm.data.limits.linkIntroMax, 100)
+
+  // 没填分享链接却填了链接介绍：服务端拒绝
+  for (const body of [
+    { action: 'create', title: '无链接', content: '正文', linkIntro: '介绍文字' },
+    { action: 'update', id: data.item.id, link: '', linkIntro: '介绍文字' },
+    { action: 'create', ...base, linkIntro: '介'.repeat(101) },
+  ]) {
+    const r = await adminPost(env, body)
+    assert.equal(r.res.status, 400, JSON.stringify(r.data))
+  }
+  const noLink = await adminPost(env, { action: 'create', title: '无链接', content: '正文', linkIntro: '介绍文字' })
+  assert.match(noLink.data.error, /填写链接介绍前请先填写分享链接/)
+  const tooLong = await adminPost(env, { action: 'create', ...base, linkIntro: '介'.repeat(101) })
+  assert.match(tooLong.data.error, /链接介绍最长 100/)
+
+  // 清空链接时自动清掉旧介绍；只清空介绍保留链接也可行
+  const clearLink = await adminPost(env, { action: 'update', id: data.item.id, link: '' })
+  assert.equal(clearLink.res.status, 200, JSON.stringify(clearLink.data))
+  assert.equal(clearLink.data.item.link, '')
+  assert.equal(clearLink.data.item.linkIntro, '')
+  const relink = await adminPost(env, { action: 'update', id: data.item.id, link: 'https://example.com/a', linkIntro: '新的介绍' })
+  assert.equal(relink.data.item.linkIntro, '新的介绍')
+  const clearIntro = await adminPost(env, { action: 'update', id: data.item.id, linkIntro: '' })
+  assert.equal(clearIntro.res.status, 200, JSON.stringify(clearIntro.data))
+  assert.equal(clearIntro.data.item.link, 'https://example.com/a')
+  assert.equal(clearIntro.data.item.linkIntro, '')
+  pub = await publicGet(env)
+  assert.equal(pub.data.items[0].linkIntro, '')
+})
+
 test('公告：再次推送递增版本并刷新发布时间；撤回后不再公开，重新发布继续递增版本', async () => {
   const env = makeEnv()
   const item = await createDraft(env, { publish: true, waitSeconds: 0 })
