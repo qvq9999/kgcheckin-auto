@@ -318,3 +318,12 @@ test('登录页扫码入口不会按 totalFull 提前拦截（否则退出后满
   assert.ok(m, '应存在 enterScan 函数')
   assert.equal(/totalFull|refreshCapacity|showLimitDialog/.test(m[0]), false, 'enterScan 不能在前端提前拦截满员')
 })
+
+test('登录页展示当前人数上限，并说明满员不影响已登录过的账号', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
+  assert.match(html, /id="gateCap"/)
+  assert.match(html, /function renderGateCapacity\(\)/)
+  assert.match(html, /当前人数上限 \$\{limit\} 人/)
+  assert.match(html, /已登录过的账号退出后仍可重新扫码登录/)
+  assert.match(html, /新用户暂时无法加入/)
+})
