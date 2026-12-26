@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import worker, { __test } from '../src/index.js'
 import { md5 } from '../src/md5.js'
 import { pickAvatar, getMyUserInfo } from '../src/kugou.js'
@@ -273,4 +274,47 @@ test('timingSafeEqual 改成 async 后 /api/auth 与 /internal/sign 仍正常', 
     method: 'POST', headers: { Authorization: 'Bearer wrong' }, body: {},
   }), env)
   assert.equal(res.status, 403)
+})
+
+test('满员时已有账号仍可扫码重新登录，只有新账号会被 total_limit 拦截', async () => {
+  const realFetch = globalThis.fetch
+  let scanUserid = 'u1'
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.includes('get_userinfo_qrcode')) {
+      return new Response(JSON.stringify({
+        status: 1,
+        data: { status: 4, userid: scanUserid, token: 'tk-' + scanUserid, nickname: 'nick-' + scanUserid },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response(JSON.stringify({ status: 1, data: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    const env = makeEnv()
+    env.STATE.map.set('guestcfg', JSON.stringify({ dailyLimit: 3, acctLimit: 2, totalLimit: 1, updatedAt: null }))
+    seedAccounts(env, [account('u1', __test.cnDate())])
+
+    scanUserid = 'u1'
+    let res = await worker.fetch(makeReq('/api/qr/status?key=k-existing'), env)
+    let body = await res.json()
+    assert.equal(res.status, 200, '已退出但仍在名单里的账号重新扫码应放行')
+    assert.equal(body.ok, true)
+    assert.equal(body.userid, 'u1')
+    assert.equal(body.inList, true)
+
+    scanUserid = 'u2'
+    res = await worker.fetch(makeReq('/api/qr/status?key=k-new'), env)
+    body = await res.json()
+    assert.equal(res.status, 429)
+    assert.equal(body.code, 'total_limit')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('登录页扫码入口不会按 totalFull 提前拦截（否则退出后满员无法重登回原账号）', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
+  const m = html.match(/async function enterScan\(\)[\s\S]*?\n}/)
+  assert.ok(m, '应存在 enterScan 函数')
+  assert.equal(/totalFull|refreshCapacity|showLimitDialog/.test(m[0]), false, 'enterScan 不能在前端提前拦截满员')
 })

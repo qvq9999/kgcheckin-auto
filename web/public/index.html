@@ -5465,10 +5465,10 @@ async function enter() {
 }
 
 // 扫码入口：扫码窗口直接盖在登录页上；点 × 关掉还是登录页，扫完才拿到身份进签到看板
+// 不能在这里按 totalFull 提前拦截：满员只限制新增账号，已退出但仍在签到名单里的账号
+// 需要扫码后由服务端识别为已有账号才能登录回来；新账号由 /api/qr/status 返回 total_limit 提示。
 async function enterScan() {
   $('gateHint').textContent = '';
-  const cap = await refreshCapacity();
-  if (cap && cap.totalFull) { showLimitDialog(); return; }
   role = null;
   scanFromGate = true;
   openQr();
