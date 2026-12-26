@@ -196,6 +196,95 @@ test('激进版：签到后优先跑 1105，首个提交是 1105 而不是日常
   assert.equal(Number(coin.rounds1105), 1)
 })
 
+test('激进版：1105 无冷却时提前阶段也不会霸占每一跳，下一跳会推进日常任务', async () => {
+  const submits = []
+  let done1105 = 0
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url)
+    const path = u.pathname
+    if (path === '/yutc/youth/v1/task/info') {
+      const srv = 1700000000
+      return json({
+        status: 1,
+        data: {
+          profile: { taskid: 1105, max_done_count: 35, award_coins: 200 },
+          state: { done_count: done1105, max_done_count: 35, coins: 200, server_time: srv, next_award_time: srv - 10 },
+        },
+      })
+    }
+    if (path === '/yutc/youth/v1/system/infos') {
+      return json({
+        status: 1,
+        data: { tasks: [{ profile: { taskid: 2002, name: '收藏', open: 1, show_coins: 100, max_done_count: 1 }, state: { done_count: 0, max_done_count: 1 } }] },
+      })
+    }
+    if (path === '/yutc/youth/v1/task/submit') {
+      const b = JSON.parse(String(init.body || '{}'))
+      const tid = Number(b.taskid)
+      submits.push(tid)
+      if (tid === 1105) done1105 += 1
+      return json({ status: 1, data: { awards: { coins: tid === 1105 ? 200 : 100 }, double_code: '' } })
+    }
+    return json({ status: 1, data: {} })
+  }
+  const today = '2023-11-15'
+  const now = 1700000000000
+  let coin = { ...emptyAggressiveState(today), sign: 'ok', signChecked: true, signRiskChecked: true, listen: true, phase: 'daily' }
+  let r = await aggressiveCoinStep({
+    acc: { userid: 'u1', coin }, token: 't', today, now, budget: 14, fetchImpl, sleep: async () => {},
+  })
+  coin = r.coin
+  assert.deepEqual(submits, [1105], '第一跳优先做 1105')
+  assert.ok(coin.next1105At >= now + 15 * 60 * 1000 - 1000, '提前阶段 1105 后应留出 15 分钟给日常任务')
+  r = await aggressiveCoinStep({
+    acc: { userid: 'u1', coin }, token: 't', today, now: now + 8 * 60 * 1000, budget: 14, fetchImpl, sleep: async () => {},
+  })
+  coin = r.coin
+  assert.equal(coin.tasksBuilt, true, '下一跳应该建立并推进日常任务')
+  assert.deepEqual(submits, [1105, 2002], '下一跳不应再次被 1105 占满')
+})
+
+test('激进版：服务端返回「已到达领取上限」时直接跳过该任务，不再连续失败拖跳', async () => {
+  const submits = []
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url)
+    if (u.pathname === '/yutc/youth/v1/system/infos') {
+      return json({
+        status: 1,
+        data: {
+          tasks: [
+            { profile: { taskid: 2002, name: '收藏', open: 1, show_coins: 100, max_done_count: 1 }, state: { done_count: 0, max_done_count: 1 } },
+            { profile: { taskid: 2003, name: '分享', open: 1, show_coins: 50, max_done_count: 1 }, state: { done_count: 0, max_done_count: 1 } },
+          ],
+        },
+      })
+    }
+    if (u.pathname === '/yutc/youth/v1/task/submit') {
+      const b = JSON.parse(String(init.body || '{}'))
+      const tid = Number(b.taskid)
+      submits.push(tid)
+      if (tid === 2002) return json({ status: 0, errcode: 50003, error: '抱歉，您已到达领取上限' })
+      return json({ status: 1, data: { awards: { coins: 50 }, double_code: '' } })
+    }
+    return json({ status: 1, data: {} })
+  }
+  const today = '2023-11-15'
+  const now = 1700000000000
+  const coin = {
+    ...emptyAggressiveState(today),
+    sign: 'ok', signChecked: true, signRiskChecked: true, listen: true,
+    phase: 'daily', skip1105: true, tasksBuilt: false,
+  }
+  const r = await aggressiveCoinStep({
+    acc: { userid: 'u1', coin }, token: 't', today, now, budget: 10, fetchImpl, sleep: async () => {},
+  })
+  assert.deepEqual(submits, [2002, 2003], '2002 命中上限后应立刻跳过并继续 2003')
+  assert.equal(r.coin.lastError, '', '不应留下红字错误')
+  assert.equal(Number(r.coin.awards), 50)
+  assert.equal(r.coin.taskQueue[0].left, 0)
+  assert.ok(!r.coin.taskQueue[0].failed, '已到上限算做满，不标记失败')
+})
+
 test('激进版：1105 冷却超过旧上限时提前阶段只记 next1105At，不直接结束 1105，并继续做日常', async () => {
   const realFetch = globalThis.fetch
   const paths = []

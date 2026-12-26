@@ -107,6 +107,26 @@ test('isPending: done / 风控冷却 / 到点 的判断', () => {
   assert.equal(__test.isPending({ userid: 'u1', checkin: { date: today, done: false, risk: true, nextRetryAt: future } }, today, 0), false)
   assert.equal(__test.isPending({ userid: 'u1', checkin: { date: today, done: false, risk: true, nextRetryAt: Date.now() - 1 } }, today, 0), true)
   assert.equal(__test.isPending({ userid: 'u1', checkinAt: '23:59' }, today, 0), false)
+  // 今天已经领到过部分次数（手动或之前自动领过）→ 视为进行中，继续自动补满，不受随机时段限制
+  assert.equal(__test.isPending({ userid: 'u1', checkinAt: '23:59', checkin: { date: today, done: false, claims: 2 } }, today, 0), true)
+  assert.equal(__test.isPending({ userid: 'u1', checkinAt: '23:59', checkin: { date: today, done: false, claims: 0 } }, today, 0), false)
+})
+
+test('publicStats: 只领了部分广告次数不算已完成', () => {
+  const today = __test.cnDate()
+  const s = __test.publicStats({
+    accounts: [
+      { userid: 'a', ok: true, lastCheckin: today, checkin: { date: today, claims: 8, adTotal: 8, quota: true, done: true } },
+      { userid: 'b', ok: true, lastCheckin: today, checkin: { date: today, claims: 2, adTotal: 8, quota: false, done: false } },
+      { userid: 'c', ok: true, lastCheckin: today, checkin: { date: today, claims: 1, adTotal: 8, quota: false, done: false, risk: true } },
+      { userid: 'd', ok: true, lastCheckin: today, checkin: { date: today, claims: 0, adTotal: 8, quota: true, done: true } },
+      { userid: 'e', ok: false, error: '风控/需验证（51002）', checkin: { date: today, claims: 0, adTotal: 8, done: false } },
+    ],
+  })
+  assert.equal(s.total, 5)
+  assert.equal(s.done, 2)
+  assert.equal(s.wait, 1)
+  assert.equal(s.err, 2)
 })
 
 test('scheduled: 只有风控冷却中的账号时不写任何 KV（不拿锁）', async () => {

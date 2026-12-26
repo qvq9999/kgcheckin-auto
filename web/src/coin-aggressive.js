@@ -37,6 +37,10 @@ const AG_SHOW_COINS = { 9: 200, 45: 200, 2022: 100 }
 /** 下载试玩任务需要广告 SDK 回传，跳过 */
 const AG_SKIP_TASKS = new Set([1, 2124])
 const AG_WAIT_1105_MAX = 1200
+// 提前阶段（日常/福利/翻牌还没跑完）两次 1105 之间至少隔 15 分钟：
+// 1105 的 next_award_time 经常直接为 0，若每跳都优先 1105 会把整跳预算吃光，
+// 导致日常任务永远得不到推进（任务列表一直不建、刷视频停在最后几次）。隔一跳做日常。
+const AG_EARLY_1105_GAP_MS = 15 * 60 * 1000
 const AG_DELAY_ROUND_MS = 1500
 const AG_DELAY_DOUBLE_MS = 1500
 
@@ -528,7 +532,7 @@ export async function aggressiveCoinStep({
         if (!Number.isFinite(waitSec) || waitSec < 0) waitSec = 0
         if (waitSec > AG_WAIT_1105_MAX) {
           if (early) {
-            const next = now + (waitSec + 4) * 1000
+            const next = Math.max(now + (waitSec + 4) * 1000, now + AG_EARLY_1105_GAP_MS)
             if (next > dayEndMs) {
               c.skip1105 = true
               return 'done'
@@ -542,15 +546,15 @@ export async function aggressiveCoinStep({
           return 'done'
         }
         if (waitSec > 0) {
-          const next = now + (waitSec + 4) * 1000
           if (early) {
+            const next = Math.max(now + (waitSec + 4) * 1000, now + AG_EARLY_1105_GAP_MS)
             if (next > dayEndMs) {
               c.skip1105 = true
               return 'done'
             }
             c.next1105At = next
           } else {
-            c.nextAt = next
+            c.nextAt = now + (waitSec + 4) * 1000
           }
           return 'waiting'
         }
@@ -582,7 +586,8 @@ export async function aggressiveCoinStep({
         addEarned(c, AG_TASK_1105, coins)
       }
       c.rounds1105 = (Number(meta.done) || 0) + 1
-      const doneAt = now + 90 * 1000
+      // 提前阶段隔开 15 分钟，让下一跳留给日常任务；收尾阶段仍按 Worker 最小 8 分钟间隔推进。
+      const doneAt = now + (early ? AG_EARLY_1105_GAP_MS : 90 * 1000)
       c.next1105At = doneAt
       const code = r && r.data && r.data.double_code
       if (code) {
@@ -697,8 +702,17 @@ export async function aggressiveCoinStep({
         const r = await req((x) => callTaskSubmit(x, tid, show))
         if (!coinOk(r)) {
           if (isRiskResp(r) || isAuthInvalidResp(r)) throw apiError(`任务 ${tid}`, r)
+          const code = Number(r && (r.error_code ?? r.errcode)) || 0
+          const errMsg = coinErrText(r)
+          // 服务端明确返回当日上限/已领完：直接视为该任务做满，不再反复重试占跳、也不在界面留红字错误。
+          if ([50003, 50053, 50048, 50054, 11005].includes(code) || /到达领取上限|已达.*上限|领取上限|次数已用完|已领完/.test(errMsg)) {
+            item.left = 0
+            c.lastError = ''
+            await pace(delayRoundMs)
+            continue
+          }
           item.fails = (Number(item.fails) || 0) + 1
-          c.lastError = `任务 ${tid}：${coinErrText(r)}`
+          c.lastError = `任务 ${tid}：${errMsg}`
           if (item.fails >= 3) {
             item.left = 0
             item.failed = true

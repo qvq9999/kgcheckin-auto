@@ -52,7 +52,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-26-g'
+const APP_VERSION = '2026-12-26-i'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -655,8 +655,12 @@ function publicStats(state) {
   let wait = 0
   let err = 0
   for (const a of state.accounts) {
+    const ck = a.checkin && a.checkin.date === today ? a.checkin : null
+    // 只有领满当天次数（或服务端明确 quota）才算「已完成」，避免只领了 1～2 次也被统计成已签。
+    const full = Boolean(ck && (ck.quota || (Number(ck.claims) || 0) >= (Number(ck.adTotal) || CLAIM_MAX)))
     if (RELOGIN_RE.test(String(a.error || ''))) err += 1
-    else if (a.lastCheckin === today && a.ok !== false) done += 1
+    else if (full) done += 1
+    else if (ck && ck.risk) err += 1
     else if (a.ok === false) err += 1
     else wait += 1
   }
@@ -1123,6 +1127,9 @@ function isPending(acc, today, nowMin, nowMs = Date.now()) {
   if (acc.checkin && acc.checkin.date === today) {
     if (acc.checkin.done) return false
     if (acc.checkin.risk && Number(acc.checkin.nextRetryAt || 0) > nowMs) return false
+    // 今天已经领到过至少一次（手动「立即领取」或之前自动领过）：已经处于进行中，
+    // 继续按工作跳往满额推进，不再被随机时段拦住（否则手动领 1 次后会一直等到当天随机时刻）。
+    if ((Number(acc.checkin.claims) || 0) > 0) return true
   }
   return isDue(acc, nowMin, today)
 }
@@ -3837,6 +3844,7 @@ export const __test = {
   coinModeFor,
   runCoinTick,
   publicCoinState,
+  publicStats,
   stripAdminFields,
   readState,
   readLog,
