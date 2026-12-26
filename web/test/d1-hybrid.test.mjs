@@ -97,6 +97,15 @@ test('D1：首次绑定自动迁移 KV 里的 accounts / oplog / cron:beat，KV 
   assert.equal(again.accounts.length, 2)
   assert.equal(env.DB.rows('SELECT COUNT(*) AS n FROM accounts')[0].n, 2)
   assert.equal(env.DB.rows('SELECT COUNT(*) AS n FROM oplog')[0].n, 2)
+
+  // 新 isolate（缓存清空）再访问：走快速路径，只读一行 meta，不再执行建表 DDL（D1 会把 DDL 也算写入）
+  const ddlBefore = env.DB.ddl
+  const writesBefore = env.DB.rowWrites
+  __test.resetD1SchemaCache()
+  const fresh = await __test.readState(env)
+  assert.equal(fresh.accounts.length, 2)
+  assert.equal(env.DB.ddl, ddlBefore, 'schema 已就绪时不应再执行 CREATE TABLE')
+  assert.equal(env.DB.rowWrites, writesBefore, '新 isolate 冷启动不应产生任何行写入')
 })
 
 test('D1：mutateAccounts 只写变化的账号行，锁用完释放', async () => {

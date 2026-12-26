@@ -8,6 +8,7 @@ export class MockD1 {
     this.queries = 0
     this.rowWrites = 0
     this.batches = 0
+    this.ddl = 0
   }
   prepare(sql) {
     return new MockStmt(this, sql, [])
@@ -51,6 +52,7 @@ class MockStmt {
     return new MockStmt(this.d1, this.sql, params)
   }
   _exec() {
+    if (/^\s*CREATE\s+(TABLE|INDEX)/i.test(this.sql)) this.d1.ddl += 1
     const s = this.d1.db.prepare(this.sql)
     if (/^\s*(SELECT|WITH|PRAGMA)\b/i.test(this.sql)) {
       const results = s.all(...this.params).map((r) => ({ ...r }))

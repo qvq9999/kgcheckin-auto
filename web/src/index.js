@@ -52,7 +52,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-26-b'
+const APP_VERSION = '2026-12-26-c'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -3524,6 +3524,15 @@ async function d1BatchChunks(db, stmts, size = 50) {
 }
 
 async function initD1(env, db) {
+  // 快速路径：表结构和 KV→D1 迁移都已完成时（migrate:kv 已写入认领 token），
+  // 每个新 isolate 只读这一行 meta 就直接返回，不再执行 DDL / 种子写入。
+  // （D1 的 CREATE TABLE IF NOT EXISTS 也会计入 rows written，Cron 每次冷启动都跑会很浪费额度。）
+  try {
+    const ready = await db.prepare("SELECT value FROM meta WHERE key='migrate:kv'").first()
+    if (ready && ready.value && String(ready.value) !== '0') return
+  } catch {
+    // meta 表还不存在：本地首次运行或全新数据库，继续走完整建表流程
+  }
   await db.batch(D1_SCHEMA_STMTS.map((sql) => db.prepare(sql)))
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('accounts:updatedAt', '')"),
@@ -3533,7 +3542,11 @@ async function initD1(env, db) {
     db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('migrate:kv', '0')"),
   ])
   const cntRow = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first()
-  if (Number(cntRow && cntRow.n) > 0) return
+  if (Number(cntRow && cntRow.n) > 0) {
+    // D1 里已有账号数据，不需要从 KV 迁移；把标记置为非 0，后续 isolate 走快速路径
+    await db.prepare("UPDATE meta SET value='skip' WHERE key='migrate:kv' AND value='0'").run()
+    return
+  }
   // 首次绑定 D1 且表为空：把 KV 里已有的旧状态一次性搬过来（KV 原键保留做备份，不删）。
   // 条件更新抢占迁移权，避免多个 isolate 同时冷启动时把旧日志重复搬两遍。
   const claim = await db.prepare(
