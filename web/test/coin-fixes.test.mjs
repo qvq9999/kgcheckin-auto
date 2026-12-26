@@ -207,13 +207,13 @@ test('runCoinTick：标准版 + 激进版同时到点会公平分摊预算并各
       source: null,
     }
     env.STATE.map.set('accounts', JSON.stringify(state))
-    const r = await workerTest.runCoinTick(env, state, { today, now, budget: 24, limit: 2 })
+    const r = await workerTest.runCoinTick(env, state, { today, now, budget: 28, limit: 2 })
     assert.equal(r.processed, 2, '两个账号都应该被推进，激进版不能被标准版吃光预算饿住')
-    assert.ok(r.calls <= 24, '总子请求不超过 24')
+    assert.ok(r.calls <= 28, '总子请求不超过 28')
     assert.equal(env.STATE.puts, 2, '一次账号锁 + 一次合并账号写')
     const byUid = (uid) => calls.filter((x) => x.userid === uid).length
-    assert.ok(byUid('std') <= 12, '标准版最多用自己那一半预算: ' + byUid('std'))
-    assert.equal(byUid('agg'), 10, '激进版拿到 10 次预算并实际推进')
+    assert.ok(byUid('std') <= 14, '标准版最多用自己那一半预算: ' + byUid('std'))
+    assert.equal(byUid('agg'), 14, '激进版拿到 14 次预算并实际推进（可单跳完成一轮 1105）')
     const saved = JSON.parse(env.STATE.map.get('accounts')).accounts
     const std = saved.find((a) => a.userid === 'std')
     const agg = saved.find((a) => a.userid === 'agg')

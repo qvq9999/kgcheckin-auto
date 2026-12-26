@@ -49,7 +49,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-25-n'
+const APP_VERSION = '2026-12-26-a'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1533,10 +1533,12 @@ async function runSigninTick(env, { only = '', maxClaims = 1, limit = 10, src = 
    金币任务（标准版）：只有管理员开启 / COIN_USERIDS 白名单里的账号才执行。
    VIP 签到逻辑完全不受影响；金币进度单独存在账号的 coin 字段里。
    ============================================================ */
-const COIN_BUDGET_DEFAULT = 24
+const COIN_BUDGET_DEFAULT = 28
 // 激进版有 1.2 秒请求间隔，必须限制单跳预算与自动推进节奏，避免 Worker 单次执行过久、
 // 以及免费版每天 1000 次 KV 写被持续调度耗尽。
-const AGGRESSIVE_BUDGET_CAP = 10
+// 14 = 任务 1105 的 1 次 task/info + 1 次 submit + 12 档翻倍，正好一轮一截；
+// 以前 10 会让一轮 1105 拆成两跳（16 分钟），既慢又多一倍 KV 写。
+const AGGRESSIVE_BUDGET_CAP = 14
 const AGGRESSIVE_DELAY_MS = 1200
 // 自动推进的最小间隔（标准版 / 激进版统一 8 分钟）：
 // 免费版 KV 每天只有 1000 次写；金币独立推进一次会消耗 3 次 KV 写
@@ -1595,7 +1597,8 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
   let gained = 0
   let processed = 0
   // 一次 tick 的总预算由所有目标账号共享；按剩余目标数公平分摊，
-  // 避免排在前面的标准版账号一次吃光 24 次预算，把后面的激进版账号饿住。
+  // 避免排在前面的标准版账号一次吃光预算，把后面的激进版账号饿住。
+  // 两个账号时 28 按 14/14 分摊，刚好覆盖激进版一轮 1105（不含空转）。
   const totalBudget = Math.max(4, Math.min(48, Number(budget) || COIN_BUDGET_DEFAULT))
   const selected = targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))
   for (let i = 0; i < selected.length; i += 1) {
@@ -2868,7 +2871,7 @@ export default {
           try {
             const fresh = await readState(env)
             // 激进版单跳有间隔，管理端首次开启只先跑一小步，避免请求等待过久；后续交给定时/用户执行
-            const runBudget = mode === 'aggressive' ? 8 : COIN_BUDGET_DEFAULT
+            const runBudget = mode === 'aggressive' ? AGGRESSIVE_BUDGET_CAP : COIN_BUDGET_DEFAULT
             tick = await runCoinTick(env, fresh, { only: userid, budget: runBudget, force: true })
           } catch (e) {
             tick = { error: (e && e.message) || '执行失败' }
