@@ -26,10 +26,13 @@
 //
 // 设计要点：
 //   1. 签到完全在 Worker 内完成：Cron 每分钟唤醒、按到点与冷却推进，听歌 1 次 + 看广告最多 8 次；
-//   2. token 用 AES-GCM 加密后存在 KV 的账号记录里（tokenEnc），解只在签到那一刻发生，
+//   2. token 用 AES-GCM 加密后存在账号记录里（tokenEnc），解只在签到那一刻发生，
 //      任何接口都不回传 token，浏览器和前端代码接触不到凭证；
 //   3. 不再依赖 GitHub Actions / USERINFO Secret / PAT / workflow 文件，
-//      增删账号都是直接改 KV，所以"加号完成"和"删除完成"是即时的；
+//      增删账号都是直接改状态存储，所以"加号完成"和"删除完成"是即时的；
+//   3.1 混合存储（2026-12-26 起）：绑定 D1（env.DB）时，账号/金币/运行日志/定时锁与心跳
+//      走 D1（行级写入、强一致、无 KV 写/删 1000 次/天上限）；会话、扫码凭证、限流计数、
+//      访客配置、公告仍留 Workers KV（依赖 TTL 与低频读写）。未绑定 DB 时自动退回旧 KV 模式。
 //   4. 扫码确认身份后自动加入签到；已存在账号重复扫只更新凭证，不占新名额。
 import qrcode from 'qrcode-generator'
 import { createQrKey, checkQrKey, getMyUserInfo, getGradeInfo, pickAvatar } from './kugou.js'
@@ -49,7 +52,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-26-a'
+const APP_VERSION = '2026-12-26-b'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -457,6 +460,8 @@ function quotaError(code, message, extra = {}) {
 }
 
 async function acquireAccountLock(env) {
+  // D1 模式：靠条件 UPDATE 原子抢锁，不需要 KV 回读确认
+  if (hasD1(env)) return d1AcquireLock(env, ACCOUNT_LOCK_KEY, ACCOUNT_LOCK_LEASE_MS, ACCOUNT_LOCK_WAIT_MS)
   const token = crypto.randomUUID()
   const deadline = Date.now() + ACCOUNT_LOCK_WAIT_MS
   while (Date.now() < deadline) {
@@ -482,6 +487,10 @@ async function acquireAccountLock(env) {
 
 async function releaseAccountLock(env, lock) {
   if (!lock) return
+  if (hasD1(env)) {
+    await d1ReleaseLock(env, ACCOUNT_LOCK_KEY, lock).catch(() => {})
+    return
+  }
   try {
     const seen = await env.STATE.get(ACCOUNT_LOCK_KEY)
     if (seen === lock.value) await env.STATE.delete(ACCOUNT_LOCK_KEY)
@@ -1317,7 +1326,7 @@ async function mutateAccounts(env, mutate) {
     const state = await readState(env)
     assertStateWritable(state)
     const next = await mutate(state)
-    if (next) await env.STATE.put('accounts', JSON.stringify(next))
+    if (next) await persistAccountsState(env, state, next)
     return next
   } finally {
     await releaseAccountLock(env, lock)
@@ -1398,7 +1407,7 @@ async function upsertAccount(env, { userid, nickname, avatar, tokenEnc, addedBy 
       })
     }
     const nextState = { accounts, updatedAt: new Date().toISOString(), source: 'add', corrupt: false }
-    await env.STATE.put('accounts', JSON.stringify(nextState))
+    await persistAccountsState(env, state, nextState)
     return { existed, state: nextState }
   } finally {
     await releaseAccountLock(env, lock)
@@ -1713,6 +1722,21 @@ function parseCronBeat(raw) {
 
 async function readLog(env) {
   try {
+    if (hasD1(env)) {
+      await ensureD1(env)
+      const res = await env.DB.prepare(
+        'SELECT at, level, kind, text, meta FROM oplog ORDER BY id DESC LIMIT ?'
+      ).bind(LOG_MAX).all()
+      return (res.results || []).map((r) => {
+        const o = { at: r.at, level: r.level || 'info' }
+        if (r.kind != null) o.kind = r.kind
+        if (r.text != null) o.text = r.text
+        if (r.meta != null && r.meta !== '') {
+          try { o.meta = JSON.parse(r.meta) } catch { o.meta = r.meta }
+        }
+        return o
+      })
+    }
     const raw = await env.STATE.get(LOG_KEY)
     if (!raw) return []
     const arr = JSON.parse(raw)
@@ -1723,17 +1747,76 @@ async function readLog(env) {
 }
 
 /**
- * 追加一条日志。KV 没有原子追加，并发时可能丢最新几条 —— 日志是观测用的，
- * 所以不为它加锁，保证主流程的写入次数不会被日志拖垮。
+ * 追加一条日志。
+ * KV 模式：整键改写环形数组，并发时可能丢最新几条（日志是观测用的，不为它加锁）。
+ * D1 模式：一行一条 INSERT，再顺手删掉超出 LOG_MAX 的旧行；并发追加不会互相覆盖。
  */
 async function appendLog(env, entry) {
   try {
+    if (hasD1(env)) {
+      await ensureD1(env)
+      const db = env.DB
+      const e = { at: new Date().toISOString(), level: 'info', ...entry }
+      await db.batch([
+        db.prepare('INSERT INTO oplog(at, level, kind, text, meta) VALUES (?, ?, ?, ?, ?)').bind(
+          e.at,
+          e.level || 'info',
+          e.kind != null ? String(e.kind) : null,
+          e.text != null ? String(e.text) : null,
+          e.meta !== undefined ? JSON.stringify(e.meta) : null
+        ),
+        db.prepare('DELETE FROM oplog WHERE id <= (SELECT id FROM oplog ORDER BY id DESC LIMIT 1 OFFSET ?)').bind(LOG_MAX),
+      ])
+      return
+    }
     const cur = await readLog(env)
     const next = [{ at: new Date().toISOString(), level: 'info', ...entry }, ...cur].slice(0, LOG_MAX)
     await env.STATE.put(LOG_KEY, JSON.stringify(next))
   } catch {
     // 日志写失败不影响主流程
   }
+}
+
+/* ---------- 定时锁 / 心跳：D1 模式走 meta 表原子条件更新，KV 模式保持原样 ---------- */
+
+/** 抢一把租约锁；成功返回 { value }，被占用 / 超时返回 null */
+async function acquireCronLock(env, ttlSec) {
+  if (hasD1(env)) {
+    try {
+      return await d1AcquireLock(env, CRON_LOCK_KEY, ttlSec * 1000, 0)
+    } catch {
+      return null
+    }
+  }
+  const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
+  const lockedUntil = Number(lockRaw) || 0
+  if (lockedUntil > Date.now()) return null
+  const value = String(Date.now() + ttlSec * 1000)
+  await env.STATE.put(CRON_LOCK_KEY, value, { expirationTtl: ttlSec }).catch(() => {})
+  return { value, kv: true }
+}
+
+async function releaseCronLock(env, lock) {
+  if (!lock) return
+  if (lock.kv || !hasD1(env)) {
+    await env.STATE.delete(CRON_LOCK_KEY).catch(() => {})
+    return
+  }
+  await d1ReleaseLock(env, CRON_LOCK_KEY, lock).catch(() => {})
+}
+
+async function readCronBeatRaw(env) {
+  try {
+    if (hasD1(env)) return await d1MetaGet(env, 'cron:beat')
+    return await env.STATE.get('cron:beat')
+  } catch {
+    return null
+  }
+}
+
+async function writeCronBeatRaw(env, raw) {
+  if (hasD1(env)) await d1MetaSet(env, 'cron:beat', raw)
+  else await env.STATE.put('cron:beat', raw)
 }
 
 /** 一轮签到的汇总：一条记录里带上每个账号的结果，窗口里展开就能看到是谁失败了 */
@@ -1959,14 +2042,10 @@ export default {
             const eligible = pending.filter((a) => cronEligible(a))
             // 非工作分钟不跑 VIP；但不直接 return，后面到点的金币任务仍可独立推进。
             if (eligible.length && shouldRunCronNow(eligible.length, minute)) {
-              // 只有有活干才拿锁：避免空跳也消耗 KV 写。VIP 锁不主动删——上游变慢时
+              // 只有有活干才拿锁：避免空跳也消耗写入。VIP 锁不主动删——上游变慢时
               // 一轮可能跑超过锁租期，靠它避免两轮重叠、互相覆盖进度。
-              const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
-              const lockedUntil = Number(lockRaw) || 0
-              if (!(lockedUntil > Date.now())) {
-                await env.STATE.put(CRON_LOCK_KEY, String(Date.now() + CRON_LOCK_TTL * 1000), {
-                  expirationTtl: CRON_LOCK_TTL,
-                }).catch(() => {})
+              const cronLock = await acquireCronLock(env, CRON_LOCK_TTL)
+              if (cronLock) {
                 lockHeld = true
                 const maxClaims = Math.max(1, Math.min(CLAIM_MAX, Number(env.SIGNIN_CLAIMS) || 1))
                 // 稳态最多 16 个广告领取；听歌/周末换 token 会额外消耗子请求，周日降到 8。
@@ -2011,15 +2090,12 @@ export default {
             if (coinDueList.length) {
               let canRun = false
               let coinLockHeld = false
+              let coinCronLock = null
               if (lockHeld) {
                 canRun = true
               } else {
-                const lockRaw = await env.STATE.get(CRON_LOCK_KEY).catch(() => null)
-                const lockedUntil = Number(lockRaw) || 0
-                if (!(lockedUntil > now)) {
-                  await env.STATE.put(CRON_LOCK_KEY, String(now + CRON_LOCK_TTL * 1000), {
-                    expirationTtl: CRON_LOCK_TTL,
-                  }).catch(() => {})
+                coinCronLock = await acquireCronLock(env, CRON_LOCK_TTL)
+                if (coinCronLock) {
                   canRun = true
                   coinLockHeld = true
                 }
@@ -2037,9 +2113,8 @@ export default {
                     else work = { at, ok: true, ticked: 0, calls: cr.calls, claimed: 0, coin: coinInfo }
                   }
                 } finally {
-                  // 金币独立拿的锁用完即删，让下一分钟 VIP 仍能正常拿锁；
-                  // 删除次数受统一 8 分钟间隔约束（最多约 180 次/天），远低于免费版 1000 次/天。
-                  if (coinLockHeld) await env.STATE.delete(CRON_LOCK_KEY).catch(() => {})
+                  // 金币独立拿的锁用完即释放，让下一分钟 VIP 仍能正常拿锁
+                  if (coinLockHeld) await releaseCronLock(env, coinCronLock)
                 }
               }
             }
@@ -2056,9 +2131,9 @@ export default {
         if (vipGated && !work && !failure) return
         // 心跳 + 最近一轮摘要：每小时最多写一次（读一次判断是否已满一小时）。
         try {
-          const beat = parseCronBeat(await env.STATE.get('cron:beat'))
+          const beat = parseCronBeat(await readCronBeatRaw(env))
           if (failure || !beat.at || Date.now() - beat.at > 3600 * 1000) {
-            await env.STATE.put('cron:beat', JSON.stringify({ at: Date.now(), work }))
+            await writeCronBeatRaw(env, JSON.stringify({ at: Date.now(), work }))
           }
         } catch {
           // 心跳写失败不影响签到
@@ -3006,7 +3081,7 @@ export default {
         const [state, cfg, beatRaw, events] = await Promise.all([
           readState(env),
           readGuestConfig(env),
-          env.STATE.get('cron:beat').catch(() => null),
+          readCronBeatRaw(env),
           readLog(env),
         ])
         const today = cnDate()
@@ -3219,7 +3294,7 @@ export default {
 
         const [state, beatRaw] = await Promise.all([
           readState(env),
-          env.STATE.get('cron:beat').catch(() => null),
+          readCronBeatRaw(env),
         ])
         const quota = await readAddQuota(env, clientIp(request), me.role, state)
         const cookie = await maybeRenewSession(request, env, me.session)
@@ -3395,7 +3470,244 @@ export default {
   },
 }
 
+/* ============================================================
+   混合状态层
+   - 绑定 D1（env.DB）时：accounts 表（一账号一行，data 为完整 JSON）、meta 表
+     （updatedAt / source / 锁 / 心跳）、oplog 表；只按变化行写，强一致，不再受
+     KV 1000 写+删/天上限约束。
+   - 没绑定 DB（旧部署 / 本地单测）：沿用 KV 整键 accounts JSON，行为与之前一致。
+   会话、扫码凭证、限流计数、访客配置、公告始终留在 KV。
+   ============================================================ */
+// 注意：D1 的 exec() 按行拆语句，多行 DDL 会报 incomplete input，所以用 prepare + batch 逐条执行
+const D1_SCHEMA_STMTS = [
+  `CREATE TABLE IF NOT EXISTS accounts (
+    userid TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    added_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS oplog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    level TEXT,
+    kind TEXT,
+    text TEXT,
+    meta TEXT
+  )`,
+]
+/** 每个 isolate 只做一次建表 / 迁移检查（换 DB 对象也能识别） */
+const D1_SCHEMA_BY_DB = new WeakMap()
+let d1SchemaReady = false
+
+function hasD1(env) {
+  return Boolean(env && env.DB && typeof env.DB.prepare === 'function')
+}
+
+function ensureD1(env) {
+  const db = env.DB
+  const cached = D1_SCHEMA_BY_DB.get(db)
+  if (cached) return cached
+  const p = (d1SchemaReady ? Promise.resolve() : initD1(env, db))
+    .then(() => { d1SchemaReady = true })
+    .catch((e) => { D1_SCHEMA_BY_DB.delete(db); throw e })
+  D1_SCHEMA_BY_DB.set(db, p)
+  return p
+}
+
+async function d1BatchChunks(db, stmts, size = 50) {
+  for (let i = 0; i < stmts.length; i += size) {
+    await db.batch(stmts.slice(i, i + size))
+  }
+}
+
+async function initD1(env, db) {
+  await db.batch(D1_SCHEMA_STMTS.map((sql) => db.prepare(sql)))
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('accounts:updatedAt', '')"),
+    db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('accounts:source', '')"),
+    db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('accounts:lock', '0')"),
+    db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('cron:lock', '0')"),
+    db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('migrate:kv', '0')"),
+  ])
+  const cntRow = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first()
+  if (Number(cntRow && cntRow.n) > 0) return
+  // 首次绑定 D1 且表为空：把 KV 里已有的旧状态一次性搬过来（KV 原键保留做备份，不删）。
+  // 条件更新抢占迁移权，避免多个 isolate 同时冷启动时把旧日志重复搬两遍。
+  const claim = await db.prepare(
+    "UPDATE meta SET value=? WHERE key='migrate:kv' AND value='0'"
+  ).bind(crypto.randomUUID()).run()
+  if (!claim || !claim.meta || Number(claim.meta.changes) !== 1) return
+  try {
+    await migrateKvStateToD1(env, db)
+  } catch (e) {
+    await db.prepare("UPDATE meta SET value='0' WHERE key='migrate:kv'").run().catch(() => {})
+    throw e
+  }
+}
+
+async function migrateKvStateToD1(env, db) {
+  const kv = env && env.STATE
+  if (!kv || typeof kv.get !== 'function') return
+  const raw = await kv.get('accounts').catch(() => null)
+  if (!raw) return
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('账号数据解析失败（KV accounts 键损坏），无法迁移到 D1；请先修复 KV 中的 accounts 键')
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts)) {
+    throw new Error('账号数据格式异常（KV accounts 键），无法迁移到 D1；请先修复 KV 中的 accounts 键')
+  }
+  const stmts = []
+  for (const a of parsed.accounts) {
+    if (!a || a.userid == null) continue
+    stmts.push(
+      db.prepare('INSERT OR IGNORE INTO accounts(userid, data, added_at) VALUES (?, ?, ?)').bind(
+        String(a.userid), JSON.stringify(a), String(a.addedAt || '')
+      )
+    )
+  }
+  const metaUpsert = (k, v) => db.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k, String(v))
+  if (parsed.updatedAt) stmts.push(metaUpsert('accounts:updatedAt', parsed.updatedAt))
+  if (parsed.source) stmts.push(metaUpsert('accounts:source', parsed.source))
+  // 旧 logs（KV 数组是最新在前）与心跳也一起搬，面板不会因为切换而丢历史
+  const logRaw = await kv.get('oplog').catch(() => null)
+  if (logRaw) {
+    try {
+      const arr = JSON.parse(logRaw)
+      if (Array.isArray(arr)) {
+        for (const e of arr.slice(0, LOG_MAX).reverse()) {
+          if (!e || typeof e !== 'object') continue
+          stmts.push(
+            db.prepare('INSERT INTO oplog(at, level, kind, text, meta) VALUES (?, ?, ?, ?, ?)').bind(
+              String(e.at || new Date().toISOString()),
+              String(e.level || 'info'),
+              e.kind != null ? String(e.kind) : null,
+              e.text != null ? String(e.text) : null,
+              e.meta !== undefined ? JSON.stringify(e.meta) : null
+            )
+          )
+        }
+      }
+    } catch {
+      // 旧日志损坏就跳过，不阻塞账号迁移
+    }
+  }
+  const beatRaw = await kv.get('cron:beat').catch(() => null)
+  if (beatRaw) stmts.push(metaUpsert('cron:beat', beatRaw))
+  await d1BatchChunks(db, stmts, 40)
+}
+
+async function readStateD1(env) {
+  await ensureD1(env)
+  const db = env.DB
+  const [rowsRes, metaRes] = await db.batch([
+    db.prepare('SELECT userid, data FROM accounts ORDER BY added_at ASC, userid ASC'),
+    db.prepare("SELECT key, value FROM meta WHERE key IN ('accounts:updatedAt', 'accounts:source')"),
+  ])
+  const accounts = []
+  for (const row of (rowsRes.results || [])) {
+    let acc
+    try {
+      acc = JSON.parse(row.data)
+    } catch {
+      throw new Error(`账号数据解析失败（D1 accounts 表 ${row.userid} 行损坏），已停止处理；请检查 D1 中的 accounts 表`)
+    }
+    if (!acc || typeof acc !== 'object' || Array.isArray(acc)) {
+      throw new Error(`账号数据格式异常（D1 accounts 表 ${row.userid} 行），已停止处理；请检查 D1 中的 accounts 表`)
+    }
+    accounts.push(acc)
+  }
+  const meta = {}
+  for (const r of (metaRes.results || [])) meta[r.key] = r.value
+  return {
+    accounts,
+    updatedAt: meta['accounts:updatedAt'] || null,
+    source: meta['accounts:source'] || null,
+    corrupt: false,
+  }
+}
+
+/** 把新状态写回：D1 只 UPDATE 真正有变化的账号行（+ 增删行 + meta），KV 模式整键写 */
+async function persistAccountsState(env, prev, next) {
+  if (!hasD1(env)) {
+    await env.STATE.put('accounts', JSON.stringify(next))
+    return
+  }
+  await ensureD1(env)
+  const db = env.DB
+  const oldMap = new Map((prev.accounts || []).map((a) => [String(a.userid), JSON.stringify(a)]))
+  const seen = new Set()
+  const stmts = []
+  for (const a of next.accounts || []) {
+    const uid = String(a.userid)
+    seen.add(uid)
+    const data = JSON.stringify(a)
+    if (oldMap.get(uid) === data) continue
+    stmts.push(
+      db.prepare(
+        'INSERT INTO accounts(userid, data, added_at) VALUES (?, ?, ?) ON CONFLICT(userid) DO UPDATE SET data=excluded.data, added_at=excluded.added_at'
+      ).bind(uid, data, String(a.addedAt || ''))
+    )
+  }
+  for (const uid of oldMap.keys()) {
+    if (!seen.has(uid)) stmts.push(db.prepare('DELETE FROM accounts WHERE userid=?').bind(uid))
+  }
+  const metaUpsert = (k, v) => db.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(k, v)
+  if ((next.updatedAt || null) !== (prev.updatedAt || null)) {
+    stmts.push(metaUpsert('accounts:updatedAt', next.updatedAt ? String(next.updatedAt) : ''))
+  }
+  if ((next.source || null) !== (prev.source || null)) {
+    stmts.push(metaUpsert('accounts:source', next.source ? String(next.source) : ''))
+  }
+  if (!stmts.length) return
+  await d1BatchChunks(db, stmts, 40)
+}
+
+/**
+ * D1 租约锁：一条 INSERT .. ON CONFLICT DO UPDATE .. WHERE 原子判断并抢占，
+ * 值是 "token|过期毫秒时间戳"；释放时只把自己持有的那把改回 '0'。
+ */
+async function d1AcquireLock(env, key, leaseMs, waitMs) {
+  await ensureD1(env)
+  const token = crypto.randomUUID()
+  const deadline = Date.now() + Math.max(0, Number(waitMs) || 0)
+  for (;;) {
+    const now = Date.now()
+    const value = `${token}|${now + leaseMs}`
+    const res = await env.DB.prepare(
+      "INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE meta.value='' OR CAST(substr(meta.value, instr(meta.value,'|')+1) AS INTEGER) < ?"
+    ).bind(key, value, now).run()
+    if (res && res.meta && Number(res.meta.changes) === 1) return { value, token }
+    if (Date.now() >= deadline) return null
+    await sleep(40)
+  }
+}
+
+async function d1ReleaseLock(env, key, lock) {
+  if (!lock || !lock.value) return
+  await env.DB.prepare("UPDATE meta SET value='0' WHERE key=? AND value=?").bind(key, lock.value).run()
+}
+
+async function d1MetaGet(env, key) {
+  await ensureD1(env)
+  const row = await env.DB.prepare('SELECT value FROM meta WHERE key=?').bind(key).first()
+  return row && row.value != null ? String(row.value) : null
+}
+
+async function d1MetaSet(env, key, value) {
+  await ensureD1(env)
+  await env.DB.prepare(
+    'INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
+  ).bind(key, String(value)).run()
+}
+
 async function readState(env) {
+  if (hasD1(env)) return readStateD1(env)
   const raw = await env.STATE.get('accounts')
   if (!raw) return { accounts: [], updatedAt: null, source: null, corrupt: false }
   let parsed
@@ -3416,10 +3728,10 @@ async function readState(env) {
   }
 }
 
-/** 写回 accounts 前的保护：读到的数据已损坏就拒绝写入，等人工修复 KV。 */
+/** 写回 accounts 前的保护：读到的数据已损坏就拒绝写入，等人工修复存储。 */
 function assertStateWritable(state) {
   if (state && state.corrupt) {
-    throw new Error('账号数据解析失败，已停止写入以避免清空数据；请检查 KV 中的 accounts 键')
+    throw new Error('账号数据解析失败，已停止写入以避免清空数据；请检查状态存储中的 accounts 数据')
   }
 }
 
@@ -3461,4 +3773,8 @@ export const __test = {
   runCoinTick,
   publicCoinState,
   stripAdminFields,
+  readState,
+  readLog,
+  appendLog,
+  resetD1SchemaCache: () => { d1SchemaReady = false },
 }

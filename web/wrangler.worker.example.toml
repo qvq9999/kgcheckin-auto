@@ -25,11 +25,20 @@ crons = ["* * * * *"]
 directory = "./public"
 binding = "ASSETS"
 
-# KV：存账号元数据（含加密后的 token）+ 扫码会话
+# KV：存扫码会话、一次性凭证、限流/配额计数、访客配置、公告、管理员口令记录
 # 把 id 换成 `npx wrangler kv namespace create STATE` 返回的、属于你自己的 id。
 [[kv_namespaces]]
 binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# D1（可选但强烈推荐）：混合状态层，存账号 / 金币进度 / 运行日志 / 定时锁与心跳。
+#   npx wrangler d1 create kgcheckin-state   ← 用返回的 database_id 替换下面的值
+# 不配置这个绑定也能跑：代码会自动退回旧版「账号全存 KV」模式。
+# 首次绑定且 D1 为空时，会自动把 KV 里已有的 accounts / oplog / 心跳迁移过来。
+[[d1_databases]]
+binding = "DB"
+database_name = "kgcheckin-state"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 
 [vars]
 # 每跳每个账号最多领几次（1 = 每次工作跳领 1 次）
