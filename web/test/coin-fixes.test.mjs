@@ -226,6 +226,69 @@ test('runCoinTick：标准版 + 激进版同时到点会公平分摊预算并各
   }
 })
 
+test('runCoinTick：两个激进版同时到点时并行推进，各自 14 次预算且只合并写一次', async () => {
+  const realFetch = globalThis.fetch
+  const { calls, fetchImpl: baseFetch } = coinUpstream()
+  let active = 0
+  let maxActive = 0
+  globalThis.fetch = async (...args) => {
+    active += 1
+    maxActive = Math.max(maxActive, active)
+    try {
+      await new Promise((r) => setTimeout(r, 5))
+      return await baseFetch(...args)
+    } finally {
+      active -= 1
+    }
+  }
+  const env = {
+    STATE: new MemKV(),
+    ACCT_KEY: Buffer.alloc(32, 7).toString('base64'),
+    COIN_DELAY_MS: '0',
+  }
+  try {
+    const now = Date.parse('2026-12-25T04:00:00Z')
+    const tokenEnc = await workerTest.sealToken(env, 'tk')
+    const mkAgg = (offset) => ({
+      ...emptyAggressiveState(today),
+      phase: 'daily',
+      before: 1000,
+      balance: 1000,
+      taskIdx: 0,
+      tasksBuilt: true,
+      taskQueue: [{ tid: 9, name: '刷视频', show: 200, left: 60, fails: 0 }],
+      updatedAt: now - offset,
+      lastRunAt: now - offset,
+    })
+    const state = {
+      accounts: [
+        { userid: 'ag1', nickname: '激进1', addedAt: '2026-01-01T00:00:00.000Z', tokenEnc, coinEnabled: true, coinMode: 'aggressive', coin: mkAgg(60000) },
+        { userid: 'ag2', nickname: '激进2', addedAt: '2026-01-02T00:00:00.000Z', tokenEnc, coinEnabled: true, coinMode: 'aggressive', coin: mkAgg(30000) },
+      ],
+      updatedAt: null,
+      source: null,
+    }
+    env.STATE.map.set('accounts', JSON.stringify(state))
+    const r = await workerTest.runCoinTick(env, state, { today, now, budget: 28, limit: 2 })
+    assert.equal(r.processed, 2)
+    assert.ok(r.calls <= 28, '总子请求不超过 28')
+    assert.equal(maxActive, 2, '两个激进版账号的上游请求应发生重叠（并行）')
+    assert.equal(env.STATE.puts, 2, '一次账号锁 + 一次合并账号写')
+    const byUid = (uid) => calls.filter((x) => x.userid === uid).length
+    assert.equal(byUid('ag1'), 14)
+    assert.equal(byUid('ag2'), 14)
+    const saved = JSON.parse(env.STATE.map.get('accounts')).accounts
+    for (const uid of ['ag1', 'ag2']) {
+      const acc = saved.find((a) => a.userid === uid)
+      assert.ok(acc.coin.awards >= 1000, uid + ' 本轮应实际领到金币')
+      assert.ok(acc.coin.taskQueue[0].left < 60, uid + ' 日常任务轮次应推进')
+      assert.ok(acc.coin.nextAt >= now + 8 * 60 * 1000)
+    }
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test('scheduled：VIP 账号在冷却中时，到点的金币仍能独立推进且跑完释放锁', async () => {
   const realFetch = globalThis.fetch
   const { fetchImpl } = coinUpstream()

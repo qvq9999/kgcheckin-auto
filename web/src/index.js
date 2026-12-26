@@ -52,7 +52,7 @@ const COOKIE_NAME = 'kg_sess'
  * 例：2026-12-14-a。页面会拿它和本机记住的版本对比，不一致就带 ?v= 重新加载一次，
  * 这样即使浏览器缓存了旧页面，也会自动切到新版。
  */
-const APP_VERSION = '2026-12-26-d'
+const APP_VERSION = '2026-12-26-e'
 /** 单 IP 每天最多扫码验证次数（防刷会话，不影响正常用户） */
 const CLAIM_DAILY_LIMIT = 20
 
@@ -1610,18 +1610,13 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
   // 两个账号时 28 按 14/14 分摊，刚好覆盖激进版一轮 1105（不含空转）。
   const totalBudget = Math.max(4, Math.min(48, Number(budget) || COIN_BUDGET_DEFAULT))
   const selected = targets.slice(0, Math.max(1, Math.min(4, Number(limit) || 1)))
-  for (let i = 0; i < selected.length; i += 1) {
-    const acc = selected[i]
-    const remainingTargets = selected.length - i
-    const remainingBudget = totalBudget - calls
-    if (remainingBudget < 4) break
+  const selectedModes = selected.map((acc) => coinModeFor(env, acc))
+
+  const runOne = async (acc, accBudget) => {
     const mode = coinModeFor(env, acc)
     const aggressive = mode === 'aggressive'
     const coinStepFn = aggressive ? aggressiveCoinStep : coinStep
     const emptyState = aggressive ? emptyAggressiveState : emptyCoinState
-    const perCap = aggressive ? AGGRESSIVE_BUDGET_CAP : 36
-    const share = Math.max(4, Math.floor(remainingBudget / remainingTargets))
-    const accBudget = Math.max(4, Math.min(perCap, remainingBudget, share))
     const token = await openToken(env, acc.tokenEnc)
     if (!token) {
       const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyState(today)
@@ -1632,8 +1627,7 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
         nextAt: now + 30 * 60 * 1000,
         updatedAt: now,
       }
-      results.push({ userid: acc.userid, patch: { coin: next } })
-      continue
+      return { result: { userid: acc.userid, patch: { coin: next } }, calls: 0, gained: 0, processed: 0 }
     }
     // 旧账号若残留另一版本的今日状态，忽略它从新版本签到重来
     const stepAcc = (!aggressive && acc.coin && acc.coin.mode === 'aggressive')
@@ -1662,15 +1656,17 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
       if (r.coin && !r.coin.done) {
         const nextAt = Number(r.coin.nextAt) || 0
         // 无论标准版还是激进版、无论是否显式等待，自动推进至少隔 8 分钟：
-        // 既保证免费版 KV 写额度不被跑爆，也让激进版在免费 Worker 里持续推进。
+        // 既保证免费版写额度不被跑爆，也让激进版在免费 Worker 里持续推进。
         if (!nextAt || nextAt <= now || nextAt - now < COIN_TICK_MIN_GAP_MS) {
           r.coin.nextAt = now + COIN_TICK_MIN_GAP_MS
         }
       }
-      calls += Number(r.calls) || 0
-      gained += Math.max(0, Number(r.coin && r.coin.gained) || 0)
-      results.push({ userid: acc.userid, patch: { coin: r.coin } })
-      processed += 1
+      return {
+        result: { userid: acc.userid, patch: { coin: r.coin } },
+        calls: Number(r.calls) || 0,
+        gained: Math.max(0, Number(r.coin && r.coin.gained) || 0),
+        processed: 1,
+      }
     } catch (e) {
       const prev = acc.coin && acc.coin.date === today ? acc.coin : emptyState(today)
       const next = {
@@ -1680,7 +1676,41 @@ async function runCoinTick(env, state, { only = '', today = cnDate(), now = Date
         nextAt: now + 5 * 60 * 1000,
         updatedAt: now,
       }
-      results.push({ userid: acc.userid, patch: { coin: next } })
+      return { result: { userid: acc.userid, patch: { coin: next } }, calls: 0, gained: 0, processed: 0 }
+    }
+  }
+
+  // 两个目标都是激进版时并行推进：各自最多 14 次请求且内部有 1.5s 翻倍间隔，
+  // 串行可能超过 50 秒跨过分钟边界，错失下一分钟 Cron 的锁。
+  // 标准版/混合目标保持顺序分摊，避免破坏预算让渡逻辑与标准版任务节奏。
+  const runParallel = selected.length === 2
+    && selectedModes[0] === 'aggressive'
+    && selectedModes[1] === 'aggressive'
+    && totalBudget >= 8
+  if (runParallel) {
+    const eachBudget = Math.max(4, Math.min(AGGRESSIVE_BUDGET_CAP, Math.floor(totalBudget / selected.length)))
+    const outs = await Promise.all(selected.map((acc) => runOne(acc, eachBudget)))
+    for (const out of outs) {
+      if (out.result) results.push(out.result)
+      calls += out.calls
+      gained += out.gained
+      processed += out.processed
+    }
+  } else {
+    for (let i = 0; i < selected.length; i += 1) {
+      const remainingTargets = selected.length - i
+      const remainingBudget = totalBudget - calls
+      if (remainingBudget < 4) break
+      const acc = selected[i]
+      const aggressive = selectedModes[i] === 'aggressive'
+      const perCap = aggressive ? AGGRESSIVE_BUDGET_CAP : 36
+      const share = Math.max(4, Math.floor(remainingBudget / remainingTargets))
+      const accBudget = Math.max(4, Math.min(perCap, remainingBudget, share))
+      const out = await runOne(acc, accBudget)
+      if (out.result) results.push(out.result)
+      calls += out.calls
+      gained += out.gained
+      processed += out.processed
     }
   }
   if (results.length) await applyAccountPatches(env, results)

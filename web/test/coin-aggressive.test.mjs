@@ -181,6 +181,67 @@ test('激进版：完整跑完一轮（签到 + 全量任务满链翻倍 + 福�
   assert.ok(calls < 100, `总请求数应远低于 100，实际 ${calls}`)
 })
 
+test('激进版：签到后优先跑 1105，首个提交是 1105 而不是日常任务', async () => {
+  const { st, fetchImpl } = makeUpstream()
+  const now = 1700000000000
+  const acc = { userid: '777', coin: emptyAggressiveState('2026-12-25') }
+  let coin = acc.coin
+  for (let i = 0; i < 3; i += 1) {
+    const r = await aggressiveCoinStep({
+      acc: { ...acc, coin }, token: 't', today: '2026-12-25', now: now + i * 120000, budget: 24, fetchImpl, sleep: async () => {},
+    })
+    coin = r.coin
+  }
+  assert.equal(st.submits[0].tid, 1105, '首轮奖励应来自 1105')
+  assert.equal(Number(coin.rounds1105), 1)
+})
+
+test('激进版：1105 冷却超过旧上限时提前阶段只记 next1105At，不直接结束 1105，并继续做日常', async () => {
+  const realFetch = globalThis.fetch
+  const paths = []
+  globalThis.fetch = async (url, init = {}) => {
+    const path = new URL(url).pathname
+    paths.push(path)
+    if (path === '/yutc/youth/v1/user/info') return json({ status: 1, data: { account: { balance_coins: 1000 } } })
+    if (path === '/yutc/youth/v1/task/sign_state') return json({ status: 1, data: { list: [{ today: 1, state: 0, code: 'abc' }] } })
+    if (path === '/yutc/youth/v1/task/check_risk') return json({ status: 1, data: { tk: 'x' } })
+    if (path === '/yutc/youth/v1/task/signon') return json({ status: 1, data: { awards: { coins: 50 } } })
+    if (path === '/yutc/youth/v1/task/info') {
+      const srv = 1700000000
+      return json({
+        status: 1,
+        data: {
+          profile: { taskid: 1105, max_done_count: 35, award_coins: 200 },
+          state: { done_count: 0, max_done_count: 35, coins: 200, server_time: srv, next_award_time: srv + 5000 },
+        },
+      })
+    }
+    if (path === '/yutc/youth/v1/system/infos') return json({ status: 1, data: { tasks: [] } })
+    return json({ status: 1, data: {} })
+  }
+  try {
+    const now = 1700000000000
+    const today = '2023-11-15'
+    let coin = emptyAggressiveState(today)
+    let r = await aggressiveCoinStep({
+      acc: { userid: 'u1', coin }, token: 't', today, now, budget: 6, delayRoundMs: 0, delayDoubleMs: 0,
+    })
+    coin = r.coin
+    assert.equal(coin.phase, 'daily')
+    r = await aggressiveCoinStep({
+      acc: { userid: 'u1', coin }, token: 't', today, now: now + 60000, budget: 6, delayRoundMs: 0, delayDoubleMs: 0,
+    })
+    coin = r.coin
+    assert.equal(coin.skip1105, false, '长冷却不能把 1105 标成当天结束')
+    assert.ok(coin.next1105At > now + 1200 * 1000, '应记录 1105 冷却时间')
+    assert.notEqual(coin.phase, 'done')
+    assert.ok(paths.includes('/yutc/youth/v1/system/infos'), '等待 1105 冷却时同跳继续推进日常阶段')
+    assert.ok(r.calls <= 6)
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test('激进版：预算 1 时分片续跑，翻倍链可跨 tick 恢复且结果一致', async () => {
   const { acc, st } = await runToDone({ budget: 1 })
   const c = acc.coin

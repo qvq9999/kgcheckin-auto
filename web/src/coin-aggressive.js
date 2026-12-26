@@ -288,6 +288,8 @@ export function emptyAggressiveState(date) {
     welfareQueue: [],
     flip: null,
     nextAt: 0,
+    next1105At: 0,
+    skip1105: false,
     retryAt: 0,
     lastRunAt: 0,
     lastError: '',
@@ -317,6 +319,9 @@ function normalizeAggressiveState(prev, today) {
   if (!AG_PHASES.includes(base.phase)) base.phase = 'sign'
   if (base.double && (!base.double.code || !base.double.tid)) base.double = null
   if (base.info1105 && typeof base.info1105 !== 'object') base.info1105 = null
+  if (!Number.isFinite(Number(base.next1105At))) base.next1105At = 0
+  if (base.next1105At < 0) base.next1105At = 0
+  base.skip1105 = base.skip1105 === true
   return base
 }
 
@@ -465,6 +470,160 @@ export async function aggressiveCoinStep({
       return finish()
     }
 
+    const dayEndMs = (() => {
+      const t = Date.parse(`${today}T23:59:59.999+08:00`)
+      return Number.isFinite(t) ? t : now + 24 * 3600 * 1000
+    })()
+
+    /**
+     * 1105 的单步推进（提前阶段与收尾阶段共用）：
+     * 负责续完翻倍链、查询 task/info、领取并吃满翻倍。
+     * early=true 表示主阶段还没走完，遇到冷却只记录 next1105At，
+     * 不把 1105 标成结束，也不能把整跳预算都耗在等待上。
+     */
+    const step1105 = async ({ early = false } = {}) => {
+      while (c.double && c.double.tid === AG_TASK_1105 && left() > 0) {
+        const dr = await doubleOnce(true)
+        if (dr === 'pause') return 'paused'
+      }
+      if (c.double && c.double.tid === AG_TASK_1105) return 'paused'
+      if (c.skip1105 || (Number(c.rounds1105) || 0) >= (Number(c.max1105) || AG_MAX_1105)) {
+        c.skip1105 = true
+        c.info1105 = null
+        if (!early) c.phase = 'done'
+        return 'done'
+      }
+      let meta = c.info1105 && c.info1105.date === today ? c.info1105 : null
+      if (!meta) {
+        if (left() <= 0) return 'paused'
+        const info = await req((x) => callTaskInfo(x, AG_TASK_1105))
+        if (!coinOk(info)) {
+          if (isRiskResp(info) || isAuthInvalidResp(info)) throw apiError('1105 查询', info)
+          c.lastError = `1105 查询：${coinErrText(info)}`
+          const waitNext = now + 5 * 60 * 1000
+          if (early) {
+            c.next1105At = waitNext
+            if (waitNext > dayEndMs) c.skip1105 = true
+          } else {
+            c.nextAt = waitNext
+          }
+          return 'paused'
+        }
+        c.lastError = ''
+        const d = info.data || {}
+        const stt = d.state || {}
+        const pr = d.profile || {}
+        const done = Number(stt.done_count) || 0
+        const cap = Number(stt.max_done_count || pr.max_done_count) || AG_MAX_1105
+        c.max1105 = cap || AG_MAX_1105
+        c.rounds1105 = done
+        if (cap && done >= cap) {
+          c.skip1105 = true
+          c.info1105 = null
+          if (!early) c.phase = 'done'
+          return 'done'
+        }
+        const srv = Number(stt.server_time) || Math.floor(now / 1000)
+        let waitSec = stt.next_award_time ? Number(stt.next_award_time) - srv : 0
+        if (!Number.isFinite(waitSec) || waitSec < 0) waitSec = 0
+        if (waitSec > AG_WAIT_1105_MAX) {
+          if (early) {
+            const next = now + (waitSec + 4) * 1000
+            if (next > dayEndMs) {
+              c.skip1105 = true
+              return 'done'
+            }
+            c.next1105At = next
+            return 'waiting'
+          }
+          c.phase = 'done'
+          c.skip1105 = true
+          c.info1105 = null
+          return 'done'
+        }
+        if (waitSec > 0) {
+          const next = now + (waitSec + 4) * 1000
+          if (early) {
+            if (next > dayEndMs) {
+              c.skip1105 = true
+              return 'done'
+            }
+            c.next1105At = next
+          } else {
+            c.nextAt = next
+          }
+          return 'waiting'
+        }
+        const sc = Number(stt.coins || pr.award_coins || pr.show_coins || 200) || 200
+        meta = { date: today, done, cap, sc }
+        c.info1105 = meta
+      }
+      if (left() <= 0) return 'waiting'
+      const sc = Number(meta.sc) || 200
+      const r = await req((x) => callTaskSubmit(x, AG_TASK_1105, sc))
+      if (!coinOk(r)) {
+        c.info1105 = null
+        if (isRiskResp(r) || isAuthInvalidResp(r)) throw apiError('1105 领取', r)
+        c.lastError = `1105 领取：${coinErrText(r)}`
+        const waitNext = now + 3 * 60 * 1000
+        if (early) {
+          c.next1105At = waitNext
+          if (waitNext > dayEndMs) c.skip1105 = true
+        } else {
+          c.nextAt = waitNext
+        }
+        return 'paused'
+      }
+      c.lastError = ''
+      c.info1105 = null
+      const coins = readAwardCoins(r)
+      if (coins > 0) {
+        c.awards += coins
+        addEarned(c, AG_TASK_1105, coins)
+      }
+      c.rounds1105 = (Number(meta.done) || 0) + 1
+      const doneAt = now + 90 * 1000
+      c.next1105At = doneAt
+      const code = r && r.data && r.data.double_code
+      if (code) {
+        c.double = { tid: AG_TASK_1105, show: sc, code: String(code), round: 0, fails: 0 }
+        await pace(delayDoubleMs)
+        while (c.double && left() > 0) {
+          const dr = await doubleOnce(true)
+          if (dr === 'pause') return 'paused'
+        }
+        if (c.double) return 'paused'
+        c.next1105At = doneAt
+        return 'ran'
+      }
+      if (!early) c.nextAt = doneAt
+      return 'ran'
+    }
+
+    /* 1.5 1105 优先：签到完成后先推进 1105，冷却期间再跑日常/福利/翻牌
+     * 旧顺序把 1105 放在最后，50 人竞争轮次时等轮到就只剩很少轮次。
+     * 注意：不能沿用 wait > AG_WAIT_1105_MAX 就直接结束的旧判断，
+     * 提前阶段只记录 next1105At；只有跨出当天或达到上限才跳过 1105。 */
+    if (c.phase === 'daily' || c.phase === 'welfare_scan' || c.phase === 'welfare_claim' || c.phase === 'flip') {
+      const has1105Double = c.double && c.double.tid === AG_TASK_1105
+      const otherDouble = c.double && c.double.tid !== AG_TASK_1105
+      // 本轮 1105 刚提交完时 rounds1105 已 +1，可能刚好达标，但翻倍链必须继续续完
+      const capDone = !has1105Double
+        && (c.skip1105 || (Number(c.rounds1105) || 0) >= (Number(c.max1105) || AG_MAX_1105))
+      if (!otherDouble && !capDone) {
+        const dueAt = Number(c.next1105At) || 0
+        const due = has1105Double || !dueAt || now >= dueAt
+        if (due) {
+          if (left() > 0) {
+            const st = await step1105({ early: true })
+            if (st === 'ran' || st === 'paused') return finish()
+          }
+        } else if (dueAt > dayEndMs) {
+          c.skip1105 = true
+        }
+      }
+    }
+
     /* 2. 日常 + 视频/广告全量任务（满链翻倍） */
     if (c.phase === 'daily') {
       if (!c.tasksBuilt) {
@@ -493,6 +652,8 @@ export async function aggressiveCoinStep({
           const show = Number(AG_SHOW_COINS[tid] || pr.show_coins || pr.award_coins || 0) || 0
           queue.push({ tid, name: String(pr.name || ''), show, left: rounds, fails: 0 })
         }
+        // 高展示收益任务优先；不删除任何任务，只调整顺序，保证功能完整
+        queue.sort((a, b) => (Number(b.show) || 0) - (Number(a.show) || 0))
         c.taskQueue = queue
         c.taskIdx = 0
         c.tasksBuilt = true
@@ -705,84 +866,30 @@ export async function aggressiveCoinStep({
       return finish()
     }
 
-    /* 6. 任务 1105：冷却到点领一次，每次吃满翻倍链 */
+    /* 6. 任务 1105 收尾阶段：提前阶段没跑完时继续推进 */
     if (c.phase === '1105') {
-      while (c.double && left() > 0) {
-        const r = await doubleOnce(true)
-        if (r === 'pause') return finish()
-      }
-      if (c.double) return finish()
-      // 把 task/info 结果缓存在状态里：预算只剩 1 次时先拉信息、下一跳直接提交，
-      // 不会每跳都把预算耗在重复查询 task/info 上。
-      let meta = c.info1105 && c.info1105.date === today ? c.info1105 : null
-      if (!meta) {
-        if (left() <= 0) return finish()
-        const info = await req((x) => callTaskInfo(x, AG_TASK_1105))
-        if (!coinOk(info)) {
-          if (isRiskResp(info) || isAuthInvalidResp(info)) throw apiError('1105 查询', info)
-          c.lastError = `1105 查询：${coinErrText(info)}`
-          c.nextAt = now + 5 * 60 * 1000
-          return finish()
-        }
-        c.lastError = ''
-        const d = info.data || {}
-        const stt = d.state || {}
-        const pr = d.profile || {}
-        const done = Number(stt.done_count) || 0
-        const cap = Number(stt.max_done_count || pr.max_done_count) || AG_MAX_1105
-        c.max1105 = cap || AG_MAX_1105
-        c.rounds1105 = done
-        if (cap && done >= cap) {
-          c.phase = 'done'
-          c.info1105 = null
-          return finish()
-        }
-        const srv = Number(stt.server_time) || Math.floor(now / 1000)
-        let waitMs = stt.next_award_time ? Number(stt.next_award_time) - srv : 0
-        if (!Number.isFinite(waitMs) || waitMs < 0) waitMs = 0
-        if (waitMs > AG_WAIT_1105_MAX) {
-          c.phase = 'done'
-          c.info1105 = null
-          return finish()
-        }
-        if (waitMs > 0) {
-          c.nextAt = now + (waitMs + 4) * 1000
-          return finish()
-        }
-        const sc = Number(stt.coins || pr.award_coins || pr.show_coins || 200) || 200
-        meta = { date: today, done, cap, sc }
-        c.info1105 = meta
-      }
-      if (left() <= 0) return finish()
-      const sc = Number(meta.sc) || 200
-      const r = await req((x) => callTaskSubmit(x, AG_TASK_1105, sc))
-      if (!coinOk(r)) {
+      if (c.skip1105 || (Number(c.rounds1105) || 0) >= (Number(c.max1105) || AG_MAX_1105)) {
+        c.skip1105 = true
         c.info1105 = null
-        if (isRiskResp(r) || isAuthInvalidResp(r)) throw apiError('1105 领取', r)
-        c.lastError = `1105 领取：${coinErrText(r)}`
-        c.nextAt = now + 3 * 60 * 1000
-        return finish()
-      }
-      c.lastError = ''
-      c.info1105 = null
-      const coins = readAwardCoins(r)
-      if (coins > 0) {
-        c.awards += coins
-        addEarned(c, AG_TASK_1105, coins)
-      }
-      c.rounds1105 = (Number(meta.done) || 0) + 1
-      const code = r && r.data && r.data.double_code
-      if (code) {
-        c.double = { tid: AG_TASK_1105, show: sc, code: String(code), round: 0, fails: 0 }
-        await pace(delayDoubleMs)
-        while (c.double && left() > 0) {
-          const dr = await doubleOnce(true)
-          if (dr === 'pause') return finish()
+        c.phase = 'done'
+        // 不直接 return：同一次调用继续走收尾读余额，避免出现 0 请求的空转 tick
+      } else {
+        const pending1105Double = c.double && c.double.tid === AG_TASK_1105
+        const dueAt = Number(c.next1105At) || 0
+        if (!pending1105Double && dueAt > now) {
+          if (dueAt > dayEndMs) {
+            c.skip1105 = true
+            c.info1105 = null
+            c.phase = 'done'
+          } else {
+            c.nextAt = dueAt
+            return finish()
+          }
+        } else {
+          await step1105({ early: false })
+          return finish()
         }
-        return finish()
       }
-      c.nextAt = now + 90 * 1000
-      return finish()
     }
 
     /* 7. 收尾：读余额，算净增 */
